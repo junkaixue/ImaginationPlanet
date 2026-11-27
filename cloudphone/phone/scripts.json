@@ -5,6 +5,8 @@
    "args": ["fortress_fight.py", "-ozx", "41032"]},
   {"group": "星际探险", "id": "xz_swap", "name": "星炽要塞 换装",
    "args": ["fortress_fight.py", "-f", "xz"]},
+  {"group": "星际探险", "id": "xz_smart", "name": "智能模式 星炽要塞换装+搜宝箱",
+   "args": ["fortress_fight.py", "-f", "xz", "--smart", "right"]},
   {"group": "星际探险", "id": "xz_41032_dry", "name": "星炽要塞 41032 试跑(不出击)",
    "args": ["fortress_fight.py", "-oxz", "41032", "--dry", "--debug-shots"]},
   {"group": "星际探险", "id": "box_right", "name": "搜宝箱 中间地图右半",

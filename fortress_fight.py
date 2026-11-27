@@ -34,8 +34,18 @@ takes the highest level there (the five buildings are not attacked or looked for
 fleets fight the same target:
 a target is claimed for its fleet before the final 袭击 until that fleet is back (BUSY_MIN).
 
+Smart mode (--smart left|right, with the swap mode): the fleets the fortress does not need search
+that half of the central zone's map for boxes (zone_explore's simple search). Three fleets fight
+the fortress: the gear holder and two more, chosen once and kept (choose_team; a fleet sitting in
+a factory is not chosen); the gear moves among them only, the other two search. While the holder
+is under repair (it came back with 0%: about 45 min with the gear on it) all the others search,
+and while the fortress page shows nothing to attack every fleet does, the holder too. A fleet of
+the three is never sent to a factory (it would sit there for hours). The script does not wait
+for the fighting fleet: between two attacks it searches.
+
 Usage:
     python fortress_fight.py -f zx      # 铸械要塞 instead of 星炽要塞 (default -f xz)
+    python fortress_fight.py --smart right   # smart mode: swap mode + the box search in the right half
     python fortress_fight.py -oxz 41032 # ordered mode on 星炽要塞: fleet 5 big, 2/1 middle, 4/3 small
     python fortress_fight.py --dry      # does the gear swap and repair for real, cancels at the attack
     python fortress_fight.py            # full loop (started on the zone map)
@@ -61,7 +71,8 @@ from log_helper import log
 from adb_device import AdbLost
 import zone_explore
 from zone_explore import (ZoneExplore, pause, match_all, Point, FLEET_PAGE_LAYOUT, SHIP_LAYOUT, MATCH_TH, DRAG_LAYOUT,
-                          MONITOR_POLL, RUN_IDLE_SECONDS, CONTINUE_TAP_DY, PHONE_PACE, _code_version)
+                          MONITOR_POLL, RUN_IDLE_SECONDS, CONTINUE_TAP_DY, PHONE_PACE, FACTORY_KINDS, REPAIR_BELOW,
+                          POLL_SECONDS, _code_version)
 
 # ---- 我的舰队 page, logical px relative to the "我的舰队" title center (ZMyFleet)
 EQUIP_LAYOUT = {
@@ -177,6 +188,16 @@ HOLDER_OK_HP = 90            # the gear holder attacks again by itself above thi
 DEBUG_DIR = None             # --debug-shots: save the OCR crops here
 RETURN_TIMEOUT = 40 * 60     # seconds to wait for the fighting fleet to come back
 POLL = 30
+# The smart mode (--smart left|right): the swap mode, and the box search (zone_explore's simple
+# search, in that half of the central zone's map) with the fleets the fortress does not need.
+SMART_TEAM = 3               # fleets that fight the fortress, the gear holder among them: chosen once and
+                             # kept (GEAR_FILE). The gear moves among them only; the other fleets search
+SMART_EMPTY_RECHECK = 5 * 60 # seconds a fortress page with nothing to attack is believed: until the next
+                             # look every fleet may search, the gear holder too
+SMART_REPAIR_RETRY = 30 * 60 # seconds a fleet whose repair was given up is not queued for one again
+SEARCH_WHO = {"rest": "the fleets outside the fortress team",
+              "others": "all but the gear holder: it is under repair",
+              "all": "every fleet: nothing to attack at the fortress"}
 
 
 def poll():
@@ -247,6 +268,8 @@ FLEET_FAIL_LONG_WAIT = 3 * 60    # this long, until a success clears the count
 # spacing: its own template scores 1.0 there, the other numbers <= 0.82 (dispatch_list_fortress.png)
 DISPATCH_NO = {"dx": -160, "dy": 75, "search": 15, "th": 0.9}
 DISPATCH_READS = 3           # looks at the list (1 s apart) before the fleet counts as not on it
+ENERGY_TO_NO = (10.5, -35)   # on the card of a fleet in port: from its 能量 label to the N of "舰队N" (the same
+                             # on the list a map target opens and on the fortress's: both saved pages)
 
 # result sentinels
 
@@ -336,8 +359,20 @@ def read_yellow_number(rgb):
 class FortressFight(ZoneExplore):
     TAB_DIM_LOOKS = 3                   # the fleet panel here is often still fading when a tab is read
 
-    def __init__(self, dry_run=False, fortress="xz", order=None):
-        super().__init__(dry_run=dry_run)
+    def __init__(self, dry_run=False, fortress="xz", order=None, smart=None):
+        super().__init__(dry_run=dry_run, half=smart)
+        self.smart = smart            # "left" / "right": the smart mode, searching that half (see SMART_TEAM)
+        self.team = self.saved_team() # smart mode: the fleets that fight the fortress (choose_team)
+        self.team_checked = False     # ... looked over once this run
+        self.search_fleets = None     # during a search round: the fleets that may be sent, in that order
+        self.search_who = None        # ... which of SEARCH_WHO they are
+        self.search_kind = None       # ... and the kind of the target a dispatch is at
+        self.empty_at = 0.0           # smart mode: when the fortress page last showed nothing to attack (0: not so)
+        self.repair_given_up = {}     # smart mode: fleet -> time its queued repair was given up
+        self.page_empty = False       # the last send_fleet found the fortress page with nothing to attack at all
+        self.fruitless = None         # smart mode: (the fleets, the time) of a search round that sent none
+        self.icon_ways = []           # how far the map went from where the base icon left it to the fortress
+                                      # icon: the ways that worked (see bring_fortress_into_view), the last first
         # the standard loadout screenshot: the default one, or this phone's account's own (swap
         # mode does not run without it, see run)
         self.account = phone_account()
@@ -386,6 +421,8 @@ class FortressFight(ZoneExplore):
         self.fortress_title = None    # title position on the open fortress page (the header does not scroll)
         mode = (" ordered: " + ", ".join(f"fleet {f} {RANK_NAMES[r]}"
                                          for f, r in self.order.items())) if self.order else ""
+        if smart:
+            mode = f" smart: the fleets the fortress does not need search the {smart} half of the central zone"
         log(f"FortressFight ready: {self.kind['name']}{mode}, account {self.account or 'default'} (code={_code_version()})")
 
     # ------------------------------------------------------------------ fleet page
@@ -401,15 +438,34 @@ class FortressFight(ZoneExplore):
 
     @holder.setter
     def holder(self, value):
-        if value is not None and value != self._holder:
-            try:
-                tmp = GEAR_FILE + ".tmp"
-                with open(tmp, "w") as fh:
-                    json.dump({"holder": value}, fh)
-                os.replace(tmp, GEAR_FILE)
-            except OSError as e:
-                log(f"Could not save the gear holder: {e}")
+        changed = value is not None and value != self._holder
         self._holder = value
+        if changed:
+            self.save_gear()
+
+    def save_gear(self):
+        """The gear holder and the smart mode's team to GEAR_FILE (a temporary file, then
+        renamed: a kill mid-write keeps the old one)."""
+        try:
+            tmp = GEAR_FILE + ".tmp"
+            with open(tmp, "w") as fh:
+                json.dump({"holder": self._holder, "team": self.team}, fh)
+            os.replace(tmp, GEAR_FILE)
+        except OSError as e:
+            log(f"Could not save the gear holder: {e}")
+
+    @staticmethod
+    def saved_team():
+        """The fortress team in GEAR_FILE (smart mode), [] without a usable one."""
+        try:
+            with open(GEAR_FILE) as fh:
+                team = json.load(fh).get("team")
+        except (OSError, ValueError, AttributeError):
+            return []
+        slots = range(1, SHIP_LAYOUT["slots"] + 1)
+        ok = (isinstance(team, list) and all(isinstance(i, int) and not isinstance(i, bool) and i in slots for i in team)
+              and len(set(team)) == len(team) <= SMART_TEAM)
+        return sorted(team) if ok else []
 
     @staticmethod
     def last_holder():
@@ -1040,13 +1096,37 @@ class FortressFight(ZoneExplore):
         if base is None or region is None:
             return False
         log(f"{self.kind['name']} icon not on the map: looking for it from our base")
-        self.click(base.x, base.y, 3, "base icon -> our base", force=True)
-        spot = self.plain_spot()                # the base opens a menu of its own (基地详情...), which
-        if spot is not None:                    # no dialog template knows: a tap beside it closes it
-            self.click(spot.x, spot.y, 1.5, "close the base menu", force=True)
-        self.ensure_zoom()
+        self.adrift = True                      # (the view jumps: the search's map offsets are void)
+
+        def to_base():
+            self.click(base.x, base.y, 3, "base icon -> our base", force=True)
+            spot = self.plain_spot()            # the base opens a menu of its own (基地详情...), which
+            if spot is not None:                # no dialog template knows: a tap beside it closes it
+                self.click(spot.x, spot.y, 1.5, "close the base menu", force=True)
+            self.ensure_zoom()
+            return list(self.offset)
+
+        start = to_base()
         w, h = region[2] - region[0], region[3] - region[1]
         icon = self.fortress_icon()
+        at_once = icon is not None
+        if icon is None and self.icon_ways:
+            # the base icon brings our base into view from wherever the view was, and it ends up
+            # at one of a few places (seen on jx: the fortress icon in view, one step to its
+            # left, or one step below it; the search by steps reaches the second only with its
+            # seventh drag). The ways that led to the icon before are gone one after the other,
+            # each from where the last one ended (the smart mode comes here after every search
+            # round)
+            for way in list(self.icon_ways):
+                self.drag_by(start[0] + way[0] - self.offset[0], start[1] + way[1] - self.offset[1])
+                icon = self.fortress_icon()
+                if icon is not None:
+                    break
+            if icon is None:
+                log("The icon is at none of the places it was found at from the base: the search by steps")
+                start = to_base()
+                icon = self.fortress_icon()
+                at_once = icon is not None
         for sx, sy in FORTRESS["icon_search"]:
             if icon is not None:
                 break
@@ -1065,7 +1145,25 @@ class FortressFight(ZoneExplore):
             self.drag_map(dx, 0)
         if abs(dy) > FORTRESS["centre_slack"]:
             self.drag_map(0, dy)
+        if not at_once:                         # (a jump that showed the icon teaches no way to it)
+            way = (float(self.offset[0] - start[0]), float(self.offset[1] - start[1]))
+            near = lambda o: abs(o[0] - way[0]) < 60 and abs(o[1] - way[1]) < 60
+            self.icon_ways = [way] + [o for o in self.icon_ways if not near(o)][:2]
         return True
+
+    def drag_by(self, dx, dy):
+        """Move the map content by (dx, dy), one axis at a time, in steps of the icon search's
+        length at most (longer ones cannot be measured)."""
+        region = self.map_region()
+        if region is None:
+            return
+        for axis, total in enumerate((dx, dy)):
+            step = (region[axis + 2] - region[axis]) * FORTRESS["search_step"]
+            end = self.offset[axis] + total
+            for _ in range(DRAG_LAYOUT["max_drags"]):
+                d = max(-step, min(step, end - self.offset[axis]))
+                if abs(d) < 15 or self.drag_map(d if axis == 0 else 0, d if axis == 1 else 0) != "moved":
+                    break
 
     def guard_cells(self, gray, title):
         """[(x, y, bright, level)] of every guard cell on the fortress page (logical px); the
@@ -1544,6 +1642,12 @@ class FortressFight(ZoneExplore):
             self.skip_spot(target, FAILED_TARGET_TTL)
         return "no_attack"
 
+    def skips_active(self):
+        """A target is left alone for now (it showed no 袭击 when tapped): a search that finds
+        nothing then does not tell that the page has nothing to attack."""
+        now = time.time()
+        return any(now <= until for until in self.failed_targets.values()) or any(now <= t[2] for t in self.tried_spots)
+
     def skip_spot(self, target, ttl):
         """Leave the guard `target` (screen position at the current scroll) alone for `ttl` s."""
         self.tried_spots.append((target.x, target.y + self.page_off, time.time() + ttl))
@@ -1621,9 +1725,13 @@ class FortressFight(ZoneExplore):
 
     def card_number(self, gray, title, card, numbers):
         """Which of `numbers` the 派遣舰队 card `card` (from the top) shows, or None."""
+        return self.number_at(gray, title.x + DISPATCH_NO["dx"],
+                              title.y + DISPATCH_NO["dy"] + card * DISPATCH_CARDS["spacing"], numbers)
+
+    def number_at(self, gray, x, y, numbers):
+        """Which of `numbers` the fleet number of a 派遣舰队 card around (x, y) is, or None."""
         r = int(DISPATCH_NO["search"] * self.sft)
-        cx = int((title.x + DISPATCH_NO["dx"]) * self.sft)
-        cy = int((title.y + DISPATCH_NO["dy"] + card * DISPATCH_CARDS["spacing"]) * self.sft)
+        cx, cy = int(x * self.sft), int(y * self.sft)
         area = gray[max(0, cy - 2 * r):cy + 2 * r, max(0, cx - r):cx + r]
         best, no = DISPATCH_NO["th"], None
         for n in numbers:
@@ -1686,9 +1794,11 @@ class FortressFight(ZoneExplore):
         self.buildings_checked_at = 0.0         # every attack walks the page afresh (the buildings first,
                                                 # in the swap mode)
         self.attacking = index
+        self.page_empty = False
         target = self.pick_target(rank)
         if target is None:
             log("Nothing attackable on the fortress page" + ("" if rank is None else f" for fleet {index}"))
+            self.page_empty = not self.search_gave_up and not self.skips_active()
             return False if self.search_gave_up else None
         for _ in range(5):
             log(f"Attack {target.label} at ({target.x:.0f},{target.y:.0f}) with fleet {index}")
@@ -1836,6 +1946,226 @@ class FortressFight(ZoneExplore):
         log("Attack flow did not reach the estimate dialog")
         return "failed"
 
+    # ------------------------------------------------------------------ smart mode
+    def choose_team(self, ships):
+        """Smart mode: the SMART_TEAM fleets that fight the fortress: the gear holder and the
+        fleets the gear moves to. Chosen once and kept, over restarts too (GEAR_FILE): a fleet
+        that searches is never taken for a swap, which would hold it in port. A fleet that sits
+        in a factory (采集中) is not chosen, and a saved member found there on the first look of
+        a run is let go; of the others, those in port come first (idle at full hp, under
+        repair, idle and damaged), then those out, the lower number first. Chosen again only
+        for a team that is short, or that does not have the holder in it (gear moved by hand)."""
+        if len(ships) < SHIP_LAYOUT["slots"]:
+            return                              # (the bar was not read: next pass)
+        sitting = lambda i: ships[i]["status"] == "building"
+        keep = [i for i in self.team if i != self.holder]
+        if not self.team_checked:
+            keep = [i for i in keep if not sitting(i)]
+        keep = keep[:SMART_TEAM - 1]
+        if len(keep) < SMART_TEAM - 1:
+            def rank(i):
+                if ships[i]["idle"]:
+                    return 0 if ships[i]["hp"] == FULL_HP else 2
+                return 1 if ships[i]["status"] == "repairing" else 3
+            free = sorted((i for i in ships if i != self.holder and i not in keep and not sitting(i)),
+                          key=lambda i: (rank(i), i))
+            keep += free[:SMART_TEAM - 1 - len(keep)]
+        team = sorted([self.holder] + keep)
+        if team != self.team or not self.team_checked:
+            kept = team == self.team
+            self.team = team
+            if not kept:
+                self.save_gear()
+            names = lambda fleets: ", ".join(map(str, fleets)) or "none"
+            rest = [i for i in sorted(ships) if i not in team]
+            log(f"Smart mode: fleets {names(team)} fight the fortress ({'as before' if kept else 'chosen now'}; "
+                f"fleet {self.holder} has the gear), fleets {names(rest)} search"
+                + (f" (in a factory now: {names(i for i in rest if sitting(i))})" if any(map(sitting, rest)) else "")
+                + ("" if len(team) == SMART_TEAM else f"; the team is short of {SMART_TEAM} until one of them is out of it"))
+        self.team_checked = True
+
+    def fresh_fleets(self, ships):
+        """The fleets a gear swap may go to: idle at full hp, not the holder, not one whose
+        一键配队 kept failing lately; in the smart mode of the fortress team only."""
+        now = time.time()
+        return [i for i, s in ships.items()
+                if s["idle"] and s["hp"] == FULL_HP and i != self.holder
+                and now - self.bad_targets.get(i, 0) > BAD_TARGET_TTL
+                and (not self.smart or i in self.team)]
+
+    def fortress_ready(self, ships):
+        """The gear holder is in port and can attack: as it is, or after a swap to a fleet that
+        is ready for one."""
+        h = ships.get(self.holder, {})
+        if not h.get("idle"):
+            return False
+        if h.get("hp") is not None and h["hp"] > HOLDER_OK_HP and self.holder not in self.no_direct_attack:
+            return True
+        return bool(self.fresh_fleets(ships))
+
+    def queue_repairs(self, ships):
+        """Smart mode: idle fleets that came back damaged from a search go to pending_repair:
+        of the fortress team (but the holder, which a swap takes care of) below full hp, since
+        only a full one takes the gear; of the others below REPAIR_BELOW, as the box search
+        does. Not with the hp unread, nor for a while after a repair was given up."""
+        now = time.time()
+        for i, s in ships.items():
+            if i == self.holder or not s["idle"] or s["hp"] is None:
+                continue
+            if now - self.repair_given_up.get(i, 0) < SMART_REPAIR_RETRY:
+                continue
+            if s["hp"] < (FULL_HP if i in self.team else REPAIR_BELOW):
+                self.pending_repair.add(i)
+
+    def searchers(self, ships, who):
+        """Smart mode: the fleets a search round may send, in the order they are taken (see
+        SEARCH_WHO). "rest": those outside the fortress team; "others": the team's too, but for
+        the gear holder; "all": the holder as well. A team fleet goes after the others, the
+        holder last, and none of them to a factory (can_take, pick_idle_fleet)."""
+        waiting = self.deferred_equip | self.pending_repair    # (without a loadout yet / due a repair)
+        usable = [i for i in super().idle_ships(ships) if i not in waiting]    # idle, not below REPAIR_BELOW
+        fleets = [i for i in usable if i not in self.team and i != self.holder]
+        if who != "rest":
+            fleets += [i for i in usable if i in self.team and i != self.holder]
+        if who == "all" and self.holder in usable:
+            fleets.append(self.holder)
+        return fleets
+
+    def idle_ships(self, ships):
+        """During a search round: only the fleets the round may send."""
+        idle = super().idle_ships(ships)
+        if self.search_fleets is None:
+            return idle
+        return [i for i in self.search_fleets if i in idle]
+
+    def can_take(self, kind):
+        """A factory keeps its fleet for hours: only a fleet outside the fortress team goes."""
+        if self.search_fleets is None or kind not in FACTORY_KINDS:
+            return True
+        return any(i not in self.team for i in self.idle_ships(self.last_ships))
+
+    def search_cut(self):
+        """The search gives way once the fortress fleet can go again (not while every fleet
+        searches: then the fortress has nothing for it)."""
+        if self.search_fleets is None or self.search_who == "all" or not self.fortress_ready(self.last_ships):
+            return False
+        log("The gear holder can attack again: the search goes on after that")
+        return True
+
+    def _dispatch(self, cand, allow_buy):
+        self.search_kind = cand.kind.split("[")[0]
+        return super()._dispatch(cand, allow_buy)
+
+    def pick_idle_fleet(self):
+        """During a search round: on the 派遣舰队 list (every fleet has its card there, those in
+        port with an 能量 line), the card of the first fleet the round may send and that is
+        still fit to go, found by the number above its 能量 label; never another one's,
+        whatever the list shows first: that would send the gear holder, or a fleet the fortress
+        waits for. For a factory only a fleet outside the fortress team (see can_take). The
+        card is tapped on that label, as the plain search does."""
+        if self.search_fleets is None:
+            return super().pick_idle_fleet()
+        fleets = [f for f in self.idle_ships(self.last_ships)
+                  if self.search_kind not in FACTORY_KINDS or f not in self.team]
+        cards = {}
+        for _ in range(DISPATCH_READS):
+            self.invalidate_shot()
+            gray = self.shot()[1]
+            cards = {}                          # fleet number -> its 能量 label
+            for cx, cy, _ in match_all(gray, self.full_template("ZEnergy"), MATCH_TH):
+                x, y = cx / self.sft, cy / self.sft
+                n = self.number_at(gray, x + ENERGY_TO_NO[0], y + ENERGY_TO_NO[1], range(1, SHIP_LAYOUT["slots"] + 1))
+                if n is not None:
+                    cards[n] = Point(x, y)
+            fleet = next((f for f in fleets if f in cards), None)
+            if fleet is not None:
+                self.click(cards[fleet].x, cards[fleet].y, 2, f"fleet {fleet}'s card (search)")
+                return True
+            pause(1)                            # (the cards may still be drawing)
+        log(f"None of the fleets {fleets} has a card with 能量 on the 派遣舰队 list (those with one: "
+            f"{sorted(cards)}); nothing is sent")
+        self.save_debug("search_card_missing")
+        return False
+
+    def fortress_has_target(self):
+        """A look at the fortress page, nothing sent: True when it has something to attack
+        (also a target that is only left alone for a while, see skips_active), False when it
+        has nothing, None when the page could not be read. The map is back in front."""
+        if not self.open_fortress():
+            return None
+        self.buildings_checked_at = 0.0
+        target = self.pick_target()
+        gave_up, skipped = self.search_gave_up, self.skips_active()
+        self.leave_fortress()
+        if target is not None:
+            return True
+        if gave_up:
+            return None
+        return skipped                          # (a target left alone for now: not an empty page)
+
+    def fortress_empty(self):
+        """Smart mode: True while the fortress page had nothing to attack at its last look; it
+        is looked at again every SMART_EMPTY_RECHECK s. A look that could not read the page ends
+        that state: the attack's own retries deal with a page that does not open, and no fleet
+        searches on the strength of a page nobody saw."""
+        if not self.empty_at:
+            return False
+        if time.time() - self.empty_at < SMART_EMPTY_RECHECK:
+            return True
+        found = self.fortress_has_target()
+        if found is False:
+            log("Still nothing to attack at the fortress")
+            self.empty_at = time.time()
+            return True
+        log("The fortress has something to attack again" if found
+            else "The fortress page could not be read: it is not taken as empty any more")
+        self.empty_at = 0.0
+        return False
+
+    def search_round(self, who, ships=None):
+        """Smart mode: one round of the box search (zone_explore's simple search in the half
+        given with --smart) with the fleets `who` names (searchers); no other fleet is sent.
+        `ships`: the ship scan just made, if any. No round, and nothing logged: before the
+        fortress team is settled, without such a fleet in port, while the last survey is fresh
+        and has nothing left for these fleets, and for POLL_SECONDS after a round that sent
+        none of the same fleets (what it could not reach is not tried every pass). Returns
+        whether a round was made; the map is in front."""
+        if not self.team_checked or self.holder not in self.team:
+            return False                        # (who fights the fortress is not known yet)
+        if not self.on_map() and not self.close_popup():
+            return False
+        if not ships or ships is not self.last_ships:
+            ships = self.scan_ships()           # (can_take reads the last scan)
+        fleets = self.searchers(ships, who)
+        if not (fleets or self.dry_run):
+            return False
+        if self.fruitless is not None and self.fruitless[0] == fleets and time.time() - self.fruitless[1] < POLL_SECONDS:
+            return False
+        sent = self.sent_total
+        self.search_fleets, self.search_who = fleets, who
+        try:
+            if not self.search_due() or (not self.dry_run and self.actions_out()):
+                return False
+            log(f"Search round with fleets {', '.join(map(str, fleets)) or 'none'} ({SEARCH_WHO[who]})")
+            self.ensure_zoom()
+            self.prune_visited()
+            self.zone = self.read_zone()
+            self.search_and_dispatch()
+        finally:
+            self.search_fleets = self.search_who = self.search_kind = None
+        self.fruitless = (fleets, time.time()) if self.sent_total == sent else None
+        if not self.on_map():
+            self.close_popup()
+        return True
+
+    def searched(self, who, ships=None):
+        """Smart mode: a search round (search_round) that took longer than the wait between two
+        passes: True, and the caller looks at the fleets again at once instead of waiting on
+        top of it (the gear holder may be back). Never in a dry run, which is one pass."""
+        start = time.time()
+        made = self.search_round(who, ships)
+        return made and not self.dry_run and time.time() - start >= poll()
+
     # ------------------------------------------------------------------ cycle
     def full_hp_idle(self, exclude):
         if not self.on_map():
@@ -1931,6 +2261,8 @@ class FortressFight(ZoneExplore):
                     self.deferred_equip.discard(i)  # (the repair began with 一键配队)
                 if not self.retry_later(self.repair_tries, i, r, "repair", PENDING_REPAIR_TRIES):
                     self.pending_repair.discard(i)
+                    if not r:
+                        self.repair_given_up[i] = time.time()   # (the smart mode does not queue it at once)
         if not opened:
             return ships
         self.close_fleet_page()
@@ -2032,6 +2364,7 @@ class FortressFight(ZoneExplore):
             except AdbLost as e:
                 # the device dropped out and is back: not a bug, nothing is counted
                 log(f"adb: a tap or drag {e}; the pass starts again")
+                self.adrift = True              # (the search's map position)
                 try:
                     self.close_fleet_page()
                     self.close_popup()
@@ -2046,6 +2379,7 @@ class FortressFight(ZoneExplore):
                     self.save_debug("pass_error")
                 except Exception:
                     pass                        # (the screen itself may be the problem)
+                self.adrift = True              # (the search's map position)
                 if self.dry_run or len(errors) >= 3:    # the same bug again and again: stop for a fix
                     log("Stopping: errors keep coming" if not self.dry_run else "Dry run: stopping")
                     raise
@@ -2190,6 +2524,9 @@ class FortressFight(ZoneExplore):
                 self.pause(f"Could not tell which fleet has the best gear; looking again in {poll():.0f} s")
                 continue
             self.holder_misses = 0
+            if self.smart:
+                self.choose_team(ships)
+                self.queue_repairs(ships)
             if self.deferred_repair:            # (a full-hp fleet is dropped by the repair loop itself)
                 self.pending_repair |= self.deferred_repair
                 self.deferred_repair = set()
@@ -2209,9 +2546,19 @@ class FortressFight(ZoneExplore):
                 self.close_fleet_page()
                 ships = self.scan_ships()
             h = ships.get(self.holder, {})
+            down = h.get("status") == "repairing"       # (only a fleet that came back with 0% is repaired
+                                                        # with the gear on it: about 45 min)
+            if self.smart and not down and self.fortress_empty():
+                if self.searched("all"):
+                    continue
+                if not self.pause(f"Nothing to attack at the fortress; looked at again every {SMART_EMPTY_RECHECK // 60} min"):
+                    return
+                continue
             if not h.get("idle"):
                 # the gear is on a fleet that is still out (sailing / fighting / returning):
                 # nothing can be swapped until it is back
+                if self.smart and self.searched("others" if down else "rest", ships):
+                    continue
                 if not self.pause(f"Fleet {self.holder} (best gear) is {h.get('status', 'unknown')}; waiting for it to return"):
                     return
                 continue
@@ -2219,11 +2566,10 @@ class FortressFight(ZoneExplore):
                 log(f"Fleet {self.holder} still has {h['hp']}% hp: attacking again without a gear swap")
                 target = self.holder
             else:
-                now = time.time()
-                fresh = [i for i, s in ships.items()
-                         if s["idle"] and s["hp"] == FULL_HP and i != self.holder
-                         and now - self.bad_targets.get(i, 0) > BAD_TARGET_TTL]
+                fresh = self.fresh_fleets(ships)
                 if not fresh:
+                    if self.smart and self.searched("rest", ships):
+                        continue
                     if not self.pause("No idle fleet at 100% hp; waiting"):
                         return
                     continue
@@ -2245,6 +2591,16 @@ class FortressFight(ZoneExplore):
             if self.stop_point():
                 return
             launched = self.attack_with(target)
+            if launched is None and self.smart and self.page_empty:
+                # nothing to attack at all (not: a target that would not open and is left alone
+                # for a while): until the page is looked at again (fortress_empty) every
+                # fleet may search
+                log("Nothing to attack at the fortress: every fleet may search")
+                self.empty_at = time.time()
+                if self.dry_run:
+                    self.search_round("all")
+                    return
+                continue
             if launched is None:
                 # nothing to attack: the whole page is walked for that look, so the next one comes
                 # after POLL s as it always did, whatever the pace (an attack that failed is tried
@@ -2258,7 +2614,11 @@ class FortressFight(ZoneExplore):
                     return
                 continue
             if self.dry_run:
+                if self.smart:
+                    self.search_round("rest")
                 return
+            if self.smart:
+                continue                        # (the next passes search while the fleet is out)
             log(f"Waiting for fleet {target} to return")
             self.wait_back(target)
 
@@ -2279,6 +2639,11 @@ if __name__ == "__main__":
                         help="Play on an Android device over adb instead of the emulator window, e.g. "
                              "127.0.0.1:16384 (MuMu), 100.x.y.z:5555 (a cloud phone from the Mac) or "
                              "127.0.0.1:5555 (inside the cloud phone, see cloudphone/)")
+    parser.add_argument("--smart", choices=("left", "right"),
+                        help="Smart mode (swap mode only): three fleets fight the fortress, the others search "
+                             "this half of the central zone's map for boxes (zone_explore --half); all but the "
+                             "gear holder search while it is under repair, all while the fortress has nothing "
+                             "to attack")
     for kind in sorted(FORTRESS_KINDS):
         parser.add_argument(f"-o{kind}", metavar="ORDER",
                             help=f"Ordered mode on {FORTRESS_KINDS[kind]['name']}: five fleet digits from 0, "
@@ -2296,6 +2661,8 @@ if __name__ == "__main__":
         if sorted(digits) != [str(i) for i in range(SHIP_LAYOUT["slots"])]:
             parser.error(f"ORDER must use each digit 0-{SHIP_LAYOUT['slots'] - 1} once, e.g. 41032")
         order = [int(d) + 1 for d in digits]    # the ship bar counts fleets from 1
+    if order and args.smart:
+        parser.error("--smart goes with the swap mode (-f), not with an order")
     if args.debug_shots:
         DEBUG_DIR = os.path.join(os.path.dirname(single_find_map["ZBase"]), "debug")
         os.makedirs(DEBUG_DIR, exist_ok=True)
@@ -2312,7 +2679,7 @@ if __name__ == "__main__":
         zone_explore.PACE = args.pace
         log(f"Pace {args.pace:g}: fixed waits for the game times that, a look every {poll():.0f} s while waiting")
     time.sleep(args.delay)
-    fight = FortressFight(dry_run=args.dry, fortress=args.fortress or "xz", order=order)
+    fight = FortressFight(dry_run=args.dry, fortress=args.fortress or "xz", order=order, smart=args.smart)
     fight.run(monitor=args.monitor)
     if fight.stop_requested:
         sys.exit(143)                       # (ended by a SIGTERM, as a kill would: callers tell it from a finish)

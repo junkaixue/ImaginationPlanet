@@ -446,6 +446,8 @@ class ZoneExplore:
         self._route_masks = {}     # "white"/"blue" -> (mask, origin) of the last route detection
         self.spots = []            # memorized resources of the current round (map coordinates)
         self.last_dispatched = None   # ship index that left in the last successful dispatch
+        self.last_ships = {}          # what the last scan_ships read
+        self.sent_total = 0           # dispatches that went out since the start
         self.last_shift = (0.0, 0.0)  # how far the view moved during the last dispatch
         self.rescan_needed = False    # set when a memorized resource is gone (zone memory dropped)
         self._shot, self._shot_time = None, 0.0
@@ -884,6 +886,7 @@ class ZoneExplore:
         base = self.anchor("ZBase")
         if base is None:
             log("Ship bar anchor (ZBase) not found")
+            self.last_ships = {}
             return {}
         gray = screen_shot()
         color = np.array(pyautogui.screenshot())
@@ -912,6 +915,7 @@ class ZoneExplore:
             ships[i + 1] = {"status": status, "idle": status == "idle", "hp": hp, "x": sx, "y": sy}
         log("Ships: " + ", ".join(
             f"S{i}:{s['status']}" + ("" if s["hp"] is None else f"({s['hp']}%)") for i, s in ships.items()))
+        self.last_ships = ships
         return ships
 
     def idle_ships(self, ships):
@@ -1532,6 +1536,7 @@ class ZoneExplore:
         # candidate's position consistent for everything that follows
         self.last_shift = self.follow_view(view, "the dispatch")
         if ok:
+            self.sent_total += 1
             pause(2)
             idle_after = set(self.idle_ships(self.scan_ships()))
             gone = sorted(idle_before - idle_after)
@@ -2284,6 +2289,36 @@ class ZoneExplore:
             log("The actions are used up and none could be bought -> waiting for one to regrow")
         return out
 
+    def takeable(self, spots):
+        """Those of the memorized `spots` a fleet may be sent to now (can_take)."""
+        return [s for s in spots if self.can_take(s.kind.split("[")[0])]
+
+    def survey_ttl(self, entry):
+        """Seconds the survey `entry` of a zone stays valid: SURVEY_TTL; in the simple search
+        HALF_RESURVEY once none of its spots is left to go to (ships are idle, boxes keep
+        coming)."""
+        return HALF_RESURVEY if self.half and not self.takeable(entry["spots"]) else SURVEY_TTL
+
+    def search_due(self):
+        """Whether a round has anything to do: a zone to survey (never surveyed, or its survey
+        too old) or a memorized spot a fleet may go to."""
+        now = time.time()
+        for name in self.zones:
+            entry = self.zone_spots.get(name)
+            if not entry or self.takeable(entry["spots"]) or now - entry["time"] >= self.survey_ttl(entry):
+                return True
+        return False
+
+    def search_cut(self):
+        """Looked at before every memorized spot, after the ships were scanned: True ends the
+        dispatching there, the spots left stay memorized (for a subclass with other work)."""
+        return False
+
+    def can_take(self, kind):
+        """Whether a resource of `kind` may get a fleet now (for a subclass that keeps some
+        fleets from some kinds); one that may not is left where it is."""
+        return True
+
     def can_dispatch(self):
         """(idle ship count, allow_buy) or (0, False) when nothing can be sent right now.
         A dry run pretends all ships are idle so the whole flow can be exercised any time."""
@@ -2362,6 +2397,8 @@ class ZoneExplore:
                 base_kind = c.kind.split("[")[0]
                 if base_kind in IMMEDIATE_KINDS and not self.dry_run:
                     n, allow_buy = self.can_dispatch()
+                    if n > 0 and not self.can_take(base_kind):
+                        continue                # (seen again by the next survey)
                     if n > 0:
                         self.dispatch(c, allow_buy=allow_buy)
                         if self.adrift:
@@ -2509,8 +2546,7 @@ class ZoneExplore:
             if self.stop_requested:
                 break
             entry = self.zone_spots.get(name)
-            ttl = HALF_RESURVEY if self.half and entry and not entry["spots"] else SURVEY_TTL
-            if entry and now - entry["time"] < ttl:
+            if entry and now - entry["time"] < self.survey_ttl(entry):
                 continue
             if name != "central":
                 n, _ = self.can_dispatch()
@@ -2554,6 +2590,10 @@ class ZoneExplore:
             if n <= 0:
                 log("No idle ship or no usable action left")
                 break
+            if self.search_cut():
+                break
+            if not self.can_take(spot.kind.split("[")[0]):
+                continue                        # (it stays memorized)
             if self.dry_run:
                 log(f"[DRY] would navigate to {spot} and dispatch")
                 sent += 1
@@ -2633,6 +2673,11 @@ class ZoneExplore:
         self.read_actions()
         if not self.dry_run and self.actions_out():
             return True
+        return self.search_and_dispatch()
+
+    def search_and_dispatch(self):
+        """A round's work on the open map, once the ships and the actions allow one: the
+        survey, then the fleets to what it memorized."""
         if not SWEEP_ENABLED:
             return self.process_screen() or True
         if DISPATCH_MODE != "survey":

@@ -253,6 +253,31 @@ debugging on in the phone's 开发者选项.
   and a "calm point of the map" under 派遣舰队 is a fleet card); after an action purchase the
   dispatch list is back and the fleet is picked again; the action counter's OCR needs a box
   without the scroll icon and reads 5 as 0 now and then, so nothing is decided by it.
+- Smart mode (星际探险 group, `fortress_fight.py -f xz|zx --smart right|left`): the swap mode
+  and the box search in one loop. The user's rules: three fleets fight the fortress (the gear
+  holder, "主船", and two more), chosen once and never changed, or a swap would hold a searching
+  fleet in port; a fleet sitting in a factory (坐矿, bar status 采集中 = `building`, for hours)
+  is not counted; the other fleets search; while the holder is under repair (it came back with
+  0%, the only way a holder is repaired: about 45 min, the bar shows 修理中 with a countdown)
+  all the others search; while the fortress has nothing to attack all fleets do. The team is
+  in `fortress_gear.json` (`team`, beside `holder`); remove the file to have it chosen again.
+  A team fleet is never sent to a factory. The 派遣舰队 list opened from the map shows all five
+  fleets at their places, those in port with an 能量 line: a search picks its card by the
+  number above that label (`number_at`, the fortress's reader, at `ENERGY_TO_NO` from the
+  label; no title needed), never "the first idle card", which could be the gear holder.
+  "Nothing to attack" sends every fleet searching only when the whole page had no bright
+  target: a target that opened no 袭击 and is skipped for a while (`skips_active`) is not
+  that, nor is a page that could not be read. A box trip is sailing -> returning -> idle (about 5 min); only a
+  factory shows `building`. The swap loop does not block on the fleet it sent any more
+  (`wait_back` is the plain mode's): a pass that sees the holder out searches. After a search
+  the fortress icon is out of view, and `bring_fortress_into_view` goes by our base each time.
+  The base icon does not show our base at one fixed place: where the view ends up depends
+  on where it was (seen on jx: the fortress icon in view, 4 s; one step right of the view,
+  which the spiral of drags reaches with its seventh, 30-40 s; one step above it, the
+  spiral's first). The ways that led to the icon are remembered (`icon_ways`, three at most,
+  the last used first) and gone one after the other before the spiral: 10 s. A repair takes
+  minutes (from 56% about 9), and the bar shows no hp for a fleet under repair, whatever the
+  reason: "the holder is under repair" is what tells a holder that came back with 0%.
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
   `AdbDevice.drag` from a point to itself) and ended by a tap on the board, on its text or on
   a button (a tap on the decoration beside the board does nothing); some moments of a throw
