@@ -199,6 +199,7 @@ single_find_map = {
     "ZBase": get_image_path("zone/base.png"),
     "ZIdle": get_image_path("zone/idle.png"),
     "ZBuilding": get_image_path("zone/building.png"),
+    "ZCollecting": get_image_path("zone/collecting.png"),
     "ZReturning": get_image_path("zone/returning.png"),
     "ZSailing": get_image_path("zone/sailing.png"),
     "ZRepairing": get_image_path("zone/repairing.png"),

@@ -257,7 +257,10 @@ debugging on in the phone's 开发者选项.
   and the box search in one loop. The user's rules: three fleets fight the fortress (the gear
   holder, "主船", and two more), chosen once and never changed, or a swap would hold a searching
   fleet in port; a fleet sitting in a factory (坐矿, bar status 采集中 = `building`, for hours)
-  is not counted; the other fleets search; while the holder is under repair (it came back with
+  is not counted (not chosen; a team fleet the user sends there is out of the team after
+  `SMART_SITTING_LOOKS` passes that saw it there, never the holder; its place goes to a fleet
+  in port only, since one that is out may be on its way to a factory); the other fleets
+  search; while the holder is under repair (it came back with
   0%, the only way a holder is repaired: about 45 min, the bar shows 修理中 with a countdown)
   all the others search; while the fortress has nothing to attack all fleets do. The team is
   in `fortress_gear.json` (`team`, beside `holder`); remove the file to have it chosen again.
@@ -268,7 +271,12 @@ debugging on in the phone's 开发者选项.
   "Nothing to attack" sends every fleet searching only when the whole page had no bright
   target: a target that opened no 袭击 and is skipped for a while (`skips_active`) is not
   that, nor is a page that could not be read. A box trip is sailing -> returning -> idle (about 5 min); only a
-  factory shows `building`. The swap loop does not block on the fleet it sent any more
+  factory shows `building`. The bar's label there is 采集中 on both phones, with its own
+  template (`ZCollecting`, `collecting.png`, cut from the phone's bar); the older 建设中 one
+  (`ZBuilding`) only half matched it (0.79-0.81 against a threshold of 0.8: `building` in one
+  slot, `unknown` in the next, and 空闲中 scores 0.79 on it too; its threshold is 0.85 now). A status that reads `unknown`:
+  compare the label with the templates before anything else (a probe that scores every
+  `SHIP_STATUS` template per slot takes a minute). The swap loop does not block on the fleet it sent any more
   (`wait_back` is the plain mode's): a pass that sees the holder out searches. After a search
   the fortress icon is out of view, and `bring_fortress_into_view` goes by our base each time.
   The base icon does not show our base at one fixed place: where the view ends up depends

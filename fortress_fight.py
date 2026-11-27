@@ -192,6 +192,9 @@ POLL = 30
 # search, in that half of the central zone's map) with the fleets the fortress does not need.
 SMART_TEAM = 3               # fleets that fight the fortress, the gear holder among them: chosen once and
                              # kept (GEAR_FILE). The gear moves among them only; the other fleets search
+SMART_SITTING_LOOKS = 3      # looks (passes of the loop) in a row that show a team fleet in a factory,
+                             # sent there by hand, before it is out of the team: one look may be a
+                             # misread label, at the start of a run as well
 SMART_EMPTY_RECHECK = 5 * 60 # seconds a fortress page with nothing to attack is believed: until the next
                              # look every fleet may search, the gear holder too
 SMART_REPAIR_RETRY = 30 * 60 # seconds a fleet whose repair was given up is not queued for one again
@@ -364,6 +367,8 @@ class FortressFight(ZoneExplore):
         self.smart = smart            # "left" / "right": the smart mode, searching that half (see SMART_TEAM)
         self.team = self.saved_team() # smart mode: the fleets that fight the fortress (choose_team)
         self.team_checked = False     # ... looked over once this run
+        self.sitting_looks = {}       # ... team fleet -> looks that showed it in a factory, none since
+                                      # that showed it anywhere else
         self.search_fleets = None     # during a search round: the fleets that may be sent, in that order
         self.search_who = None        # ... which of SEARCH_WHO they are
         self.search_kind = None       # ... and the kind of the target a dispatch is at
@@ -1951,23 +1956,34 @@ class FortressFight(ZoneExplore):
         """Smart mode: the SMART_TEAM fleets that fight the fortress: the gear holder and the
         fleets the gear moves to. Chosen once and kept, over restarts too (GEAR_FILE): a fleet
         that searches is never taken for a swap, which would hold it in port. A fleet that sits
-        in a factory (采集中) is not chosen, and a saved member found there on the first look of
-        a run is let go; of the others, those in port come first (idle at full hp, under
-        repair, idle and damaged), then those out, the lower number first. Chosen again only
-        for a team that is short, or that does not have the holder in it (gear moved by hand)."""
+        in a factory (采集中) does not count: it is not chosen, and a member seen there on
+        SMART_SITTING_LOOKS looks is let go (the user sent it: the script sends no team fleet to
+        a factory), never the holder. Only a fleet in port is chosen, idle at full hp first,
+        then under repair, then idle and damaged, the lower number first: one that is out may
+        be on its way to a factory, and could take no gear before it is back anyway. Chosen
+        again only for a team that is short, or that does not have the holder in it (gear moved
+        by hand)."""
         if len(ships) < SHIP_LAYOUT["slots"]:
             return                              # (the bar was not read: next pass)
         sitting = lambda i: ships[i]["status"] == "building"
-        keep = [i for i in self.team if i != self.holder]
-        if not self.team_checked:
-            keep = [i for i in keep if not sitting(i)]
-        keep = keep[:SMART_TEAM - 1]
+        looks = {}
+        for i in self.team:
+            seen = self.sitting_looks.get(i, 0)
+            if sitting(i):
+                seen += 1
+            elif ships[i]["status"] != "unknown":   # (a label that was not read says nothing)
+                seen = 0
+            if seen and i != self.holder:
+                looks[i] = seen
+        self.sitting_looks = looks
+        gone = [i for i, seen in looks.items() if seen >= SMART_SITTING_LOOKS]
+        if gone:
+            log(f"In a factory: fleet {', '.join(map(str, gone))}; out of the fortress team")
+        keep = [i for i in self.team if i != self.holder and i not in gone][:SMART_TEAM - 1]
         if len(keep) < SMART_TEAM - 1:
-            def rank(i):
-                if ships[i]["idle"]:
-                    return 0 if ships[i]["hp"] == FULL_HP else 2
-                return 1 if ships[i]["status"] == "repairing" else 3
-            free = sorted((i for i in ships if i != self.holder and i not in keep and not sitting(i)),
+            rank = lambda i: (0 if ships[i]["hp"] == FULL_HP else 2) if ships[i]["idle"] else 1
+            free = sorted((i for i, s in ships.items() if i != self.holder and i not in keep
+                           and (s["idle"] or s["status"] == "repairing")),
                           key=lambda i: (rank(i), i))
             keep += free[:SMART_TEAM - 1 - len(keep)]
         team = sorted([self.holder] + keep)
@@ -1981,7 +1997,7 @@ class FortressFight(ZoneExplore):
             log(f"Smart mode: fleets {names(team)} fight the fortress ({'as before' if kept else 'chosen now'}; "
                 f"fleet {self.holder} has the gear), fleets {names(rest)} search"
                 + (f" (in a factory now: {names(i for i in rest if sitting(i))})" if any(map(sitting, rest)) else "")
-                + ("" if len(team) == SMART_TEAM else f"; the team is short of {SMART_TEAM} until one of them is out of it"))
+                + ("" if len(team) == SMART_TEAM else f"; the team is short of {SMART_TEAM} until another fleet is in port"))
         self.team_checked = True
 
     def fresh_fleets(self, ships):

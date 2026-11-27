@@ -145,8 +145,14 @@ SHIP_LAYOUT = {
 }
 # Ship status templates with thresholds; the best-confidence match wins per slot ("返航中" and
 # "出航中" differ by one character). Unmatched slots are "unknown" and treated as busy.
-SHIP_STATUS = [("ZIdle", "idle", 0.85), ("ZBuilding", "building", 0.8), ("ZReturning", "returning", 0.8),
-               ("ZSailing", "sailing", 0.8), ("ZRepairing", "repairing", 0.8),
+# "building" is a fleet that sits in a factory for hours, under either label: 建设中 (ZBuilding)
+# or 采集中 (ZCollecting, cut from the phone's bar without the dots that follow it). 采集中 used
+# to pass as 建设中 by the shared "中..." alone, at 0.79-0.81 against a threshold of 0.8: read
+# in one slot, "unknown" in the next; 空闲中 scores 0.79 there as well. ZBuilding is at 0.85
+# now, out of reach of both (the fortress's smart mode takes a fleet out of its team for
+# "building"); on ZCollecting 采集中 scores 1.00 on the phones and 空闲中 0.69.
+SHIP_STATUS = [("ZIdle", "idle", 0.85), ("ZBuilding", "building", 0.85), ("ZCollecting", "building", 0.85),
+               ("ZReturning", "returning", 0.8), ("ZSailing", "sailing", 0.8), ("ZRepairing", "repairing", 0.8),
                ("ZCrossSailing", "cross_sailing", 0.8)]
 
 # Zoom bar: the selected level is drawn on a purple pill, the others on the dark bar.
