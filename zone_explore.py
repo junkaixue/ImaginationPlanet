@@ -1721,8 +1721,12 @@ class ZoneExplore:
                 continue
             if self.on_map():
                 ok = picked
+                if not picked:
+                    log("The tap on the target opened nothing")
                 break
             pause(1)
+        else:
+            log("The target's pages did not come to an end")
         self.close_popup()
         log(f"Dispatch {'ok' if ok else 'failed'}")
         return ok
@@ -2583,7 +2587,10 @@ class ZoneExplore:
         return True
 
     def dispatch_memorized(self):
-        """Go back to the memorized spots best-first while ships and actions last."""
+        """Go back to the memorized spots best-first while ships and actions last. A spot that
+        is not found drops its zone's memory (a new survey follows), and the round still goes on
+        through that zone's spots it began with: each is looked for on the screen before a fleet
+        goes, and one that is there gets its fleet minutes before a new survey would find it."""
         rank = {z: i for i, z in enumerate(ZONES)}
         self.spots.sort(key=lambda s: (-s.score, rank.get(s.zone, 99), abs(s.mx) + abs(s.my)))
         log("Survey: " + ", ".join(f"{s.kind}@{s.zone}({s.mx:.0f},{s.my:.0f})" for s in self.spots[:10])
@@ -2613,10 +2620,12 @@ class ZoneExplore:
             near = self.verify_spot(spot)
             if not near:
                 log(f"{spot.kind} no longer at {spot.zone}({spot.mx:.0f},{spot.my:.0f}) -> zone memory invalidated")
-                if not self.adrift and not self.unmeasured:
+                if spot in self.spots and not self.adrift and not self.unmeasured:
                     # taken by someone, or seen by the survey through something that lay over it:
                     # the survey that follows must not bring it back, round after round. (Only
-                    # with every drag since the corner measured: else the view may be elsewhere)
+                    # with every drag since the corner measured: else the view may be elsewhere.
+                    # And only the zone's first miss of a round: were the view elsewhere all the
+                    # same, every spot after it would miss too and be kept out of the new survey)
                     self.missed.append((spot.zone, spot.mx, spot.my, time.time()))
                 self.spots = [s for s in self.spots if s.zone != spot.zone]
                 self.zone_spots.pop(spot.zone, None)
@@ -2626,7 +2635,11 @@ class ZoneExplore:
                 sent += 1
             elif self.no_action:
                 break                           # (the spots stay for when an action has regrown)
-            self.spots.remove(spot)
+            # sent to or not, the spot is done with: dispatch() keeps a target it tried out of
+            # the surveys for visited_ttl (one whose estimate is a loss, or that takes no fleet,
+            # would be gone to round after round), and the log names why a try failed
+            if spot in self.spots:              # (not when a miss before it dropped its zone's memory)
+                self.spots.remove(spot)
             self.forget_spot(spot)
             pause(2)
         log(f"Dispatched {sent} fleet(s) this round")
