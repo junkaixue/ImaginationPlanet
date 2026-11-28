@@ -145,6 +145,9 @@ FORTRESS = {
                     (-1, 0), (-1, 0), (-1, 0)),   # look steps (a spiral) from our base, which lies
                                                   # below and right of the fortresses
     "search_step": 0.6,       # one look step, of the map area's width / height
+    "search_slack": 60,       # logical px a look may be off its place in the spiral without a drag to
+                              # correct it: two looks overlap by 0.4 of the area (166 x 228 px) and the
+                              # icon's template is 98 x 104, and a drag this short may come out as a tap
     "want_grace": 2.0,        # seconds 袭击 still gets after another part of its popup showed
     "tap_settle": 1.0,        # a popup draws its parts over a few frames: look once more after this
     "building_tap_dy": 35,    # tap point above a building's label
@@ -1132,12 +1135,19 @@ class FortressFight(ZoneExplore):
                 start = to_base()
                 icon = self.fortress_icon()
                 at_once = icon is not None
-        for sx, sy in FORTRESS["icon_search"]:
-            if icon is not None:
-                break
-            # the content moves against the look direction
-            self.drag_map(-sx * w * FORTRESS["search_step"], -sy * h * FORTRESS["search_step"])
-            icon = self.fortress_icon()
+        if icon is None:
+            icon, blind = self.spiral_for_icon(start, w, h, False)
+            if icon is None and blind:
+                # a step towards a side whose frame line is never in view could not be measured: it
+                # was taken as made (the likely case, on a plain stretch of map). If the view was on
+                # that edge instead, it did not move and every later look was a step off its place
+                log("A look step whose movement could not be measured may have been stopped by the "
+                    "zone's edge: the search once more, taking such a step as stopped")
+                start = to_base()
+                icon = self.fortress_icon()
+                at_once = icon is not None
+                if icon is None:
+                    icon = self.spiral_for_icon(start, w, h, True)[0]
         if icon is None:
             log(f"{self.kind['name']} icon not found around our base")
             self.save_debug("fortress_search_failed")
@@ -1156,19 +1166,70 @@ class FortressFight(ZoneExplore):
             self.icon_ways = [way] + [o for o in self.icon_ways if not near(o)][:2]
         return True
 
-    def drag_by(self, dx, dy):
-        """Move the map content by (dx, dy), one axis at a time, in steps of the icon search's
-        length at most (longer ones cannot be measured)."""
+    def spiral_for_icon(self, start, w, h, unmeasured_stops):
+        """The look steps of FORTRESS["icon_search"] from the view at offset `start` (`w`, `h`:
+        the map area's size) until the icon shows. Each step is along one axis, and its drag goes
+        from where the view is to where the spiral has that look: a step that the zone's edge
+        stopped (its frame line in view: no drag is made) used to shift every later look by one
+        step, and a part of the spiral's area was never looked at (the icon two steps above a
+        landing on the bottom row was missed that way). An edge that stopped a step is not
+        dragged at again, and a step that moved nothing gets no look. Returns (the icon or None,
+        True when a step's movement was unknown towards a side that hides its frame line:
+        see drag_axis for `unmeasured_stops`)."""
+        want, limit, blind = list(start), {}, False
+        for sx, sy in FORTRESS["icon_search"]:
+            axis = 0 if sx else 1
+            # (the content moves against the look direction)
+            want[axis] -= (sx, sy)[axis] * (w, h)[axis] * FORTRESS["search_step"]
+            moved, unknown = self.drag_axis(axis, want[axis], FORTRESS["search_slack"], limit, unmeasured_stops)
+            blind = blind or unknown
+            if moved:
+                icon = self.fortress_icon()
+                if icon is not None:
+                    return icon, blind
+        return None, blind
+
+    def drag_axis(self, axis, end, slack=15, limit=None, unmeasured_stops=False):
+        """Move the map content along one axis (0: x, 1: y) until its offset is `end`, in drags
+        of the icon search's step at most (longer ones cannot be measured); less than `slack` px
+        is left as it is. The axis ends where the zone's edge stops it: `limit`
+        ({(axis, direction): offset}) is given that offset, and no drag is started beyond one
+        it holds. A drag whose movement is unknown counts as made (drag_map: a plain stretch of
+        map), which is wrong when the view was on an edge whose frame line is never in view
+        (hidden_sides): with `unmeasured_stops` such a drag counts as stopped by the edge.
+        Returns (the view moved, such a drag was met)."""
         region = self.map_region()
         if region is None:
-            return
-        for axis, total in enumerate((dx, dy)):
-            step = (region[axis + 2] - region[axis]) * FORTRESS["search_step"]
-            end = self.offset[axis] + total
-            for _ in range(DRAG_LAYOUT["max_drags"]):
-                d = max(-step, min(step, end - self.offset[axis]))
-                if abs(d) < 15 or self.drag_map(d if axis == 0 else 0, d if axis == 1 else 0) != "moved":
-                    break
+            return False, False
+        limit = {} if limit is None else limit
+        step = (region[axis + 2] - region[axis]) * FORTRESS["search_step"]
+        moved = blind = False
+        for _ in range(DRAG_LAYOUT["max_drags"]):
+            target = max(min(end, limit.get((axis, 1), end)), limit.get((axis, -1), -float("inf")))
+            d = max(-step, min(step, target - self.offset[axis]))
+            if abs(d) < slack:
+                break
+            before = self.offset[axis]
+            result = self.drag_map(d if axis == 0 else 0, d if axis == 1 else 0)
+            # (as drag_map names the sides; d is a numpy float once a drag was measured, and its
+            # comparison no index for a tuple)
+            side = (("top", "bottom") if axis else ("left", "right"))[1 if d < 0 else 0]
+            if result == "moved" and self.last_drag_unknown and side in DRAG_LAYOUT["hidden_sides"]:
+                blind = True
+                if unmeasured_stops:
+                    self.offset[axis], result = before, "edge"
+            moved = moved or abs(self.offset[axis] - before) >= 1
+            if result != "moved":
+                limit[axis, 1 if d > 0 else -1] = self.offset[axis]
+                break
+        return moved, blind
+
+    def drag_by(self, dx, dy):
+        """Move the map content by (dx, dy), one axis after the other (drag_axis); both ends are
+        fixed first: what the x drags move the view in y is made up for."""
+        ends = (self.offset[0] + dx, self.offset[1] + dy)
+        for axis in (0, 1):
+            self.drag_axis(axis, ends[axis])
 
     def guard_cells(self, gray, title):
         """[(x, y, bright, level)] of every guard cell on the fortress page (logical px); the

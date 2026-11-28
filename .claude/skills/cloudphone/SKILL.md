@@ -97,6 +97,14 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- The phone runs Python 3.14 with NumPy 2.4, the Mac's venv NumPy 2.1: code that passes every
+  offline test on the Mac can still fail on the phone. A numpy bool is no index there
+  (`("a", "b")[x < 0]` with a numpy float `x`: TypeError on the phone, fine on the Mac), and
+  the map offsets are numpy floats once a drag was measured. A changed path is not done until
+  it ran on the phone: watch its first pass there, and have the watch end on `Unexpected error
+  in a pass` (a traceback's own lines carry no time stamp: a filter by time drops them). Three
+  such errors end the script ("errors keep coming"), the supervisor starts it again, and the
+  loop goes on without an attack: 2026-11-28, 22 minutes on jx.
 - 红手指 blocks installing Termux (`INSTALL_FAILED_VERIFICATION_FAILURE`); UserLAnd's 2021
   build cannot fetch its app list. proot + Alpine under the adb shell user works.
 - The phone (Android 13, 720×1280) shell has `curl`, `wget`, `nc`; `su` is not reachable from
@@ -283,7 +291,18 @@ debugging on in the phone's 开发者选项.
   on where it was (seen on jx: the fortress icon in view, 4 s; one step right of the view,
   which the spiral of drags reaches with its seventh, 30-40 s; one step above it, the
   spiral's first). The ways that led to the icon are remembered (`icon_ways`, three at most,
-  the last used first) and gone one after the other before the spiral: 10 s. A repair takes
+  the last used first) and gone one after the other before the spiral: 10 s. The spiral
+  (`spiral_for_icon`) moves one axis a step and drags to each look's place from where the
+  view is (`drag_axis`), not one step on from the last: a step the zone's edge stops (the
+  frame line in view, no drag) used to shift all later looks, and the icon two steps above
+  a landing on the bottom row was missed (jx, 2026-11-28 13:41: "icon not found around our
+  base", found on the next pass 70 s later). An edge that stopped a step is not dragged at
+  again and a step that moved nothing gets no look. A step towards the top (its frame line
+  is under the title bar, never seen) whose movement could not be measured counts as made;
+  a search that then ends without the icon is made once more from the base with such a
+  step counted as stopped. Drags that cannot be measured are 0.4% of all on jx, 6% on gs.
+  A search that fails is tried again from the base on every pass, with neither an attack
+  nor a search round between: one that kept failing would hold the whole loop. A repair takes
   minutes (from 56% about 9), and the bar shows no hp for a fleet under repair, whatever the
   reason: "the holder is under repair" is what tells a holder that came back with 0%.
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
