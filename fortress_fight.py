@@ -163,6 +163,8 @@ FORTRESS = {
                               # correct it: two looks overlap by 0.4 of the area (166 x 228 px) and the
                               # icon's template is 98 x 104, and a drag this short may come out as a tap
     "want_grace": 2.0,        # seconds 袭击 still gets after another part of its popup showed
+    "back_alone_th": 0.9,     # the fortress page's "<" counted without the title (leave_unnamed_page):
+                              # >= 0.98 on every fortress page capture, the zone map's own "<" 0.83-0.84
     "tap_settle": 1.0,        # a popup draws its parts over a few frames: look once more after this
     "building_tap_dy": 35,    # tap point above a building's label
 }
@@ -174,7 +176,11 @@ FORTRESS = {
 # (The mean grey used before differs between fortresses: 星炽 bright ~80 vs dim 36-69, and 铸械
 # cells of 74-76 sat on its threshold.) building_bright_min: mean grey above a ready building's
 # label (铸械 ~118 vs guarded ~50); not measured on 星炽 yet (no ready building captured; its
-# raided 指挥所 measures ~93, the dim 商店/委托站 ~40), so 铸械's value is used
+# raided 指挥所 measures ~93, the dim 商店/委托站 ~40), so 铸械's value is used.
+# A title template holds the two characters of the fortress's own name only (the middle two of
+# the six, so its centre is the title's): the title begins with the zone's name, 深寒… before
+# 迁移基地 and 封陵… on 封陵争夺战场 (pages/boss/fortress_page_fengling.png). 铸械's template was
+# the whole 深寒铸械要塞 once and scored 0.79 on 封陵铸械要塞: the page was entered and not known
 FORTRESS_KINDS = {
     "xz": {"name": "星炽要塞", "map": "ZXingzhiMap", "title": "ZXingzhiTitle", "guard": "ZXingzhiGuard",
            "white_share": 0.07, "building_bright_min": 75},
@@ -1083,8 +1089,11 @@ class FortressFight(ZoneExplore):
                 log(f"Fortress icon did not respond (attempt {attempt + 1})")
                 continue
             if opened != self.title_key or not self.on_fortress_page():   # (the popup shows the name too)
-                # 袭击 is drawn last: wait for it (or 前往) before pressing
-                k = self.wait_seen((ATTACK, "ZGo"), FORTRESS["want_grace"]) if opened != ATTACK else ATTACK
+                # 袭击 is drawn last: wait for it (or 前往) before pressing. When the name alone
+                # showed (a title template is the fortress's two characters: it matches there)
+                # the popup has only begun to draw, and its buttons get the tap's time as well
+                grace = FORTRESS["want_grace"] + (FORTRESS["icon_timeout"] if opened == self.title_key else 0)
+                k = self.wait_seen((ATTACK, "ZGo"), grace) if opened != ATTACK else ATTACK
                 log(f"Fortress popup ({opened}) -> {k or 'no button'}")
                 if k == ATTACK:
                     self.press(ATTACK, "袭击 (fortress popup)", gone=ATTACK)
@@ -1096,9 +1105,30 @@ class FortressFight(ZoneExplore):
                 self.settle_fresh_page()
                 return True
             log(f"Fortress page not seen after the popup (attempt {attempt + 1})")
+            self.leave_unnamed_page()
             self.close_popup()
         self.save_debug("fortress_page_missing")
         return False
+
+    def leave_unnamed_page(self):
+        """After our own tap on the fortress's popup: the page that opened is not known by its
+        title, yet shows the fortress page's "<" (back_alone_th): it is left by that "<", so
+        the failure is met on the map, where the next attempt and the next pass start, and not
+        by standing on a page close_popup does not know (铸械's page under the zone name 封陵,
+        11-30: an hour and a half without an attack). Called nowhere else: a "<" on a page the
+        script did not open itself is never pressed (it could end a visit)."""
+        self.invalidate_shot()
+        gray = self.shot()[1]
+        back = self.full_template("ZFortressBack")
+        if back is None or self.visible("ZExplore", gray):
+            return False
+        _, conf, _, _ = cv2.minMaxLoc(cv2.matchTemplate(gray, back, cv2.TM_CCOEFF_NORMED))
+        if conf < FORTRESS["back_alone_th"]:
+            return False
+        log(f'The page that opened shows the fortress page\'s "<" ({conf:.2f}) but not {self.kind["name"]}\'s '
+            f"title (another zone name in it? the title template holds the fortress's own characters): left by <")
+        self.save_debug("fortress_title_unknown")
+        return self.press("ZFortressBack", "< (page not known by its title)", appears="ZExplore")
 
     def fortress_icon(self):
         """This fortress's icon on the 75% map by colour (see icon_color_th), or None."""

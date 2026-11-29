@@ -124,6 +124,17 @@ debugging on in the phone's 开发者选项.
   up to a few minutes on a plain, unexplored map): after 迁移基地 the fortress may lie in any
   direction (jx 11-29: base under 暗焰要塞, 星炽要塞 two look steps straight below). "icon not
   found around our base" = farther than that, or the wrong fortress for this map.
+- A page's title carries the zone's name, and 迁移基地 changes it (深寒铸械要塞 → 封陵铸械要塞):
+  a template of a title holds the fortress's own two characters only (`fortress_title.png` 铸械,
+  `xingzhi_title.png` 星炽). With the whole title as the template the 铸械 run on jx entered
+  the fortress page and stood there for 1.5 hours (2026-11-30 03:52-05:29 by the phone's
+  clock, the one its logs are dated by: "Fortress page not seen after the popup", then "Not
+  on the zone map and no known page to leave; waiting" every 30 s, no attack). A page that
+  opens after the script's own 袭击 and is not known by its title is now left by its "<"
+  (log: 'shows the fortress page's "<" ... left by <'), so such a run fails on the map and
+  says why; a "<" on a page somebody else opened is still never pressed. The box search's
+  zone titles (`pics/mac/zone/zone_titles/central.png` 深寒战场, `01`-`06.png`) have not been
+  looked at on the new map: gs is on the old one and uses them as they are.
 - The panel bubble (small, half transparent and green while a script runs; top right by default,
   draggable anywhere) is out of the script's way by time, not by place: before every look at the
   screen `AdbDevice.hide_for_look` sends `com.ip.panel.HIDE` (10 s, the app's limit; renewed
