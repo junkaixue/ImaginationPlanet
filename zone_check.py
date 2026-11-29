@@ -54,6 +54,8 @@ if __name__ == "__main__":
     z.calibrate_scale()
     print("\n--- dry scan ---")
     print("window scale:", round(z.win_scale, 3), "zone:", z.read_zone())
+    if z.played_elsewhere():
+        raise SystemExit("账号在其他设备登录 is on the screen: nothing else can be read")
     print("on_map:", z.on_map())
     z.scan_ships()
     z.read_actions()

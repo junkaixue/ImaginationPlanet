@@ -114,6 +114,23 @@ ACTIONS_OUT_WAIT = 15 * 60     # seconds nothing is sent after the purchase prom
 MATCH_TH = 0.8
 POLL_SECONDS = 90
 ADB_LOST_WAIT = 10             # seconds before the round that follows one cut off by a lost adb call
+# 账号在其他设备登录: the dialog's line is matched with a high threshold, since its 确定 is tapped
+# on the strength of it (other pages score up to 0.64, the dialog 1.0).
+ELSEWHERE_TH = 0.9
+ELSEWHERE_OK = (1, 141)        # the dialog's 确定, logical px from the middle of its line
+ELSEWHERE_TAPS = 3             # taps on 确定 in a row before a pause
+ELSEWHERE_POLL = 30            # seconds of that pause
+# The way in when the game was started anew (after that 确定, a crash, a reboot): a notice (公告)
+# over the title screen, the title screen (开始游戏), about 8 s of loading, then an event banner
+# over the main screen. (key, threshold, the tap in logical px from the middle of the match, what
+# it is). The notice and the banner have no close button: a tap beside them closes them. The
+# banner's tap lies below it, where the main screen shows only scenery, in case the banner is
+# gone when the tap arrives; its pictures change, its line 立即前往>> does not (0.98 on three).
+LOGIN_PAGES = (("ZLoginNotice", 0.9, (0, 711), "below the notice (公告) to close it"),
+               ("ZStartGame", 0.8, (0, 0), "开始游戏"),
+               ("ZEventBanner", 0.9, (-48, 67), "below the event banner to close it"))
+LOGIN_TIMEOUT = 120            # seconds for all of it
+LOGIN_FIRST = 30               # seconds the first of these pages is waited for after that 确定
 # Monitor mode: stay in the dice run ("自动投掷中") and switch to 星际探险 once the dice run out
 # ("更多骰子" popup), or when the run button has shown "长按自动" for RUN_IDLE_SECONDS.
 MONITOR_POLL = 30
@@ -422,12 +439,25 @@ def _code_version():
         return "unknown"
 
 
+class PlayedElsewhere(RuntimeError):
+    """The game's dialog 账号在其他设备登录 is on the screen: the account was logged in on another
+    device, and nothing here answers a touch but the dialog's 确定. Raised by the looks every
+    pass makes (on_map, scan_ships, the known-page checks) and where a page that was waited
+    for did not come (wait_seen); the run loops catch it and tap 确定 (take_back): the game logs
+    in here again and the run goes on. The other device is thrown out by that; the run is
+    not to stop for it (the user's rule)."""
+
+    def __init__(self, message="账号在其他设备登录 is on the screen: the account is played on another device"):
+        super().__init__(message)
+
+
 class ZoneExplore:
     def __init__(self, dry_run=False, half=None):
         self.dry_run = dry_run
         self.half = half           # "left" / "right": the simple search (see CENTRAL_MAP_WIDTH); None: all
         self.zones = ["central"] if half else ZONES     # the zones a round surveys, in this order
         self.stop_requested = False    # SIGTERM (the cloud phone's 停止 / 更新): end at the next stop point
+        self.login_due = 0.0           # monotonic time until which the game's first page is waited for (pass_login)
         self.is_mac = platform.system() == "Darwin"
         self.sft = get_scaling_factor()
         self.visited = {}          # spot key (map coords) -> timestamp, avoids re-sending to the same spot
@@ -737,10 +767,124 @@ class ZoneExplore:
             return ""
 
     # ------------------------------------------------------------------ page state
+    def elsewhere_at(self, gs=None):
+        """The middle of the line 账号在其他设备登录 of the game's dialog, or None when it is not on
+        the screen. The page under the dialog is only dimmed, which template matching does not
+        see: without this look it passes for the map, with a zoom, energies and actions that
+        cannot be read and a map that does not move."""
+        if gs is None:
+            gs = self.shot()[1]
+        return get_center_with_path(single_find_map["ZOtherDevice"], gs, ELSEWHERE_TH)
+
+    def played_elsewhere(self, gs=None):
+        return self.elsewhere_at(gs) is not None
+
+    def not_elsewhere(self, gs=None):
+        """Raise PlayedElsewhere when the dialog is on the screen (`gs`, or the shared shot)."""
+        if self.played_elsewhere(gs):
+            raise PlayedElsewhere()
+
+    def take_back(self):
+        """PlayedElsewhere was raised: tap the dialog's 确定 until it is gone. The game then loads
+        anew and opens on its main screen, from where the run goes on as at a start. True when
+        the dialog is gone, False when a stop came first."""
+        if self.stop_requested:
+            log("账号在其他设备登录 is on the screen and a stop was asked for: the dialog is left up")
+            return False
+        log("账号在其他设备登录: the account was logged in on another device; 确定 logs in here again")
+        taps = 0
+        while not self.stop_requested:
+            self.invalidate_shot()
+            c = self.elsewhere_at()
+            if c is None:
+                # (one look without it is not enough: a frame between two pages, something in front)
+                time.sleep(1)
+                self.invalidate_shot()
+                if self.elsewhere_at() is None:
+                    log(f"账号在其他设备登录 is gone after {taps} tap(s) on 确定: the game loads anew")
+                    self.adrift = True          # (the map's position is not known any more)
+                    self.login_due = time.monotonic() + LOGIN_FIRST     # (see pass_login)
+                    return True
+                continue
+            if taps and taps % ELSEWHERE_TAPS == 0:
+                log(f"账号在其他设备登录 still up after {taps} taps on 确定; again in {ELSEWHERE_POLL} s")
+                if not self.nap(ELSEWHERE_POLL):
+                    break
+                self.invalidate_shot()
+                c = self.elsewhere_at()
+                if c is None:
+                    continue
+            taps += 1
+            self.click(c.x + ELSEWHERE_OK[0], c.y + ELSEWHERE_OK[1], 3, "确定 (账号在其他设备登录)")
+        return False
+
+    def pass_login(self):
+        """The game was started anew: pass the pages before its main screen (LOGIN_PAGES). True
+        when one of them was met and the main screen shows in the end; False when none is on the
+        screen (nothing is tapped then), in a dry run (开始游戏 would throw out a device the
+        account is played on), on a stop, or when the main screen did not come in time.
+        Nothing is tapped either while a dice run shows (a visit to another planet is the
+        user's). Right after take_back's 确定 the first page is waited for (LOGIN_FIRST): the
+        game shows nothing known for some seconds."""
+        if self.dry_run:
+            return False
+        met = False
+        end = time.monotonic() + LOGIN_TIMEOUT
+        while time.monotonic() < end and not self.stop_requested:
+            self.invalidate_shot()
+            gs = self.shot()[1]
+            self.not_elsewhere(gs)              # (the other device may log in again meanwhile)
+            if not met and self.seen("ZAutoThrowing", "ZWbHome", gs=gs) is not None:
+                return False
+            for key, th, (dx, dy), what in LOGIN_PAGES:
+                c = get_center_with_path(single_find_map[key], gs, th)
+                if c is not None:
+                    if not met:
+                        log("The game was started anew: passing its login pages")
+                    met = True
+                    self.click(c.x + dx, c.y + dy, 2, what)
+                    log(f"Login: tapped {what}")
+                    break
+            else:
+                if not met:
+                    if time.monotonic() >= getattr(self, "login_due", 0):
+                        return False
+                    time.sleep(1)               # (after 确定: the game's first page is still to come)
+                    continue
+                if self.visible("ZStarExplore", gs):
+                    # (the event banner comes a moment after the main screen: a second look)
+                    time.sleep(1.5)
+                    self.invalidate_shot()
+                    gs = self.shot()[1]
+                    if self.visible("ZStarExplore", gs) and not any(
+                            self.visible(key, gs, th) for key, th, _, _ in LOGIN_PAGES):
+                        log("Login passed: on the game's main screen")
+                        return True
+                    continue
+                time.sleep(2)                   # (loading)
+        if met:
+            log("Login: the main screen did not come" + (" (a stop)" if self.stop_requested else f" in {LOGIN_TIMEOUT} s"))
+        return False
+
+    def answer_elsewhere(self):
+        """take_back for a loop's `except PlayedElsewhere` clause, where nothing would catch an
+        error of its own: that is logged, and the round that follows meets the dialog again.
+        A dry run does not log in again (it would throw the other device out for a test).
+        False when the run is to end (a stop, a dry run)."""
+        if self.dry_run:
+            log("账号在其他设备登录 is on the screen. Dry run: not logging in here again; ending")
+            return False
+        try:
+            return self.take_back()
+        except Exception:
+            log("Logging in again failed:\n" + traceback.format_exc())
+            return self.nap(ELSEWHERE_POLL)
+
     def on_map(self):
         """True only when the map is clear: no dialog, no target popup (前往), no fleet panel.
         Template matching ignores dimming, so the map's own markers stay visible under a popup."""
         gs = self.shot()[1]
+        self.not_elsewhere(gs)
         f = lambda key: self.visible(key, gs)
         return (f("ZExplore") and not f("ZCloseHint") and not f("ZContinueHint") and not f("ZBuyPrompt")
                 and not f("ZGo") and not f("ZFleetSpeed") and not f("ZDispatchTitle") and not f("ZGuardAttack"))
@@ -854,6 +998,8 @@ class ZoneExplore:
                     k = self.seen(*keys, fresh=True)
                     if k is not None:
                         log(f"{k} was under the panel app's bubble")
+                if k is None:
+                    self.not_elsewhere()        # (what was waited for cannot come under that dialog)
                 return k
             pause(0.5)
 
@@ -895,6 +1041,7 @@ class ZoneExplore:
             self.last_ships = {}
             return {}
         gray = screen_shot()
+        self.not_elsewhere(gray)                # (the bar's states would be read, the energies not)
         color = np.array(pyautogui.screenshot())
         status_pts = []
         for key, name, th in SHIP_STATUS:
@@ -2655,13 +2802,13 @@ class ZoneExplore:
             return True
         self.invalidate_shot()
         gs = self.shot()[1]
-        if self.visible("ZStarExplore", gs):
-            log("Main screen -> 星际探险")
-            return self.enter_zone_explore() and (self.on_map() or self.close_popup())
-        if self.seen("ZAutoThrowing", "ZWbHome", gs=gs) is not None:
+        if not self.visible("ZStarExplore", gs) and self.seen("ZAutoThrowing", "ZWbHome", gs=gs) is not None:
             log("The dice run is visiting another planet: it is left alone, the map is entered once the "
                 "main page is back")
             return None
+        if self.visible("ZStarExplore", gs) or self.pass_login():   # (the game started anew: its login first)
+            log("Main screen -> 星际探险")
+            return self.enter_zone_explore() and (self.on_map() or self.close_popup())
         if self.close_popup():
             return True
         log("Not on the zone map, and on no page that leads to it")
@@ -2760,6 +2907,8 @@ class ZoneExplore:
         if self.press("ZStarExplore", "星际探险", appears="ZExplore") or self.wait_for("ZExplore", 8):
             log("Entered zone explore")
             return True
+        self.invalidate_shot()
+        self.not_elsewhere()
         log("Map page did not appear after 星际探险 (screenshot the page that opened)")
         return False
 
@@ -2769,6 +2918,8 @@ class ZoneExplore:
         idle_since = None
         while True:
             try:
+                self.invalidate_shot()
+                self.not_elsewhere()            # (the board's buttons match through the dimming)
                 if single_find("ZExplore"):
                     self.rounds += 1
                     log(f"=== round {self.rounds} ===")
@@ -2807,8 +2958,12 @@ class ZoneExplore:
                         idle_since = None
                         pause(3)
                         continue
-                else:
+                elif not self.pass_login():     # (the game started anew: its login, then the board)
                     log("Unknown page, waiting")
+            except PlayedElsewhere:
+                if not self.answer_elsewhere():
+                    return
+                continue
             except Exception as e:
                 log(f"Monitor error: {e}")
             if not self.nap(MONITOR_POLL):
@@ -2821,6 +2976,11 @@ class ZoneExplore:
             log(f"=== round {self.rounds} ===")
             try:
                 ok = self.single_round()
+            except PlayedElsewhere:
+                # not a failure of the round, and no page to close: only the dialog answers
+                if not self.answer_elsewhere():
+                    return
+                continue
             except AdbLost as e:
                 # the device dropped out and is back: not a failure of the round, which starts
                 # again (a tap that may not have arrived is not repeated blindly: the pages are
@@ -2828,6 +2988,8 @@ class ZoneExplore:
                 log(f"adb: a tap or drag {e}; the round starts again")
                 try:
                     self.close_popup()
+                except PlayedElsewhere:
+                    pass                        # (the round that follows waits for it)
                 except Exception:
                     log("Closing the pages after that failed too:\n" + traceback.format_exc())
                 self.adrift = True
@@ -2842,6 +3004,8 @@ class ZoneExplore:
                 log("Too many failures, trying to recover")
                 try:
                     self.close_popup()
+                except PlayedElsewhere:
+                    pass                        # (the round that follows answers it)
                 except Exception:
                     log("The recovery failed too:\n" + traceback.format_exc())
                 self.fails = 0

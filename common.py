@@ -248,6 +248,11 @@ single_find_map = {
     "ZCancel": get_image_path("zone/cancel.png"),
     "ZCloseHint": get_image_path("zone/close_hint.png"),
     "ZBackArrow": get_image_path("zone/back_arrow.png"),
+    "ZOtherDevice": get_image_path("zone/other_device.png"),    # the dialog's line 账号在其他设备登录
+    # the way in after the game was started anew (see zone_explore.LOGIN_PAGES)
+    "ZLoginNotice": get_image_path("zone/login_notice.png"),    # the title 公告 of the notice over the title screen
+    "ZStartGame": get_image_path("zone/start_game.png"),        # the title screen's 开始游戏
+    "ZEventBanner": get_image_path("zone/event_banner.png"),    # 立即前往>> of the event banner over the main screen
     # factory page
     "ZFactoryPage": get_image_path("zone/factory_page.png"),
     "ZOccupied": get_image_path("zone/occupied.png"),

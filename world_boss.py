@@ -41,7 +41,7 @@ import cv2
 from adb_device import AdbLost
 from common import find_all_with_path, get_center_with_path, single_find_map
 from log_helper import log
-from zone_explore import ZoneExplore, Point, pause, MATCH_TH, MORE_DICE_LAYOUT, _code_version
+from zone_explore import ZoneExplore, Point, pause, MATCH_TH, MORE_DICE_LAYOUT, _code_version, PlayedElsewhere
 
 # Layout in reference logical px, measured on the phone's pages.
 WB = {
@@ -67,6 +67,7 @@ DIM_BELOW = 110             # mean grey of the dice button's "长按自动": 181
                             # under a popup's dimming
 DIM_LOOKS = 6               # looks in a row with a popup that a tap does not close: the fight stops
 ADB_LOSSES_MAX = 10         # taps adb may lose in one run (AdbLost) before the run gives up
+ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 GIFTS_MAX = 60              # gifts taken at most after one fight
 LEAVE_WAIT = 60             # seconds spent on getting back to the main page
 BOSS_PAGE_KEYS = ("ZWbIdle", "ZWbChallenge")    # what the boss page shows (see boss_page)
@@ -501,12 +502,24 @@ class WorldBoss(ZoneExplore):
     def run(self):
         """One fight. The exit status: 0 done (or the boss is not here), 1 a page did not open or
         the fight did not end as it should."""
-        try:
-            return self.play()
-        except AdbLost as e:
-            # (the game stays on the page it is on: the next start goes home from there first)
-            log(f"adb: too many taps may not have reached the device (the last one {e}): giving up")
-            return 1
+        for _ in range(ELSEWHERE_MAX + 1):
+            try:
+                return self.play()
+            except PlayedElsewhere:
+                # the account was logged in on another device: 确定 and the login pages (the run
+                # is not to stop for it), then the fight from its start, which goes home first
+                if not self.answer_elsewhere():
+                    return 1                # (a stop, a dry run)
+                try:
+                    self.pass_login()
+                except PlayedElsewhere:
+                    pass                    # (again already: the next round answers it)
+            except AdbLost as e:
+                # (the game stays on the page it is on: the next start goes home from there first)
+                log(f"adb: too many taps may not have reached the device (the last one {e}): giving up")
+                return 1
+        log(f"账号在其他设备登录 came {ELSEWHERE_MAX + 1} times in this run: giving up")
+        return 1
 
 
 def main(args):

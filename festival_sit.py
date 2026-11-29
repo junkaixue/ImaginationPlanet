@@ -24,7 +24,7 @@ import cv2
 from click import move_to
 from common import single_find, get_center, get_all
 from log_helper import log
-from zone_explore import ZoneExplore, drag, _code_version
+from zone_explore import ZoneExplore, drag, _code_version, PlayedElsewhere
 
 FEST = {
     "row_skip_first_pavilion": 1,   # pavilion I: row 1 is never used; other pavilions use every row
@@ -259,17 +259,31 @@ class FestivalSit(ZoneExplore):
         while True:
             try:
                 self.run_once()
+            except PlayedElsewhere:
+                self.relogin()
             except Exception as e:
                 log(f"Festival error: {e}")
             if not loop_minutes:
                 return
             # return to the main screen so the next pass (and other scripts) start from there
-            for _ in range(3):
-                if self.page() in (None, "main"):
-                    break
-                self.back()
-                time.sleep(1.5)
+            try:
+                for _ in range(3):
+                    if self.page() in (None, "main"):
+                        break
+                    self.back()
+                    time.sleep(1.5)
+            except PlayedElsewhere:
+                self.relogin()
             time.sleep(loop_minutes * 60)
+
+    def relogin(self):
+        """账号在其他设备登录 came up: 确定 and the login pages; the next pass starts from the main
+        screen."""
+        try:
+            if self.answer_elsewhere():
+                self.pass_login()
+        except PlayedElsewhere:
+            pass                            # (again already: the next pass meets it)
 
 
 if __name__ == "__main__":

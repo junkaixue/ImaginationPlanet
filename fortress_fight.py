@@ -72,7 +72,7 @@ from adb_device import AdbLost
 import zone_explore
 from zone_explore import (ZoneExplore, pause, match_all, Point, FLEET_PAGE_LAYOUT, SHIP_LAYOUT, MATCH_TH, DRAG_LAYOUT,
                           MONITOR_POLL, RUN_IDLE_SECONDS, CONTINUE_TAP_DY, PHONE_PACE, FACTORY_KINDS, REPAIR_BELOW,
-                          POLL_SECONDS, _code_version)
+                          POLL_SECONDS, _code_version, PlayedElsewhere)
 
 # ---- 我的舰队 page, logical px relative to the "我的舰队" title center (ZMyFleet)
 EQUIP_LAYOUT = {
@@ -945,8 +945,9 @@ class FortressFight(ZoneExplore):
         sw = self.swap
         try:
             r = self._finish_swap()
-        except AdbLost:
-            raise                               # (the device dropped out: not the swap's fault)
+        except (AdbLost, PlayedElsewhere):
+            raise                               # (the device dropped out, or the account was logged in
+                                                # on another device: not the swap's fault)
         except Exception:
             sw["errored"] = True                # run() restarts the pass; _run abandons the swap first
             raise
@@ -2287,7 +2288,7 @@ class FortressFight(ZoneExplore):
                     if self.enter_zone_explore():
                         return True
                     idle_since = None
-            else:
+            elif not self.pass_login():         # (the game started anew: its login, then the board)
                 log("Unknown page, waiting")
             if not self.nap(MONITOR_POLL):
                 return False                    # (a stop: nothing is half done on the dice board)
@@ -2296,13 +2297,14 @@ class FortressFight(ZoneExplore):
     def on_known_page(self):
         self.invalidate_shot()
         gs = self.shot()[1]
+        self.not_elsewhere(gs)                  # (the dialog also comes over the dice board)
         return self.seen("ZExplore", "ZMyFleet", gs=gs) is not None or self.page_title(gs) is not None
 
     def enter_map_from_main(self):
         """Started on the game main screen (dice board): go to 星际探险 first."""
         if self.on_known_page():
             return True
-        if single_find("ZStarExplore"):
+        if single_find("ZStarExplore") or self.pass_login():    # (the game started anew: its login first)
             log("Main screen -> 星际探险")
             return self.enter_zone_explore()
         log("Start the program on the zone map or on the game main screen")
@@ -2382,29 +2384,37 @@ class FortressFight(ZoneExplore):
         until the owner is known (一键配队 during their repair would take loose gear). The new
         holder then gets one check swap (holder == target: 一键配队, loadout) before it attacks."""
         sw, self.swap = self.swap, None
-        log(f"Giving up on the gear swap to fleet {sw['target']} "
-            + ("(a stop)" if self.stop_requested else f"after {SWAP_FINISH_TRIES} passes"))
-        self.deferred_repair |= sw["to_repair"]
-        if sw["holder"] == sw["target"]:        # a check swap failed: this holder only attacks after a
-            self.no_direct_attack.add(sw["target"])     # real swap
-        elif sw["unequipped"] and not sw["equipped"]:
-            # the strip was done, the target's 一键配队 kept failing: the next swaps pick another
-            # fleet for a while instead of looping on this one
-            log(f"Fleet {sw['target']} is not picked for a swap for {BAD_TARGET_TTL // 60} min")
-            self.bad_targets[sw["target"]] = time.time()
-        found = self.find_gear_holder()
-        if found is None and not self.lookup_unreadable and sw["holder"] != sw["target"]:
-            # the gear is loose (or split): 一键配队 on the original holder takes what is loose;
-            # the next lookup says whether that made it the holder again
-            log(f"Putting the gear back on fleet {sw['holder']}: {'done' if self.auto_equip(sw['holder']) else 'failed'}")
+        try:
+            log(f"Giving up on the gear swap to fleet {sw['target']} "
+                + ("(a stop)" if self.stop_requested else f"after {SWAP_FINISH_TRIES} passes"))
+            self.deferred_repair |= sw["to_repair"]
+            if sw["holder"] == sw["target"]:        # a check swap failed: this holder only attacks after a
+                self.no_direct_attack.add(sw["target"])     # real swap
+            elif sw["unequipped"] and not sw["equipped"]:
+                # the strip was done, the target's 一键配队 kept failing: the next swaps pick another
+                # fleet for a while instead of looping on this one
+                log(f"Fleet {sw['target']} is not picked for a swap for {BAD_TARGET_TTL // 60} min")
+                self.bad_targets[sw["target"]] = time.time()
             found = self.find_gear_holder()
-        # 一键配队 on the stripped fleets only once the gear has settled (the check swap below
-        # finished, or the next holder lookup): it could take loose items
-        self.deferred_equip |= sw["re_equip"]
-        self.close_fleet_page()
-        self.holder = found
-        if found is not None and sw["holder"] != sw["target"]:
-            self.swap = self.make_swap(found, found)    # a check swap
+            if found is None and not self.lookup_unreadable and sw["holder"] != sw["target"]:
+                # the gear is loose (or split): 一键配队 on the original holder takes what is loose;
+                # the next lookup says whether that made it the holder again
+                log(f"Putting the gear back on fleet {sw['holder']}: {'done' if self.auto_equip(sw['holder']) else 'failed'}")
+                found = self.find_gear_holder()
+            # 一键配队 on the stripped fleets only once the gear has settled (the check swap below
+            # finished, or the next holder lookup): it could take loose items
+            self.deferred_equip |= sw["re_equip"]
+            self.close_fleet_page()
+            self.holder = found
+            if found is not None and sw["holder"] != sw["target"]:
+                self.swap = self.make_swap(found, found)    # a check swap
+        except Exception:
+            # cut off (the device, the account taken on another device, an error): the swap is
+            # given up all the same, and nobody is taken for the holder; the next pass looks.
+            # The stripped fleets wait for their 一键配队 as after an abandon that went through
+            self.holder = None
+            self.deferred_equip |= sw["re_equip"]
+            raise
 
     def run(self, monitor=False):
         """The fight loop; an unexpected error in a pass is logged (with a debug shot), the
@@ -2435,9 +2445,24 @@ class FortressFight(ZoneExplore):
                 if self.stop_requested:
                     try:
                         self.settle_before_stop()
+                    except PlayedElsewhere as e:
+                        log(f"Stopping without settling the stripped fleets: {e}")
                     except Exception:
                         log("Settling the stripped fleets before the stop failed:\n" + traceback.format_exc())
                 return
+            except PlayedElsewhere:
+                # 账号在其他设备登录: not a bug, nothing is counted, and no page to close (only the
+                # dialog answers a touch). Its 确定 logs in here again; the pass then starts anew
+                # from the game's main screen (with `monitor`, by waiting for the dice run there)
+                if not self.answer_elsewhere():
+                    if self.swap is not None and not self.dry_run:
+                        log("Stopping with a gear swap in hand (the dialog is still up): "
+                            "the next run looks for the gear and puts it back")
+                    left = self.deferred_equip - {self.holder}
+                    if left and not self.dry_run:   # (settle_before_stop cannot give it to them now)
+                        log(f"Stopping with fleets {sorted(left)} still without their 一键配队: 一键配队 them by hand")
+                    return
+                continue
             except AdbLost as e:
                 # the device dropped out and is back: not a bug, nothing is counted
                 log(f"adb: a tap or drag {e}; the pass starts again")
@@ -2445,7 +2470,7 @@ class FortressFight(ZoneExplore):
                 try:
                     self.close_fleet_page()
                     self.close_popup()
-                except AdbLost:
+                except (AdbLost, PlayedElsewhere):
                     pass
                 monitor = False
                 continue
@@ -2555,12 +2580,7 @@ class FortressFight(ZoneExplore):
                 # the last pass broke off inside the swap with an error: the same error would
                 # likely come again, so the gear is settled the abandon way (一键配队 fallback)
                 log("The gear swap ended in an error; abandoning it")
-                try:
-                    self.abandon_swap()
-                except Exception:
-                    self.swap = None            # (abandon_swap itself failed: the holder lookup decides)
-                    self.holder = None
-                    raise
+                self.abandon_swap()             # (cut off itself, it leaves the holder to the lookup)
                 continue
             if self.swap is not None:           # first: an interrupted swap, before anything repairs
                 r = self.finish_swap()          # (一键配队 on the stripped fleet would take the loose gear back)

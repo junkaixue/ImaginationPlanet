@@ -181,6 +181,19 @@ debugging on in the phone's 开发者选项.
 - After a phone reboot the supervisor is gone: 浮窗 → 启动服务 starts it through the app's own
   adb client (LocalAdb.java); it resumes the script that was running (state.json).
 - Debug shots accumulate in `/ip/app/pics/mac/zone/debug`; clear with `cp.sh sh "rm app/pics/mac/zone/debug/*"`.
+- 账号在其他设备登录 (the account was logged in on another device; the user plays there, dice or
+  fleets): a dialog over the dimmed zone map. Template matching does not see the dimming, so the
+  page passed for the map: zoom, energies and actions unreadable ("hp unreadable", "Zoom is not
+  75%", "Landed on zone None", "same shape, wrong colour"), a map that does not move, 17 min
+  without an attack. The script is not to stop for it (the user's rule): `on_map`, `scan_ships`,
+  the known-page checks and a `wait_seen` that ran out raise `PlayedElsewhere`, the run loops
+  tap the dialog's 确定 (`take_back`; the other device is thrown out) and the pass starts anew.
+  After 确定 the game is at its start: a notice (公告) over the title screen, 开始游戏, about 8 s
+  of loading, an event banner over the main screen. `pass_login` (`LOGIN_PAGES`) taps through
+  them wherever the scripts look for the main screen, so a game restarted for any reason gets
+  in too. The notice and the banner have no close button; a tap beside them closes them. A dry
+  run does neither (it ends). With the user's hand taps on a phone refused, new pages on that
+  way are found by letting the script wait at them and reading `cp.sh peek`.
 - Stops are graceful: the supervisor SIGTERMs the script (not its adb children) and waits up to
   240 s; fortress_fight ends at a stop point (`stop_point`, `nap`), a gear swap in hand finished or
   abandoned (gear put back). A SIGKILL mid-swap leaves the gear loose; the next swap run sees no
