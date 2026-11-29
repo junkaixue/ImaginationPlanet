@@ -58,6 +58,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 12+ passes touches through an overlay only at <= 0.8); a press under way then opens nothing.
  * Scripts announce with ACTION_HELLO that they do this; while one runs that has not, the bubble
  * stays touch-through (an older script would tap into it). The panel closes when a script starts.
+ *
+ * A script may take an input (/scripts: "input": {"kind", "value"}). Kind "fleets", the ordered
+ * fortress mode's fleet order: when such a script is picked, five buttons 1-5 show under the
+ * list; the fleets are tapped big ship first (no keyboard: the panel's window takes no focus),
+ * and 开始 sends the order as the script's digits (0 = 舰队1), e.g. 5,2,1,4,3 as value=41032.
  */
 public class OverlayService extends Service {
     static final String ACTION_PANEL = "com.ip.panel.PANEL", ACTION_STOP = "com.ip.panel.STOP";
@@ -77,7 +82,15 @@ public class OverlayService extends Service {
     private RadioGroup list;
     private HorizontalScrollView groupScroll;
     private LinearLayout groupRow;          // one button per kind of feature (the scripts' "group")
-    private Map<String, List<String[]>> groups = new LinkedHashMap<>();   // group -> [id, name], file order
+    private Map<String, List<String[]>> groups = new LinkedHashMap<>();   // group -> [id, name, input kind
+                                                                          // ("" for none), its value], file order
+    private static final int FLEETS = 5;
+    private static final String[] SIZES = {"大", "中", "中", "小", "小"};  // the order's places
+    private LinearLayout orderBox;          // the fleet order of the picked script (kind "fleets")
+    private TextView orderText;
+    private String order = "";              // the fleets tapped so far, as the script's digits, big ship first
+    private boolean orderTapped;            // by the user, since the last start: it stays as tapped whatever
+                                            // script is picked; else the box follows the supervisor's value
     private boolean loaded, jumpToRunning;  // the list was read / show the running script's group next
     private boolean rendering;              // (checks made by render() are not the user's pick)
     private String groupShown, selected, codeSeen;   // the group on screen, the script picked, the code version
@@ -319,6 +332,14 @@ public class OverlayService extends Service {
         return b;
     }
 
+    /** A button narrow enough for six in a row of the panel. */
+    private Button small(Button b) {
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(0, b.getPaddingTop(), 0, b.getPaddingBottom());
+        return b;
+    }
+
     private TextView text(int color, int size) {
         TextView t = new TextView(this);
         t.setTextColor(color);
@@ -350,9 +371,29 @@ public class OverlayService extends Service {
             View v = g.findViewById(id);
             if (v != null && !rendering) {
                 selected = (String) v.getTag();
+                showInput();
             }
         });
         panel.addView(list);
+
+        orderBox = new LinearLayout(this);
+        orderBox.setOrientation(LinearLayout.VERTICAL);
+        orderText = text(0xFFFFE9A8, 12);
+        orderBox.addView(orderText);
+        LinearLayout pick = new LinearLayout(this);
+        for (int i = 0; i < FLEETS; i++) {
+            int fleet = i;
+            pick.addView(small(button(String.valueOf(i + 1), v -> pickFleet(fleet))),
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        pick.addView(small(button("重选", v -> {
+            order = "";
+            orderTapped = true;
+            showOrder();
+        })), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f));
+        orderBox.addView(pick);
+        orderBox.setVisibility(View.GONE);
+        panel.addView(orderBox);
 
         LinearLayout row = new LinearLayout(this);
         row.addView(button("开始", v -> startSelected()));
@@ -422,8 +463,10 @@ public class OverlayService extends Service {
     }
 
     /**
-     * /scripts: [{"id", "name", "group"}] (a supervisor of 847be53: {"groups": [{"name", "items"}]};
-     * a failure: {"error"}) into group -> [id, name] in file order; malformed entries are skipped.
+     * /scripts: [{"id", "name", "group", "input"?}] (a supervisor of 847be53: {"groups": [{"name",
+     * "items"}]}; a failure: {"error"}) into group -> [id, name, input kind, input value] in file
+     * order; malformed entries are skipped. "input": {"kind", "value"}, from supervisors that
+     * know it; a kind this panel does not know is started without a value, as by an older panel.
      */
     private static Map<String, List<String[]>> parseScripts(String body) throws Exception {
         Object v = new JSONTokener(body).nextValue();
@@ -461,9 +504,80 @@ public class OverlayService extends Service {
                 list = new ArrayList<>();
                 m.put(group, list);
             }
-            list.add(new String[]{id, name});
+            JSONObject in = it.optJSONObject("input");
+            list.add(new String[]{id, name, in == null ? "" : in.optString("kind", ""),
+                    in == null ? "" : in.optString("value", "")});
         }
         return m;
+    }
+
+    /** The entry [id, name, input kind, input value] of script `id`, or null. */
+    private String[] entry(String id) {
+        for (List<String[]> items : groups.values()) {
+            for (String[] it : items) {
+                if (it[0].equals(id)) {
+                    return it;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A whole fleet order: FLEETS digits from 0, each once. */
+    private static boolean wholeOrder(String o) {
+        if (o == null || o.length() != FLEETS) {
+            return false;
+        }
+        for (int i = 0; i < FLEETS; i++) {
+            if (o.indexOf((char) ('0' + i)) < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The order box for the script that is checked in the list: shown when it takes a fleet
+     *  order. It shows the order the supervisor has (the one such a script was started with
+     *  last, wherever from) until the user taps one; a tapped order is the user's and stays,
+     *  whatever script or group is picked meanwhile, until a start was sent with it. */
+    private void showInput() {
+        View v = list.findViewById(list.getCheckedRadioButtonId());
+        String[] it = v == null ? null : entry((String) v.getTag());
+        boolean fleets = it != null && "fleets".equals(it[2]);
+        orderBox.setVisibility(fleets ? View.VISIBLE : View.GONE);
+        if (!fleets) {
+            return;
+        }
+        if (!orderTapped) {
+            order = wholeOrder(it[3]) ? it[3] : "";
+        }
+        showOrder();
+    }
+
+    /** A whole order is not touched by a fleet button (a stray tap would wipe it): 重选 first. */
+    private void pickFleet(int fleet) {
+        char d = (char) ('0' + fleet);
+        if (order.length() < FLEETS && order.indexOf(d) < 0) {
+            order += d;
+            orderTapped = true;
+        }
+        showOrder();
+    }
+
+    private void showOrder() {
+        StringBuilder t = new StringBuilder("舰队顺序：从大船到小船依次点 5 条船（大·中中·小小），要改先点「重选」\n");
+        if (order.isEmpty()) {
+            t.append("还没选");
+        }
+        for (int i = 0; i < order.length(); i++) {
+            t.append(i == 0 ? "" : "  ").append(SIZES[i]).append(" 舰队").append(order.charAt(i) - '0' + 1);
+        }
+        if (order.length() == FLEETS) {
+            t.append("  (").append(order).append(")");
+        } else if (!order.isEmpty()) {
+            t.append("  …还差 ").append(FLEETS - order.length()).append(" 条");
+        }
+        orderText.setText(t);
     }
 
     /** The group holding script `id`, or null. */
@@ -512,6 +626,7 @@ public class OverlayService extends Service {
             }
         }
         rendering = false;
+        showInput();
         Button target = shown;
         if (target != null) {
             groupScroll.post(() -> groupScroll.smoothScrollTo(target.getLeft(), 0));
@@ -534,7 +649,7 @@ public class OverlayService extends Service {
                     tail.append(line.length() > 22 && line.startsWith("[") ? line.substring(12) : line).append('\n');
                 }
                 String text = (run != null ? (st.optBoolean("stopping") ? "停止中（等手上这一步做完）: " : "运行中: ")
-                        + st.optString("name") : "未运行"
+                        + st.optString("name") + (st.isNull("value") ? "" : " [" + st.optString("value") + "]") : "未运行"
                         + (st.isNull("last_exit") ? "" : " (上次退出 " + st.optInt("last_exit") + ")"))
                         + "\n代码: " + st.optString("code")
                         + (st.isNull("updating") ? "" : "\n更新中：" + st.optString("updating"));
@@ -582,7 +697,17 @@ public class OverlayService extends Service {
             return;
         }
         try {
-            action("/start?id=" + Api.enc((String) v.getTag()), 420000);   // (the old script's graceful stop + the game)
+            String id = (String) v.getTag(), path = "/start?id=" + Api.enc(id);
+            String[] it = entry(id);
+            if (it != null && "fleets".equals(it[2])) {
+                if (order.length() != FLEETS) {
+                    message.setText("先按从大船到小船的顺序点 5 条船");
+                    return;
+                }
+                path += "&value=" + Api.enc(order);
+                orderTapped = false;        // (sent: from here on the box follows what the supervisor kept)
+            }
+            action(path, 420000);           // (the old script's graceful stop + the game)
         } catch (Exception e) {
             message.setText("出错: " + e.getMessage());
         }

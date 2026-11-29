@@ -12,7 +12,8 @@
 #   app                 build (if the sources changed) and install the floating panel app
 #   up                  start the supervisor and the panel
 #   restart             restart the supervisor (after its files changed); the script resumes
-#   scripts | status | log [N] | start ID | stop | update [--force] [--api]   talk to the supervisor
+#   scripts | status | log [N] | start ID [VALUE] | stop | update [--force] [--api]   talk to the supervisor
+#                       (VALUE: the input of a script that takes one, e.g. the fleet order 41032)
 #   try ARGS...         a test run: stop the supervisor's script, run `python3 -u ARGS --adb
 #                       127.0.0.1:5555 --delay 0` in the code folder (timeout $TRY_TIMEOUT s,
 #                       default 600), then start the stopped script again
@@ -311,7 +312,7 @@ case "$CMD" in
   scripts) connect; api GET /scripts ;;
   status) connect; api GET /status ;;
   log) connect; api GET "/log?n=${1:-60}" ;;
-  start) connect; api POST "/start?id=$1" ;;
+  start) connect; api POST "/start?id=$1${2:+&value=$2}" ;;
   stop) connect; api POST /stop ;;
   update)   # --force: also when the phone has newer code from the Mac than GitHub (it goes back);
     # --api: through api.github.com at once (what an update does by itself when git cannot reach

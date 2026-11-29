@@ -67,8 +67,14 @@ debugging on in the phone's 开发者选项.
   installs a changed `panel.apk` on the phone by itself. Keep the supervisor's replies readable
   by older panels (and scripts.json by older supervisors): add fields, do not reshape.
 - New script entry for the panel: add a line to `cloudphone/phone/scripts.json`, a flat list
-  `[{"group", "id", "name", "args", "restart"?}]` (flat so that every supervisor and panel
-  version reads it; ids unique across the file; dry runs are never restarted). Groups follow the kinds of features in the repo: 星际探险 (fortress_fight,
+  `[{"group", "id", "name", "args", "restart"?, "input"?}]` (flat so that every supervisor and panel
+  version reads it; ids unique across the file; dry runs are never restarted). `"input": {"arg",
+  "key", "kind"}`: the user gives a value at the start that replaces `args[arg]` (kind `fleets`: the
+  ordered mode's fleet order, picked in the panel by tapping the five fleets big ship first, since
+  the gear and with it the big ship moves; `/start?id=..&value=41032`, `cp.sh start ID VALUE`). The
+  supervisor keeps the last value under `key` in `/ip/inputs.json` and uses it for a start without
+  one (an old panel, a restart, a resume); the value in `args` is the default. The ids keep
+  their `41032` as a name only: the order in use is `value` in /status. Groups follow the kinds of features in the repo: 星际探险 (fortress_fight,
   zone_explore), 跑图日常 (imaginationplanet/running, red_pack), 战斗 (boss_fight, tower_fight,
   fight), 活动 (festival_sit, the card games, star_pick_up, black_market_finder). The panel shows
   one group at a time; keep a group to the scripts that run on the phone. The
@@ -192,8 +198,9 @@ debugging on in the phone's 开发者选项.
   of loading, an event banner over the main screen. `pass_login` (`LOGIN_PAGES`) taps through
   them wherever the scripts look for the main screen, so a game restarted for any reason gets
   in too. The notice and the banner have no close button; a tap beside them closes them. A dry
-  run does neither (it ends). With the user's hand taps on a phone refused, new pages on that
-  way are found by letting the script wait at them and reading `cp.sh peek`.
+  run does neither (it ends). Taps by hand (`adb shell input tap`) on the user's phone need
+  their go: without it, a new page on that way is found by letting the script wait at it
+  and reading `cp.sh peek`.
 - Stops are graceful: the supervisor SIGTERMs the script (not its adb children) and waits up to
   240 s; fortress_fight ends at a stop point (`stop_point`, `nap`), a gear swap in hand finished or
   abandoned (gear put back). A SIGKILL mid-swap leaves the gear loose; the next swap run sees no

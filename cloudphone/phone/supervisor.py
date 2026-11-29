@@ -1,11 +1,14 @@
 """Runs the game scripts inside the cloud phone and is driven by the floating panel app (and by
 cloudphone/cp.sh on the Mac) over http://127.0.0.1:8765 (this phone only).
 
-    GET  /scripts         [{"id", "name", "group"}] from scripts.json, or from the list of the
-                          phone's account (scripts.NAME.json; the panel groups them)
+    GET  /scripts         [{"id", "name", "group", "input"?}] from scripts.json, or from the list
+                          of the phone's account (scripts.NAME.json; the panel groups them).
+                          "input": {"kind", "value"} for a script that is started with a value
+                          the user gives (the fleet order of the ordered fortress mode)
     GET  /status          what runs, since when, the last log lines, the code version
     GET  /log?n=200       the running (or last) script's log tail, text
     POST /start?id=ID     stop what runs, bring the game to the front, start ID
+         [&value=VALUE]   with that input; without one, the value it was started with last
     POST /stop            stop what runs
     POST /update          fetch the newest code from GitHub (a git checkout in /ip/app), copy its
                           cloudphone/phone files to /ip, start the running script again on it,
@@ -65,6 +68,7 @@ SPARSE = ["/*.py", "/pics/mac/zone/*", "!/pics/mac/zone/pages/", "!/pics/mac/zon
           "/cloudphone/phone/", "/cloudphone/app/panel.apk"]
 LOGS = f"{HOME}/logs"
 STATE = f"{HOME}/state.json"
+INPUTS = f"{HOME}/inputs.json"      # {key: value}: what the scripts that take an input were started with last
 SCRIPTS = f"{HOME}/scripts.json"
 ACCOUNT = f"{HOME}/account"         # one word: this phone's game account (cp.sh -a NAME setup); its
                                     # list is scripts.NAME.json. No file: the default list, SCRIPTS
@@ -190,6 +194,7 @@ class Supervisor:
         self.restarts = []          # times of automatic restarts this hour
         self.logfile = None
         self.last_exit = None
+        self.value = None           # the input the running (or last) script was started with
 
     # ------------------------------------------------------------------ scripts
     @staticmethod
@@ -238,6 +243,60 @@ class Supervisor:
 
     def find(self, sid):
         return next((s for s in self.scripts() if s["id"] == sid), None)
+
+    # A script may take one value from the user at its start: "input": {"arg": the index in args
+    # the value replaces, "key": the name it is remembered under in INPUTS (scripts may share
+    # one), "kind": what it is}. The value in args is the default, and what a supervisor older
+    # than this starts the script with. A start without a value (an old panel, a restart after
+    # an error, a resume) uses the one remembered.
+    # kind "fleets": the five fleets in an order, as fortress_fight's ORDER: the digits 0-4
+    # (0 = fleet 1), each once, big ship first.
+    INPUT_HELP = {"fleets": "舰队顺序要 5 位，0-4 各用一次（0 = 舰队1），大船在前，例如 41032"}
+
+    @staticmethod
+    def input_ok(kind, value):
+        return kind == "fleets" and isinstance(value, str) and sorted(value) == list("01234")
+
+    @staticmethod
+    def saved_inputs():
+        try:
+            with open(INPUTS) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @classmethod
+    def input_of(cls, script):
+        """(spec, value) of a script that takes an input: the value it was started with last, or
+        else the one in its args. (None, None) for a script without one (or with a spec that
+        cannot be used: it runs on its args as they are)."""
+        spec, args = script.get("input"), script["args"]
+        if not (isinstance(spec, dict) and type(spec.get("arg")) is int and 0 <= spec["arg"] < len(args)
+                and isinstance(spec.get("key"), str) and spec.get("kind") in cls.INPUT_HELP):
+            return None, None
+        saved = cls.saved_inputs().get(spec["key"])
+        return spec, saved if cls.input_ok(spec["kind"], saved) else args[spec["arg"]]
+
+    @classmethod
+    def save_input(cls, key, value):
+        data = cls.saved_inputs()
+        if data.get(key) != value:
+            data[key] = value
+            with open(INPUTS + ".tmp", "w") as f:
+                json.dump(data, f)
+            os.replace(INPUTS + ".tmp", INPUTS)
+
+    def listing(self):
+        """What /scripts answers."""
+        out = []
+        for s in self.scripts():
+            item = {"id": s["id"], "name": s.get("name", s["id"]), "group": s.get("group", "")}
+            spec, value = self.input_of(s)
+            if spec is not None:
+                item["input"] = {"kind": spec["kind"], "value": value}
+            out.append(item)
+        return out
 
     @staticmethod
     def restartable(script):
@@ -305,10 +364,12 @@ class Supervisor:
             log(f"could not check the game: {e}")
 
     # ------------------------------------------------------------------ run / stop
-    def start(self, sid, remember=True, manual=True, resume=False):
+    def start(self, sid, remember=True, manual=True, resume=False, value=None):
         """`manual`: asked for by the user (the panel, cp.sh), else an automatic start, which
         gives way when state.json no longer names `sid`. `resume`: only bring it back, do not
-        start it again when it runs (another automatic start got there first)."""
+        start it again when it runs (another automatic start got there first). `value`: the
+        input to start it with (see input_of); refused, with nothing stopped, when it is not
+        one the script takes."""
         with self.term_lock:                # (with reexec's last step: the refusal is on record
             if self.restarting:             # before `restarting` ends, or the start goes ahead)
                 if not manual:
@@ -317,6 +378,12 @@ class Supervisor:
         script = self.find(sid)
         if script is None:
             return f"no script {sid}"
+        spec = self.input_of(script)[0]
+        if value is not None:
+            if spec is None:
+                return f"{script.get('name', sid)} 不带输入"
+            if not self.input_ok(spec["kind"], value):
+                return self.INPUT_HELP[spec["kind"]]
         stops = self.stop_count
         with self.start_lock:
             if not manual and self.saved_running() != sid:
@@ -335,16 +402,29 @@ class Supervisor:
                         self.refused = sid
                 if refuse or self.stop_count != stops or (not manual and self.saved_running() != sid):
                     return "stopped meanwhile"
+                # the input: the one given, else the one kept now (read here, not before the wait
+                # for the old script: another start may have set it meanwhile). Kept before the
+                # script starts, and a start goes on without it when it cannot be written
+                args, current = list(script["args"]), None
+                if spec is not None:
+                    current = value if value is not None else self.input_of(script)[1]
+                    args[spec["arg"]] = current
+                    try:
+                        self.save_input(spec["key"], current)
+                    except OSError as e:
+                        log(f"could not keep the input {current} of {sid} ({e}): a restart uses the one before")
                 os.makedirs(LOGS, exist_ok=True)
                 self.logfile = f"{LOGS}/{sid}.log"
                 with open(self.logfile, "a", encoding="utf-8") as out:
                     out.write(time.strftime(f"\n===== %Y-%m-%d %H:%M:%S start {script.get('name', sid)} "
-                                            f"({self.code_version()})\n"))
+                                            + (f"[{current}] " if spec is not None else "")
+                                            + f"({self.code_version()})\n"))
                     out.flush()
-                    self.proc = subprocess.Popen(["python3", "-u"] + script["args"] + EXTRA_ARGS, cwd=APP,
+                    self.proc = subprocess.Popen(["python3", "-u"] + args + EXTRA_ARGS, cwd=APP,
                                                  stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                 self.gen += 1
                 self.script, self.since, self.stopping, self.last_exit = script, time.time(), False, None
+                self.value = current
                 self.code_changed = False       # (it runs on the code that is there now)
                 if manual:
                     self.restarts = []      # a start by hand gives the automatic restarts a new budget
@@ -1110,11 +1190,12 @@ class Supervisor:
     def status(self):
         with self.lock:
             running = self.proc is not None and self.proc.poll() is None
-            script, since, last_exit, logfile = self.script, self.since, self.last_exit, self.logfile
+            script, since, last_exit, logfile, value = self.script, self.since, self.last_exit, self.logfile, self.value
         tail = self.tail(logfile, 8) if logfile and os.path.exists(logfile) else []
         return {"running": script["id"] if running else None,
                 "stopping": running and self.stopping,
                 "name": script.get("name", script["id"]) if script else None,
+                "value": value if running else None,    # (the input it runs with, if it takes one)
                 "wanted": self.saved_running(),     # (state.json: what a restart or resume brings back)
                 "panel": self.panel_note,
                 "updating": self.updating,
@@ -1146,8 +1227,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         try:
             if u.path == "/scripts":
-                return self.reply(200, [{"id": s["id"], "name": s.get("name", s["id"]), "group": s.get("group", "")}
-                                        for s in SUP.scripts()])
+                return self.reply(200, SUP.listing())
             if u.path == "/status":
                 return self.reply(200, SUP.status())
             if u.path == "/log":
@@ -1164,7 +1244,7 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         try:
             if u.path == "/start":
-                return self.reply(200, {"result": SUP.start(q.get("id", [""])[0])})
+                return self.reply(200, {"result": SUP.start(q.get("id", [""])[0], value=q.get("value", [None])[0])})
             if u.path == "/stop":
                 return self.reply(200, {"result": SUP.stop()})
             if u.path == "/update":
