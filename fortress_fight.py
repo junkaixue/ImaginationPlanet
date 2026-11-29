@@ -2581,6 +2581,8 @@ class FortressFight(ZoneExplore):
                 if not self.pause("Not on the zone map and no known page to leave; waiting"):
                     return
                 continue
+            if self.settle_coin_limit():        # (once a run: 星际背包 was opened for a look at the 幻想币)
+                continue
             ships = self.scan_ships()
             self.release_busy(ships)
             now = time.time()
@@ -2634,6 +2636,9 @@ class FortressFight(ZoneExplore):
                 if not self.pause("Not on the zone map and no known page to leave; waiting") \
                         and (self.swap is None or self.dry_run):
                     return
+                continue
+            # (once a run, and with no gear swap in hand: 星际背包 is opened for a look at the 幻想币)
+            if self.swap is None and self.settle_coin_limit():
                 continue
             ships = self.scan_ships()
             if self.swap is not None and self.swap["errored"]:

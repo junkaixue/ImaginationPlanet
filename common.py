@@ -249,6 +249,10 @@ single_find_map = {
     "ZCloseHint": get_image_path("zone/close_hint.png"),
     "ZBackArrow": get_image_path("zone/back_arrow.png"),
     "ZOtherDevice": get_image_path("zone/other_device.png"),    # the dialog's line 账号在其他设备登录
+    "ZBagButton": get_image_path("zone/bag_button.png"),        # 星际背包, left side of the 星际探险 map (its lower part: no red dot)
+    "ZBagTitle": get_image_path("zone/bag_title.png"),          # 仓库, the title of the page 星际背包 opens
+    "ZCoinItem": get_image_path("zone/coin_item.png"),          # 幻想币 in 仓库 (tab 道具): the purple hexagon with a rocket
+    "ZBagDigits": get_image_path("zone/bag_digits.png"),        # the digits 0-9 of a 仓库 cell's count, 18 px each (read_bag_count)
     # the way in after the game was started anew (see zone_explore.LOGIN_PAGES)
     "ZLoginNotice": get_image_path("zone/login_notice.png"),    # the title 公告 of the notice over the title screen
     "ZStartGame": get_image_path("zone/start_game.png"),        # the title screen's 开始游戏

@@ -166,9 +166,27 @@ debugging on in the phone's 开发者选项.
   started that (about 45 min); when it is the gear holder the gear is on it and the script
   waits ("Fleet N (best gear) is repairing; waiting"). When the page shows nothing to attack the
   script looks again every 30 s (`POLL`, not paced: the whole page is walked for it). A run buys
-  at most 10 packs of actions (`MAX_PACKS_PER_RUN`); after that it attacks only as actions
-  regrow ("Action purchase prompt -> cancel" in the log, one attack in 45 min): looks stuck, is
-  the limit.
+  as many packs of actions as its `pack_limit`; after that it attacks only as actions regrow
+  ("Action purchase prompt -> cancel (the run's N packs are bought)" in the log, one attack in
+  45 min): looks stuck, is the limit.
+- 幻想币 and the pack limit (`settle_coin_limit`, once a run as it starts, never in a dry run):
+  the balance is in 星际背包 (left side of the 星际探险 map; the page is titled 仓库, tab 道具:
+  the purple hexagon with a rocket, its count "×26739" under it). The number beside the green
+  gem of the game's main page is the diamonds, not 幻想币 (taken for it once, 2026-11-29: the
+  user's correction). At the top of its first pass on the plain map (not with a gear swap in
+  hand, not from any other page) the run taps 星际背包 (`ZBagButton`), waits for `ZBagTitle`,
+  reads the count under `ZCoinItem` and closes the page by a tap beside the panel. Counts are
+  white with a grey outline on the cell's colour: tesseract misreads them (25 of 30 right),
+  so `read_bag_count` matches the pure white glyph fills against the digit sheet `ZBagDigits`
+  and gives None unless one "×" is followed without a hole by clearly matched digits that
+  reach the cell's right side. From 3000 coins on (`COIN_FLOOR`) the limit is the number of
+  packs that takes that balance down to 3000 (at least 10); below 3000 it is
+  `MAX_PACKS_PER_RUN` = 10 packs = 1500 coins as before. A look without the count is made
+  once more on a later pass, then the 10 packs hold ("balance unknown"); a pass that does not
+  find 星际背包 on the map (the panel's bubble on it) counts as no look, ten such passes end it
+  the same way. 仓库 shows 点击空白处关闭 (`ZCloseHint`): `on_map` is false on it and
+  `close_popup` closes it, so a page left open is closed by the next pass. The log has one line
+  "幻想币 N: ..." per run; the balance is not looked at again (the user's rule).
 - World boss (战斗 group, `boss_fight.py --adb` = world_boss.py): the boss is there 11:00-13:00
   and 19:00-21:00 phone time only (the phone's clock is the Mac's PST + 16 h), so its pages can
   be seen and tested only then; the pages are saved in `pics/mac/zone/pages/worldboss/`. Main

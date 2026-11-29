@@ -107,10 +107,47 @@ CONTINUE_TAP_DY = 80           # "点击任意处继续": tap this far below the
 ACTION_PACK_SIZE = 5
 MIN_SCORE_FREE_ACTION = 1      # with free actions left, anything in RESOURCE_SCORES is fine
 MIN_SCORE_BOUGHT_ACTION = 1    # user: always buy actions, coins are the only limit
-MAX_PACKS_PER_RUN = 10         # coin limit: at most this many 150-coin packs per process run
+MAX_PACKS_PER_RUN = 10         # coin limit: at most this many 150-coin packs per process run, unless the
+                               # balance looked at when the run started allows more (settle_coin_limit)
 ACTIONS_OUT_WAIT = 15 * 60     # seconds nothing is sent after the purchase prompt came and no pack was
                                # bought (the run's packs are used up, or the purchase did not go through:
                                # no coins); an action regrows in about 45 min
+# The balance of 幻想币 is in 星际背包 (the page 仓库, tab 道具: the purple hexagon with its count
+# "×26739"); the purchase prompt does not show it, and the number beside the green gem of the
+# game's main page is the diamonds. It is looked at once a run, as the run starts: on the plain
+# map 星际背包 is opened, the count read, the page closed. From COIN_FLOOR on, the run may buy
+# packs until its own purchases have taken that balance down to the floor (never fewer than
+# MAX_PACKS_PER_RUN); below the floor, or when the count was not read, MAX_PACKS_PER_RUN holds
+# as before. The balance is not looked at again during the run.
+COIN_FLOOR = 3000
+COIN_LAYOUT = {
+    # the count's strip (x0, y0, x1, y1), from the middle of the coin's icon: the cell's whole width
+    # (five digits and the "×" fill 0.8 of it; a count the game writes otherwise, with smaller
+    # glyphs or as 万, is not read, and the run keeps MAX_PACKS_PER_RUN)
+    "count": (-38.0, 18.5, 36.5, 42.0),
+    "close_dx": 234.0, "close_dy": 338.0,   # a point beside the 仓库 panel, from its title: a tap there closes it
+}
+BAG_WAIT = 6                   # seconds 仓库 gets to open after the tap on 星际背包
+COIN_LOOKS = 2                 # looks that may end without the count (仓库 did not open, the coin not on
+                               # its first screen, a glyph not known) before the run keeps MAX_PACKS_PER_RUN
+BAG_MISSES = 10                # passes on the map without 星际背包 found on it before the same (a pass a few
+                               # seconds after another: the panel app's bubble may lie on the button)
+# A cell's count is white with a grey outline on the cell's light colour: tesseract misreads it
+# (92 as 99, 627 as 62: 25 right of the 30 counts of one capture), so the glyphs are matched with
+# their own pictures (ZBagDigits: all 84 digits of that capture right when left out in turn,
+# the best score >= 0.71, the next digit's >= 0.17 below it). Sizes in px of the capture at the
+# reference scale.
+BAG_DIGITS = {
+    "white": 243,              # a glyph's fill is pure white; the lightest cell colour has 231 in a channel
+    "min_area": 30,            # smaller white specks are not glyphs
+    "digit_h": 17,             # a digit's fill is 20-23 high, the "×" before the number 14-15
+    "cross_h": (11, 16),
+    "gap": 12,                 # most between two glyphs of one number (the outlines between them: 6-8)
+    "right": 22,               # most between the last digit and the strip's right end (13-15: the number
+                               # is set against the cell's right side); more: a digit is missing there
+    "cell": (26, 18),          # a digit's picture on the sheet (h, w), the glyph in its middle
+    "score": 0.6, "margin": 0.08,   # the best digit's share of common pixels, and its lead over the next
+}
 MATCH_TH = 0.8
 POLL_SECONDS = 90
 ADB_LOST_WAIT = 10             # seconds before the round that follows one cut off by a lost adb call
@@ -419,6 +456,70 @@ def _digits_confusable(a, b):
     return all(x == y or frozenset((x, y)) in OCR_CONFUSIONS for x, y in zip(a, b))
 
 
+_bag_digit_masks = None
+
+
+def bag_digit_masks():
+    """{digit: its picture as a 0/1 array}, cut from the sheet ZBagDigits (ten cells in a row)."""
+    global _bag_digit_masks
+    if _bag_digit_masks is None:
+        sheet = cv2.imread(single_find_map["ZBagDigits"], cv2.IMREAD_GRAYSCALE)
+        h, w = BAG_DIGITS["cell"]
+        if sheet is None or sheet.shape != (h, 10 * w):
+            raise RuntimeError(f"the digit sheet {single_find_map['ZBagDigits']} is missing or not {10 * w} x {h}")
+        _bag_digit_masks = {d: (sheet[:, d * w:(d + 1) * w] > 127).astype(np.uint8) for d in range(10)}
+    return _bag_digit_masks
+
+
+def read_bag_count(patch):
+    """The number of a 仓库 cell's count ("×26739") in `patch`: the strip under the cell's icon
+    (RGB, reference scale). None unless the strip holds one "×" followed, without a hole, by
+    digits that each match one digit's picture clearly: a number read wrong decides what the run
+    may spend."""
+    if patch is None or patch.size == 0:
+        return None
+    white = (patch.min(axis=2) > BAG_DIGITS["white"]).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(white, connectivity=8)
+    crosses, digits = [], []
+    lo, hi = BAG_DIGITS["cross_h"]
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in stats[i])
+        if area < BAG_DIGITS["min_area"]:
+            continue
+        if h >= BAG_DIGITS["digit_h"]:
+            digits.append((x, w, (lab[y:y + h, x:x + w] == i).astype(np.uint8)))
+        elif lo <= h <= hi:
+            crosses.append((x, w))
+    digits.sort(key=lambda g: g[0])
+    if len(crosses) != 1 or not digits:
+        return None
+    ends = [crosses[0][0] + crosses[0][1]] + [x + w for x, w, _ in digits]
+    if any(not 0 <= g[0] - end <= BAG_DIGITS["gap"] for g, end in zip(digits, ends)) \
+            or patch.shape[1] - ends[-1] > BAG_DIGITS["right"]:
+        return None                             # (the "×" is not just before the number, or a glyph is missing)
+    masks, (ch, cw) = bag_digit_masks(), BAG_DIGITS["cell"]
+    text = ""
+    for _, _, m in digits:
+        h, w = m.shape
+        if h > ch or w > cw:
+            return None
+        cell = np.zeros((ch, cw), np.uint8)
+        cell[(ch - h) // 2:(ch - h) // 2 + h, (cw - w) // 2:(cw - w) // 2 + w] = m
+        scores = []
+        for d, mask in masks.items():
+            best = 0.0
+            for dy in (-1, 0, 1):               # (a glyph cut a pixel higher or wider sits a pixel off)
+                for dx in (-1, 0, 1):
+                    s = np.roll(np.roll(cell, dy, 0), dx, 1)
+                    best = max(best, np.logical_and(s, mask).sum() / max(1, np.logical_or(s, mask).sum()))
+            scores.append((best, d))
+        scores.sort(reverse=True)
+        if scores[0][0] < BAG_DIGITS["score"] or scores[0][0] - scores[1][0] < BAG_DIGITS["margin"]:
+            return None
+        text += str(scores[0][1])
+    return int(text)
+
+
 def _zone_from_ocr(digits):
     """The zone name an OCR reading stands for: the unique zone card whose number equals the
     reading up to the known confusions, None when it fits no zone or several."""
@@ -469,6 +570,10 @@ class ZoneExplore:
         self.attack_quota = None
         self.actions = None        # (left, max) from the counter, None when unreadable
         self.packs_bought = 0
+        self.pack_limit = MAX_PACKS_PER_RUN    # packs this run may buy (settle_coin_limit)
+        self.coin_limit_settled = False
+        self.coin_looks = 0        # times 星际背包 was opened for the balance (COIN_LOOKS)
+        self.bag_misses = 0        # passes that did not find 星际背包 on the map (BAG_MISSES)
         self.actions_out_at = 0.0  # time the purchase prompt came and no pack was bought (see actions_out)
         self.no_action = False     # the last dispatch ended that way
         self.ocr = None            # None = unknown, True/False once probed
@@ -765,6 +870,82 @@ class ZoneExplore:
         except Exception as e:
             log(f"OCR failed for this box ({e})")
             return ""
+
+    # ------------------------------------------------------------------ coins
+    def read_coins(self):
+        """The balance of 幻想币 on the open 仓库 page: the count under the coin's icon, or None
+        when the icon is not on the page (the list's first screen) or the count is not read."""
+        self.invalidate_shot()
+        color, gs = self.shot()
+        icon = get_center_with_path(single_find_map["ZCoinItem"], gs, MATCH_TH)
+        if icon is None:
+            log("幻想币: its icon is not on the 仓库 page")
+            return None
+        x0, y0, x1, y1 = COIN_LAYOUT["count"]
+        coins = read_bag_count(color[max(0, int((icon.y + y0) * self.sft)):int((icon.y + y1) * self.sft),
+                                     max(0, int((icon.x + x0) * self.sft)):int((icon.x + x1) * self.sft)])
+        if coins is None:
+            log("幻想币: the count under its icon was not read")
+        return coins
+
+    def set_pack_limit(self, coins):
+        """The run's limit of action packs from the balance `coins` (None: not known); settled."""
+        self.coin_limit_settled = True
+        old = f"at most {MAX_PACKS_PER_RUN} packs of actions ({MAX_PACKS_PER_RUN * ACTION_PACK_COINS} coins)"
+        packs = 0 if coins is None else (coins - COIN_FLOOR) // ACTION_PACK_COINS
+        if coins is None:
+            log(f"幻想币: balance unknown, so the run buys {old}")
+        elif coins < COIN_FLOOR:
+            log(f"幻想币 {coins}, under {COIN_FLOOR}: the run buys {old}")
+        elif packs <= MAX_PACKS_PER_RUN:
+            log(f"幻想币 {coins}, no more than {MAX_PACKS_PER_RUN} packs above {COIN_FLOOR}: the run buys {old}")
+        else:
+            self.pack_limit = packs
+            log(f"幻想币 {coins}: no limit of {MAX_PACKS_PER_RUN * ACTION_PACK_COINS} coins for this run; it may buy "
+                f"{packs} packs of actions, which takes the balance down to {COIN_FLOOR}")
+
+    def settle_coin_limit(self):
+        """Once a run, as it starts: how many packs of actions the run may buy (pack_limit), by
+        the balance of 幻想币 (see COIN_FLOOR). The caller is on the map with nothing in hand:
+        from the plain map 星际背包 is opened, the count read and the page closed; nothing is
+        tapped on any other page. A dry run buys nothing and does not look. After COIN_LOOKS
+        looks without the count (or BAG_MISSES passes without the button) the run keeps
+        MAX_PACKS_PER_RUN. True when the page was opened (the caller starts its pass anew).
+        仓库 carries the hint 点击空白处关闭 (ZCloseHint), by which on_map does not take it for
+        the map and close_popup closes it: a page that stayed open, or opened late, is closed
+        by the pass that follows."""
+        if self.coin_limit_settled or self.dry_run or not ACTION_BUY_ENABLED:
+            return False
+        if not self.on_map():
+            return False
+        button = get_center_with_path(single_find_map["ZBagButton"], self.shot()[1], MATCH_TH)
+        if button is None:
+            self.bag_misses += 1
+            if self.bag_misses == 1:
+                log("幻想币: 星际背包 is not found on the map page; looked for again on the next passes")
+            if self.bag_misses >= BAG_MISSES:
+                self.set_pack_limit(None)
+            return False
+        self.coin_looks += 1
+        coins = None
+        try:
+            log("幻想币: opening 星际背包 for one look at the balance")
+            self.click(button.x, button.y, 1.5, "星际背包", force=True)
+            if self.wait_for("ZBagTitle", BAG_WAIT):
+                pause(0.5)                      # (the cells are drawn after the frame)
+                coins = self.read_coins()
+                title = get_center_with_path(single_find_map["ZBagTitle"], self.shot()[1], MATCH_TH)
+                if title is not None:
+                    self.click(title.x + COIN_LAYOUT["close_dx"], title.y + COIN_LAYOUT["close_dy"], 1.5,
+                               "beside 仓库 (close)", force=True)
+            else:
+                log("幻想币: 仓库 did not open after the tap on 星际背包")
+            if not self.on_map():               # (the tap beside the panel did not close it)
+                self.close_popup()
+            return True
+        finally:
+            if coins is not None or self.coin_looks >= COIN_LOOKS:
+                self.set_pack_limit(coins)
 
     # ------------------------------------------------------------------ page state
     def elsewhere_at(self, gs=None):
@@ -1651,8 +1832,9 @@ class ZoneExplore:
             self.press("ZBuyCancel", "取消 (dry run)", gone="ZBuyPrompt")
             return False
         self.actions_out_at = time.time()       # (no action left; cleared below once a pack is bought)
-        if not allow_buy or self.packs_bought >= MAX_PACKS_PER_RUN:
-            log("Action purchase prompt -> cancel (not allowed for this target)")
+        if not allow_buy or self.packs_bought >= self.pack_limit:
+            log("Action purchase prompt -> cancel (not allowed for this target)" if not allow_buy else
+                f"Action purchase prompt -> cancel (the run's {self.pack_limit} packs are bought)")
             self.press("ZBuyCancel", "取消 (buy actions)", gone="ZBuyPrompt")
             return False
         log(f"Buying {ACTION_PACK_SIZE} actions for {ACTION_PACK_COINS} coins")
@@ -2189,7 +2371,7 @@ class ZoneExplore:
             free_left = actions[0] if actions else None
             allow_buy = False
             if free_left is not None and free_left <= 0:
-                if not ACTION_BUY_ENABLED or self.packs_bought >= MAX_PACKS_PER_RUN:
+                if not self.may_buy():
                     log("No free actions left and buying is off -> wait for regeneration")
                     return False
                 min_score = MIN_SCORE_BOUGHT_ACTION
@@ -2434,7 +2616,7 @@ class ZoneExplore:
         return mx + self.offset[0], my + self.offset[1]
 
     def may_buy(self):
-        return ACTION_BUY_ENABLED and self.packs_bought < MAX_PACKS_PER_RUN
+        return ACTION_BUY_ENABLED and self.packs_bought < self.pack_limit
 
     def actions_out(self):
         """True while nothing is sent for want of an action: the purchase prompt came less than
@@ -2820,6 +3002,11 @@ class ZoneExplore:
             return opened is None               # (waiting for a visit to end is no failure)
         self.calibrate_scale()
         self.ensure_zoom()
+        # (once a run, with the capture's scale known: 星际背包 is opened for a look at the 幻想币)
+        if self.settle_coin_limit():
+            opened = self.open_map()
+            if not opened:
+                return opened is None
         self.prune_visited()
         self.zone = self.read_zone()
         log(f"Current zone: {self.zone}")
