@@ -141,9 +141,23 @@ FORTRESS = {
                               # different colours, so grey matching cannot tell them apart; in colour
                               # the 星炽 icon scores 0.97 and the 铸械 template on it 0.39
     "centre_slack": 120,      # logical px from the middle within which a found icon is left where it is
-    "icon_search": ((0, -1), (-1, 0), (0, 1), (0, 1), (1, 0), (1, 0), (0, -1), (0, -1), (0, -1),
-                    (-1, 0), (-1, 0), (-1, 0)),   # look steps (a spiral) from our base, which lies
-                                                  # below and right of the fortresses
+    # look steps (a spiral) from our base. The first twelve are for a base below and right of the
+    # fortresses (the ring around the base, then the row two steps above it, ending two steps up
+    # and left). A base moved elsewhere (迁移基地: on jx it landed under 暗焰要塞 with 星炽要塞
+    # further below, which the twelve never showed) is served by the rest: the second ring is
+    # completed (down, right, up), then the third one walked (up, right, down, left, up, right).
+    # Three rings show about 2.3 map areas to every side of the base
+    "icon_search": (((0, -1), (-1, 0), (0, 1), (0, 1), (1, 0), (1, 0), (0, -1), (0, -1), (0, -1),
+                     (-1, 0), (-1, 0), (-1, 0))
+                    + ((0, 1),) * 4 + ((1, 0),) * 4 + ((0, -1),) * 4
+                    + ((0, -1), (1, 0)) + ((0, 1),) * 6 + ((-1, 0),) * 6 + ((0, -1),) * 6 + ((1, 0),) * 4),
+    "search_near": 12,        # the steps of icon_search that are the search near the base
+    "wide_search_wait": 30 * 60,  # seconds after a search over all the rings found nothing in which
+                              # only the near steps are made: every pass comes here again, and
+                              # the whole list takes minutes (a fortress this map does not have,
+                              # or one farther away than the rings, would hold the loop)
+    "same_look": 15,          # logical px within which a place counts as one looked at before on
+                              # an axis an edge holds it at, or where the view came to a stop
     "search_step": 0.6,       # one look step, of the map area's width / height
     "search_slack": 60,       # logical px a look may be off its place in the spiral without a drag to
                               # correct it: two looks overlap by 0.4 of the area (166 x 228 px) and the
@@ -380,6 +394,7 @@ class FortressFight(ZoneExplore):
         self.page_empty = False       # the last send_fleet found the fortress page with nothing to attack at all
         self.fruitless = None         # smart mode: (the fleets, the time) of a search round that sent none
         self.icon_ways = []           # how far the map went from where the base icon left it to the fortress
+        self.wide_search_from = 0.0   # until then the icon search makes its near steps only (wide_search_wait)
                                       # icon: the ways that worked (see bring_fortress_into_view), the last first
         # the standard loadout screenshot: the default one, or this phone's account's own (swap
         # mode does not run without it, see run)
@@ -1137,7 +1152,9 @@ class FortressFight(ZoneExplore):
                 icon = self.fortress_icon()
                 at_once = icon is not None
         if icon is None:
-            icon, blind = self.spiral_for_icon(start, w, h, False)
+            wide = time.time() >= self.wide_search_from
+            steps = None if wide else FORTRESS["search_near"]
+            icon, blind = self.spiral_for_icon(start, w, h, False, steps)
             if icon is None and blind:
                 # a step towards a side whose frame line is never in view could not be measured: it
                 # was taken as made (the likely case, on a plain stretch of map). If the view was on
@@ -1148,11 +1165,17 @@ class FortressFight(ZoneExplore):
                 icon = self.fortress_icon()
                 at_once = icon is not None
                 if icon is None:
-                    icon = self.spiral_for_icon(start, w, h, True)[0]
+                    icon = self.spiral_for_icon(start, w, h, True, steps)[0]
+            if icon is None and wide and not self.stop_requested:
+                wait = FORTRESS["wide_search_wait"]
+                self.wide_search_from = time.time() + wait
+                log(f"All the rings around our base were looked at: the next {wait // 60} min only the "
+                    f"near steps are made")
         if icon is None:
             log(f"{self.kind['name']} icon not found around our base")
             self.save_debug("fortress_search_failed")
             return False
+        self.wide_search_from = 0.0             # (found: a search that fails later is a new matter)
         # towards the middle, one axis at a time: a diagonal drag gets a single gesture, which
         # starts on the icon when it is near the middle (and opens its popup instead)
         dx, dy = (region[0] + region[2]) / 2 - icon.x, (region[1] + region[3]) / 2 - icon.y
@@ -1167,30 +1190,56 @@ class FortressFight(ZoneExplore):
             self.icon_ways = [way] + [o for o in self.icon_ways if not near(o)][:2]
         return True
 
-    def spiral_for_icon(self, start, w, h, unmeasured_stops):
-        """The look steps of FORTRESS["icon_search"] from the view at offset `start` (`w`, `h`:
-        the map area's size) until the icon shows. Each step is along one axis, and its drag goes
+    def spiral_for_icon(self, start, w, h, unmeasured_stops, steps=None):
+        """The look steps of FORTRESS["icon_search"] (the first `steps` of them; None: all) from
+        the view at offset `start` (`w`, `h`: the map area's size) until the icon shows. Each step is along one axis, and its drag goes
         from where the view is to where the spiral has that look: a step that the zone's edge
         stopped (its frame line in view: no drag is made) used to shift every later look by one
         step, and a part of the spiral's area was never looked at (the icon two steps above a
         landing on the bottom row was missed that way). An edge that stopped a step is not
-        dragged at again, and a step that moved nothing gets no look. Returns (the icon or None,
+        dragged at again, a step that moved nothing gets no look, and neither does one whose
+        place inside the known edges was looked at before. Returns (the icon or None,
         True when a step's movement was unknown towards a side that hides its frame line:
         see drag_axis for `unmeasured_stops`)."""
-        want, limit, blind = list(start), {}, False
-        for sx, sy in FORTRESS["icon_search"]:
+        want, limit, blind, slack = list(start), {}, False, FORTRESS["search_slack"]
+        looked = [tuple(start)]                 # (the caller looked at the view the search starts from)
+
+        def seen_at(o, tol):
+            return any(abs(o[0] - p[0]) < tol[0] and abs(o[1] - p[1]) < tol[1] for p in looked)
+
+        left_out = False
+        for sx, sy in FORTRESS["icon_search"][:steps]:
+            if self.stop_requested:             # (all the rings take minutes: a stop is not kept waiting)
+                break
             axis = 0 if sx else 1
             # (the content moves against the look direction)
             want[axis] -= (sx, sy)[axis] * (w, h)[axis] * FORTRESS["search_step"]
-            moved, unknown = self.drag_axis(axis, want[axis], FORTRESS["search_slack"], limit, unmeasured_stops)
-            blind = blind or unknown
-            if moved:
+            # where the edges known so far let this look be. Beyond an edge the outer rings fall
+            # onto places looked at before: such a look is left out with its drags. A look may be
+            # the slack off its place, which the next row or column makes up for; at an edge
+            # there is none, so on an axis the edge holds the place at, only a look at the edge
+            # itself counts (the strip between the last look and the edge is looked at: drag_axis)
+            place = [max(min(want[a], limit.get((a, 1), want[a])), limit.get((a, -1), -float("inf")))
+                     for a in (0, 1)]
+            if seen_at(place, [slack if place[a] == want[a] else FORTRESS["same_look"] for a in (0, 1)]):
+                left_out = True
+                continue
+            # (one axis a step, as the steps are made; after a look that was left out the other
+            # axis is behind as well, and goes first)
+            moved = False
+            for a in ((1 - axis, axis) if left_out else (axis,)):
+                m, unknown = self.drag_axis(a, want[a], slack, limit, unmeasured_stops, FORTRESS["same_look"])
+                moved, blind = moved or m, blind or unknown
+            left_out = False
+            # (an edge met on the way may have stopped the view where a look was made)
+            if moved and not seen_at(self.offset, (FORTRESS["same_look"],) * 2):
+                looked.append((float(self.offset[0]), float(self.offset[1])))
                 icon = self.fortress_icon()
                 if icon is not None:
                     return icon, blind
         return None, blind
 
-    def drag_axis(self, axis, end, slack=15, limit=None, unmeasured_stops=False):
+    def drag_axis(self, axis, end, slack=15, limit=None, unmeasured_stops=False, edge_strip=None):
         """Move the map content along one axis (0: x, 1: y) until its offset is `end`, in drags
         of the icon search's step at most (longer ones cannot be measured); less than `slack` px
         is left as it is. The axis ends where the zone's edge stops it: `limit`
@@ -1198,6 +1247,9 @@ class FortressFight(ZoneExplore):
         it holds. A drag whose movement is unknown counts as made (drag_map: a plain stretch of
         map), which is wrong when the view was on an edge whose frame line is never in view
         (hidden_sides): with `unmeasured_stops` such a drag counts as stopped by the edge.
+        `edge_strip` (px): when `end` lies beyond a known edge and the view is short of that
+        edge by this much or more but less than `slack`, the strip is gone all the same (what
+        is in it shows only from the edge): by a drag of a whole step, which the edge stops.
         Returns (the view moved, such a drag was met)."""
         region = self.map_region()
         if region is None:
@@ -1209,6 +1261,14 @@ class FortressFight(ZoneExplore):
             target = max(min(end, limit.get((axis, 1), end)), limit.get((axis, -1), -float("inf")))
             d = max(-step, min(step, target - self.offset[axis]))
             if abs(d) < slack:
+                if edge_strip is None or target == end or abs(d) < edge_strip:
+                    break
+                # (a drag this short may come out as a tap: a whole step is asked for. One that
+                # could not be measured was booked as a whole step: the edge is as far as it got)
+                before, whole = self.offset[axis], step if d > 0 else -step
+                self.drag_map(whole if axis == 0 else 0, whole if axis == 1 else 0)
+                self.offset[axis] = min(self.offset[axis], target) if d > 0 else max(self.offset[axis], target)
+                moved = moved or abs(self.offset[axis] - before) >= 1
                 break
             before = self.offset[axis]
             result = self.drag_map(d if axis == 0 else 0, d if axis == 1 else 0)

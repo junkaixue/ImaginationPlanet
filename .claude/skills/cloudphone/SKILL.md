@@ -120,6 +120,10 @@ debugging on in the phone's 开发者选项.
   needs recapturing; all checked ones score ≥ 0.98.
 - Each map zoom level keeps its own view; after a new login the 75% map opens on our base, and
   `bring_fortress_into_view` searches from there by colour (暗焰要塞 has the same outline).
+  The search is a spiral of three rings around the base (about 2.3 map areas to every side;
+  up to a few minutes on a plain, unexplored map): after 迁移基地 the fortress may lie in any
+  direction (jx 11-29: base under 暗焰要塞, 星炽要塞 two look steps straight below). "icon not
+  found around our base" = farther than that, or the wrong fortress for this map.
 - The panel bubble (small, half transparent and green while a script runs; top right by default,
   draggable anywhere) is out of the script's way by time, not by place: before every look at the
   screen `AdbDevice.hide_for_look` sends `com.ip.panel.HIDE` (10 s, the app's limit; renewed
@@ -321,8 +325,19 @@ debugging on in the phone's 开发者选项.
   is under the title bar, never seen) whose movement could not be measured counts as made;
   a search that then ends without the icon is made once more from the base with such a
   step counted as stopped. Drags that cannot be measured are 0.4% of all on jx, 6% on gs.
+  The steps are three rings (48: the twelve near ones first, made for a base below and right
+  of the fortresses). Beyond an edge the outer rings fall onto places looked at before: such
+  a look is left out with its drags (compared within 15 px on an axis the edge holds, the
+  drag slack elsewhere), and the look after it is gone to on both axes; with no look left
+  out a step moves its own axis only. A view that is 15-59 px short of a known edge it is
+  sent beyond gets a drag of a whole step, which the edge stops (a short drag may come out as
+  a tap; what is in that strip shows only from the edge). A stop ends the search at its next
+  step.
   A search that fails is tried again from the base on every pass, with neither an attack
-  nor a search round between: one that kept failing would hold the whole loop. A repair takes
+  nor a search round between: one that kept failing would hold the whole loop. All the rings
+  take minutes (twice that when a step up could not be measured), so after a search over all
+  of them found nothing, only the twelve near steps are made for 30 min ("All the rings
+  around our base were looked at"); finding the icon ends that. A repair takes
   minutes (from 56% about 9), and the bar shows no hp for a fleet under repair, whatever the
   reason: "the holder is under repair" is what tells a holder that came back with 0%.
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
