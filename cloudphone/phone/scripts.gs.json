@@ -14,5 +14,9 @@
   {"group": "战斗", "id": "boss_diamond", "name": "世界Boss 钻石打(最高档)",
    "args": ["boss_fight.py", "-d"]},
   {"group": "战斗", "id": "boss_dry", "name": "世界Boss 试跑(不挑战)",
-   "args": ["boss_fight.py", "--dry", "--debug-shots"]}
+   "args": ["boss_fight.py", "--dry", "--debug-shots"]},
+  {"group": "战斗", "id": "arena", "name": "打死他（竞技场盯着第一名打）",
+   "args": ["arena_fight.py"]},
+  {"group": "战斗", "id": "arena_dry", "name": "打死他 试跑(不挑战)",
+   "args": ["arena_fight.py", "--dry", "--debug-shots"]}
 ]

@@ -335,6 +335,20 @@ single_find_map = {
     "ZWbBuy": get_image_path("zone/wb_buy.png"),                    # "购买" (the text) of a paid strong hit; what sells dice has it too
     "ZWbReward": get_image_path("zone/wb_reward.png"),              # "恭喜获得": a gift handed out
     "ZWbBuyConfirm": get_image_path("zone/wb_buy_confirm.png"),     # "购买确认" title: dice for sale, so none is left
+    # 星际竞技场 on a device (arena_fight.py, 打死他): cut on the phone at the Mac reference scale
+    "ZArBanner": get_image_path("zone/ar_banner.png"),              # "星际竞技场" on its row of the 星际冒险 list (the arena's own title scores 0.88)
+    "ZArFight": get_image_path("zone/ar_fight.png"),                # "挑战" (orange, bottom right): the arena page, with nothing on it
+    "ZArRowFight": get_image_path("zone/ar_row_fight.png"),         # "挑战" (pink) of a row of the challenge list
+    "ZArFreeRefresh": get_image_path("zone/ar_free_refresh.png"),   # "免费刷新" under the challenge list
+    "ZArPaidRefresh": get_image_path("zone/ar_paid_refresh.png"),   # the "50" (diamonds) of 刷新, while no free one is due
+    "ZArBuyPrompt": get_image_path("zone/ar_buy_prompt.png"),       # "是否花费200钻石购买挑战券×3?": no ticket left
+    "ZArRefreshPrompt": get_image_path("zone/ar_refresh_prompt.png"),   # "是否花费50钻石刷新一次?": the paid 刷新
+    "ZArBuyOk": get_image_path("zone/ar_buy_ok.png"),               # 确定 of the two prompts
+    "ZArBuyCancel": get_image_path("zone/ar_buy_cancel.png"),       # 取消 of the two prompts
+    "ZArSkip": get_image_path("zone/ar_skip.png"),                  # the skip button of a fight (seen under the result too)
+    "ZArWin": get_image_path("zone/ar_win.png"),                    # "战斗胜利"
+    "ZArDigitsRank": get_image_path("zone/ar_digits_rank.png"),     # digit sheet: the white numbers of the arena page
+    "ZArDigitsList": get_image_path("zone/ar_digits_list.png"),     # digit sheet: the scores of the challenge list
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

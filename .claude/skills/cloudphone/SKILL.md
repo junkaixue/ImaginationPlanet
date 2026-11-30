@@ -79,8 +79,8 @@ debugging on in the phone's 开发者选项.
   fight), 活动 (festival_sit, the card games, star_pick_up, black_market_finder). The panel shows
   one group at a time; keep a group to the scripts that run on the phone. The
   supervisor appends `--adb 127.0.0.1:5555 --delay 0`, which fortress_fight.py,
-  boss_fight.py (its device flow is world_boss.py) and zone_explore.py accept today: another
-  script needs an `--adb` option (as in fortress_fight's `__main__`) first.
+  boss_fight.py (its device flow is world_boss.py), zone_explore.py and arena_fight.py accept
+  today: another script needs an `--adb` option (as in fortress_fight's `__main__`) first.
 - 更新 also copies `cloudphone/phone/*` to /ip (and restarts the supervisor when
   supervisor.py changed); `setup.sh`/`run.sh` changes need `cp.sh setup` from the Mac.
 
@@ -198,6 +198,16 @@ debugging on in the phone's 开发者选项.
   the same way. 仓库 shows 点击空白处关闭 (`ZCloseHint`): `on_map` is false on it and
   `close_popup` closes it, so a page left open is closed by the next pass. The log has one line
   "幻想币 N: ..." per run; the balance is not looked at again (the user's rule).
+- 打死他 (战斗 group, gs's list only; `arena_fight.py --adb`, built on WorldBoss): the 星际竞技场
+  under 星际玩法. It spends the user's diamonds (3 tickets 200, a refresh of the opponents 50),
+  capped per run (`--max-refreshes` 1000, the user's number; `--max-buys` 300): a test run gets small caps and
+  `--watch 5` (the user: no waiting in a test; 30 s in a real run), and its output goes to a file on the Mac
+  (`cp.sh try ... > file`: a tool result was lost twice with the log in it). The one to fight is
+  told by score, above the middle between his and the next player's: never by his exact
+  podium score (the podium and the list differ; he was on the list and refreshed away for it,
+  2026-11-30). Numbers are read by digit pictures, not OCR; a score that is not read is kept as
+  `debug/ar_unread_*.png` and taught with `arena_fight.py --learn FACE NUMBER FILE`. A list with
+  a score that cannot be told is never refreshed away. Pages: `pics/mac/zone/pages/arena/`.
 - World boss (战斗 group, `boss_fight.py --adb` = world_boss.py): the boss is there 11:00-13:00
   and 19:00-21:00 phone time only (the phone's clock is the Mac's PST + 16 h), so its pages can
   be seen and tested only then; the pages are saved in `pics/mac/zone/pages/worldboss/`. Main
