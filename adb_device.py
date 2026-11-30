@@ -11,6 +11,7 @@ window-scale calibration (zone_explore.calibrate_scale) corrects what REF_WIDTH 
     click.use_device(device)                 # before ZoneExplore is created
 """
 import atexit
+import hashlib
 import io
 import os
 import re
@@ -41,12 +42,30 @@ PNG_MAGIC = b"\x89PNG"
 SHARED_DIRS = (("/data/local/tmp/ip/tmp", "/ip/tmp"),)
 RAW_SHOT = f"shot.{os.getpid()}.raw"       # (this process's own: two scripts do not share one)
 # The floating panel app (cloudphone/app) draws a bubble (and at times a panel) over the game. A tap
-# on it would land on it, and what lies under it is not seen. So its windows are aside from a look
-# at the screen on (hide_for_look), for as long as the script works. A touch while they are not
-# known to be aside (the app restarted, a HIDE that did not go out) reads them afresh; one on a
-# window is sent in the same shell right after a HIDE broadcast (the app steps aside and lets
-# touches through). A panel the user has open is waited for first.
+# on it would land on it, and it is in every screenshot. The bubble stays on screen while a script
+# works: it is drawn from pictures this side has too (OVERLAY_ART), see-through but for a small
+# opaque mark, and each screenshot is cleared of it (clear_shot): the mark tells where the bubble
+# is, and what lies under it is computed back. A panel the user has open (its own mark) is waited
+# for, then closed. A touch on the bubble is sent in the same shell right after a HIDE broadcast
+# (the app steps aside and lets touches through); a burst of taps keeps it aside for its length.
+# An app that does not say in its windows' titles that it draws these very pictures (an older
+# one: no ":see"; one built from other pictures: another tag) cannot be taken out of a
+# screenshot: its windows are aside from a look at the screen on (hide_for_look), for as long as
+# the script works, and a touch while they are not known to be aside reads them afresh.
 OVERLAY_PKG = "com.ip.panel"
+SEE_TITLE = OVERLAY_PKG + ":see:"   # + the pictures' tag: the title of the windows of an app that draws them
+OVERLAY_ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pics", "mac", "zone")
+OVERLAY_LOOKS = ("idle", "run", "panel")    # overlay_NAME.png: the bubble's two looks, the panel's mark
+MARK_TOL = 3                # a mark's pixels are opaque, so they come out as drawn: within this
+MARK_CANDIDATES = 400       # pixels in a mark's colours looked at in one screenshot (the game has few)
+LOOK_FRESH = 1.0            # seconds a screenshot's word on the app's windows holds for a touch. Less than
+                            # the time the app's panel takes no touch after it opens (PANEL_GRACE_MS, 1.5 s),
+                            # with the touch's own way to the phone: a tap sent on the word of a screenshot
+                            # from before the panel opened is swallowed by it, not taken for a button's
+UNSEEN_CHECK = 5.0          # seconds between two reads of the app's windows for a bubble no screenshot shows
+HIDE_TAIL = 1.0             # seconds past the end of a hide of ours in which the bubble may still be away
+                            # (the app counts the hide from when it hears of it)
+SEE_MARGIN = 6              # device px around the see-through bubble that count as on it
 # the app's whole window blocks only (a block runs to the next "Window #"; ~27 lines on Android 13)
 OVERLAY_WINDOWS = "dumpsys window windows | awk '/^ *Window #/ {p = /com[.]ip[.]panel/} p'; true"
 BROADCAST = f"am broadcast --receiver-foreground -p {OVERLAY_PKG} -a"
@@ -60,6 +79,7 @@ BURST_PIECE = 6.0           # seconds of taps sent as one shell command: within 
                             # ADB_TIMEOUT also where an `input` takes half a second to start
 HELLO_EVERY = 60            # seconds between HELLOs: "this script steps around the bubble" (the app
                             # keeps it 3 min; a restarted app hears it within a minute)
+HELLO_LEASE = 170           # seconds after which the app may have dropped our last HELLO
 OVERLAY_MARGIN = 130        # device px around an overlay window that count as at it: what a tap opens
                             # shows around the tap (a guard's 袭击 button 55 px below its cell), and
                             # under the bubble the script would not see it
@@ -67,6 +87,43 @@ PANEL_MIN_W = 200           # device px: a window this wide is the panel (the bu
 PANEL_WAIT = 12             # seconds a touch under an open panel waits for the user to close it
 TAP_HOLD_MS = 80            # a tap is held this long: the game misses some `input tap`s, whose down
                             # and up come at the same instant
+
+
+def _overlay_art():
+    """The pictures the panel app draws (overlay_art.py made them, the app packs the same files):
+    {"tag": the first 8 hex digits of the three files' SHA-1, in OVERLAY_LOOKS' order (an app
+    that draws other pictures has another one in its windows' titles),
+    "side": a mark's side, "colours": the marks' colours, "looks": [{"name", "mark": its pattern
+    (side, side, 3), "at": where it is in the picture (x, y), "pre": the picture's colours times
+    its alpha (what the app adds to a pixel), "keep": 1 - alpha (what it leaves of the game's;
+    1 on the mark, which is filled in otherwise)}]}; None when a file is missing or not as
+    agreed: the app is hidden for every look then."""
+    looks, tag = [], hashlib.sha1()
+    try:
+        for name in OVERLAY_LOOKS:
+            with open(os.path.join(OVERLAY_ART, f"overlay_{name}.png"), "rb") as f:
+                data = f.read()
+            tag.update(data)
+            img = np.array(Image.open(io.BytesIO(data)).convert("RGBA"))
+            ys, xs = np.nonzero(img[..., 3] == 255)
+            side = int(ys.max() - ys.min() + 1)
+            y, x = int(ys.min()), int(xs.min())
+            if len(ys) != side * side or xs.max() - x + 1 != side or (looks and side != looks[0]["mark"].shape[0]):
+                raise ValueError(f"overlay_{name}.png: the opaque pixels are not one square mark")
+            alpha = img[..., 3].astype(np.float32) / 255.0
+            # (premultiplied the way Android's decoder does it: rounded to the nearest)
+            pre = ((img[..., :3].astype(np.uint32) * img[..., 3:4] + 127) // 255).astype(np.float32)
+            keep = 1.0 - alpha
+            pre[keep == 0] = 0
+            keep[keep == 0] = 1.0
+            looks.append({"name": name, "mark": img[y:y + side, x:x + side, :3].astype(np.int16), "at": (x, y),
+                          "pre": pre, "keep": keep})
+    except (OSError, ValueError) as e:
+        log(f"The panel app's pictures cannot be used ({e}): its bubble is hidden for every look")
+        return None
+    colours = np.unique(np.concatenate([l["mark"].reshape(-1, 3) for l in looks]), axis=0)
+    # (the tag: the app makes the same of its own copies, OverlayService.artTag)
+    return {"side": looks[0]["mark"].shape[0], "colours": colours, "looks": looks, "tag": tag.hexdigest()[:8]}
 
 
 class AdbLost(RuntimeError):
@@ -99,14 +156,27 @@ class AdbDevice:
         self.motion = sdk.isdigit() and int(sdk) >= 29
         self.lift = "CANCEL" if b"CANCEL" in usage else "UP"
         self.hello_at = None            # monotonic time of the last HELLO to the panel app
+        self.hello_before = None        # ... and of the one before it (hello_lost)
         self.hidden_until = 0.0         # monotonic: our last HIDE keeps the app's windows aside until then
         self.windows_read_at = 0.0      # monotonic: the last look at the app's windows before a touch
         listed = self._call(["shell", "pm", "list", "packages", OVERLAY_PKG]) or b""   # (retried)
         self.panel_app = f"package:{OVERLAY_PKG}".encode() in listed   # no app: no window checks
+        self.art = _overlay_art() if self.panel_app else None      # None: the app is hidden for looks
+        self.see_through = False        # the app draws the bubble a screenshot is cleared of (see
+                                        # overlay_windows, clear_shot); until that is known: hidden
+        self.looked_at = 0.0            # monotonic: the last screenshot that was cleared
+        self.bubble_at = None           # the bubble's window in it (left, top, right, bottom), or None
+        self.bubble_last = None         # ... and in the last screenshot that showed it
+        self.no_windows_at = None       # monotonic: the last read that found no window of the app at all
+        self.unseen_at = 0.0            # monotonic: the last read for a bubble that a screenshot did not show
+        self.other_art = None           # the tag of an app that draws other pictures (said once)
+        if self.panel_app:
+            self.overlay_windows()      # (the titles tell which app it is)
         log(f"adb device {serial}: screen {self.size[0]}x{self.size[1]}, scale {self.k:.3f}, "
             f"round trip {t_shell:.2f} s, input start {self.input_start:.2f} s, "
             f"screenshots {'raw by a shared folder' if self.shared else 'as PNG by adb'}, "
-            f"drag by {'motionevent' if self.motion else 'slow swipe (may overshoot: check the scrolls)'}")
+            f"drag by {'motionevent' if self.motion else 'slow swipe (may overshoot: check the scrolls)'}"
+            + (", the panel's bubble is taken out of the screenshots" if self.see_through else ""))
 
     # ------------------------------------------------------------------ adb calls
     def _connect(self, must=False):
@@ -172,6 +242,8 @@ class AdbDevice:
         (`cancel`), and raise AdbLost."""
         if self._call(["shell", cmd], tries=1) is not None:
             return
+        if "com.ip.panel.HELLO" in cmd:
+            self.hello_lost()
         self._wait_online()
         if cancel:
             self._call(["shell", cancel], tries=1)
@@ -263,13 +335,15 @@ class AdbDevice:
 
     # ------------------------------------------------------------------ screen
     def hide_for_look(self):
-        """Before a look at the screen: the panel app's windows out of the picture, for
-        LOOK_HIDE_MS (sent again when LOOK_HIDE_RENEW s of that are left: every 7 s while the
-        script works, 0.2 s each). A panel the user has open gets PANEL_WAIT s first, as before
-        a touch."""
-        if not self.panel_app or time.monotonic() < self.hidden_until - LOOK_HIDE_RENEW:
+        """Before a look at the screen, with a panel app that cannot be taken out of a screenshot
+        (an older one): its windows out of the picture, for LOOK_HIDE_MS (sent again when
+        LOOK_HIDE_RENEW s of that are left: every 7 s while the script works, 0.2 s each). A
+        panel the user has open gets PANEL_WAIT s first, as before a touch."""
+        if not self.panel_app or self.see_through or time.monotonic() < self.hidden_until - LOOK_HIDE_RENEW:
             return
         windows = self.overlay_windows()
+        if self.see_through:                # (the app was replaced by one that needs no hiding)
+            return
         panel = lambda ws: ws is not None and any(r[2] - r[0] >= PANEL_MIN_W for r, _ in ws)
         if panel(windows):
             log("The panel is open and the script goes on: waiting for it to be closed")
@@ -298,16 +372,120 @@ class AdbDevice:
         """Stand-in for pyautogui.screenshot: the device screen at the reference size.
         `region` (left, top, width, height) crops it, in reference physical px."""
         self.hide_for_look()
+        self.say_hello()                    # (before the picture: the bubble as the app draws it for us)
         shot = self._capture()
-        hello = self.hello_due() if self.panel_app else ""
-        if hello:
-            self._call(["shell", hello + "true"], tries=1)
+        if self.see_through:
+            shot = self.clear_shot(shot)
         h, w = shot.shape[:2]
         img = cv2.resize(shot, (round(w / self.k), round(h / self.k)), interpolation=cv2.INTER_AREA)
         if region is not None:
             left, top, width, height = (int(round(v)) for v in region)
             img = img[top:top + height, left:left + width]
         return Image.fromarray(img)
+
+    def find_marks(self, shot):
+        """The panel app's windows in the frame `shot` (device px), by their marks: [(look, left,
+        top)], `look` an entry of self.art, (left, top) where its picture's corner is. A mark is
+        a small square of opaque pixels in two colours, `side` px wide: of every `side` rows and
+        columns one pixel is looked at (one of them is in the mark, wherever it is), and around
+        each one in a mark's colour the pattern is compared."""
+        side, colours = self.art["side"], self.art["colours"]
+        grid = shot[::side, ::side].astype(np.int16)
+        near = np.zeros(grid.shape[:2], bool)
+        for colour in colours:
+            near |= (np.abs(grid - colour) <= MARK_TOL).all(axis=2)
+        found = []
+        for gy, gx in list(zip(*np.nonzero(near)))[:MARK_CANDIDATES]:
+            y, x = int(gy) * side, int(gx) * side
+            # the pixel may be any of the mark's: every place the mark's corner may have
+            y0, x0 = max(0, y - side + 1), max(0, x - side + 1)
+            patch = shot[y0:y + side, x0:x + side].astype(np.int16)
+            if patch.shape[0] < side or patch.shape[1] < side:
+                continue
+            views = np.lib.stride_tricks.sliding_window_view(patch, (side, side), axis=(0, 1))
+            for look in self.art["looks"]:
+                # views: (rows, cols, 3, side, side); the mark: (side, side, 3)
+                ok = (np.abs(views - look["mark"].transpose(2, 0, 1)) <= MARK_TOL).all(axis=(2, 3, 4))
+                hit = np.argwhere(ok)
+                if len(hit):
+                    mx, my = look["at"]
+                    found.append((look, x0 + int(hit[0][1]) - mx, y0 + int(hit[0][0]) - my))
+                    break
+        return found
+
+    def clear_shot(self, shot):
+        """The frame `shot` (device px) as the game drew it: without the panel app's bubble.
+        The bubble's picture is known (self.art), so what lies under a pixel of it is
+        (pixel - picture) / (1 - alpha); on the phone that comes out within 2 grey levels. The
+        few pixels of the opaque mark are filled in from their sides. A panel that is open
+        cannot be taken out: the user is at it, so they get PANEL_WAIT s, then it is closed by a
+        HIDE. Where the bubble is goes to bubble_at, for the touches that follow. A picture
+        without a bubble, with no hide of ours on: every UNSEEN_CHECK s the app's windows are
+        read, and a bubble that is there but not drawn as its picture is put right (a HELLO)
+        or moved aside (a HIDE) for another picture."""
+        found = self.find_marks(shot)
+        is_panel = lambda f: f[0]["name"] == "panel"
+        hide = lambda: self._call(["shell", f"{BROADCAST} com.ip.panel.HIDE --ei ms {HIDE_MS} >/dev/null 2>&1"],
+                                  tries=1) is not None
+        if any(is_panel(f) for f in found):
+            log("The panel is open and the script goes on: waiting for it to be closed")
+            end = time.monotonic() + PANEL_WAIT
+            while any(is_panel(f) for f in found):
+                if time.monotonic() >= end:
+                    for _ in range(2):      # (closed by a HIDE; one that did not go out: once more)
+                        if hide():
+                            self.hidden_until = time.monotonic() + HIDE_MS / 1000.0
+                            time.sleep(0.3)
+                        shot = self._capture()
+                        found = self.find_marks(shot)
+                        if not any(is_panel(f) for f in found):
+                            break
+                    break
+                time.sleep(1)
+                shot = self._capture()
+                found = self.find_marks(shot)
+        elif (not found and time.monotonic() >= self.hidden_until + HIDE_TAIL
+              and time.monotonic() - self.unseen_at >= UNSEEN_CHECK):
+            # no bubble in the picture and no hide of ours: there may be none (the app stopped),
+            # or one that is not drawn as its picture. The windows tell, now and then
+            self.unseen_at = time.monotonic()
+            windows = self.overlay_windows()
+            self.no_windows_at = time.monotonic() if windows == [] else None
+            if windows and self.see_through:
+                if not all(touchable for _, touchable in windows):
+                    # half as strong and touch-through: the app does not know of us (it was
+                    # started again: an update, a crash), so it is told now
+                    self.say_hello(now=True)
+                elif hide():                # (its mark is covered: aside for this look, as an older app is)
+                    self.hidden_until = time.monotonic() + HIDE_MS / 1000.0
+                    time.sleep(0.3)
+                shot = self._capture()
+                found = self.find_marks(shot)
+        still_open = any(is_panel(f) for f in found)
+        if still_open:
+            log("The panel is still open (it did not close by a HIDE): it is in this look's picture")
+        self.bubble_at = None
+        for look, left, top in found:
+            if is_panel((look,)):
+                continue
+            h, w = look["keep"].shape
+            # (the part of the picture that is on the screen: the window is kept inside it)
+            x1, y1, x2, y2 = max(0, left), max(0, top), min(shot.shape[1], left + w), min(shot.shape[0], top + h)
+            part = np.s_[y1 - top:y2 - top, x1 - left:x2 - left]
+            under = (shot[y1:y2, x1:x2].astype(np.float32) - look["pre"][part]) / look["keep"][part][..., None]
+            shot[y1:y2, x1:x2] = np.clip(np.rint(under), 0, 255).astype(np.uint8)
+            # the mark: each of its rows from the pixels left and right of it
+            mx, my = left + look["at"][0], top + look["at"][1]
+            side = self.art["side"]
+            if 0 < mx and mx + side < shot.shape[1] and 0 <= my and my + side <= shot.shape[0]:
+                a = shot[my:my + side, mx - 1].astype(np.float32)[:, None]
+                b = shot[my:my + side, mx + side].astype(np.float32)[:, None]
+                t = (np.arange(1, side + 1, dtype=np.float32) / (side + 1))[None, :, None]
+                shot[my:my + side, mx:mx + side] = np.rint(a + (b - a) * t).astype(np.uint8)
+            self.bubble_at = self.bubble_last = (left, top, left + w, top + h)
+        # (with the panel in it the picture says nothing a touch may go by: the windows are read)
+        self.looked_at = 0.0 if still_open else time.monotonic()
+        return shot
 
     # ------------------------------------------------------------------ input
     def to_device(self, x, y):
@@ -320,27 +498,74 @@ class AdbDevice:
         px, read now; None when the read failed. Android 12+ prints `frame=[..][..]`, older ones
         `mFrame=[..][..]`. About 0.1 s on the phone with the adb round trip, before every touch:
         not cached, as a read from a moment ago would let taps land on a panel the user has just
-        opened (to press 停止, say)."""
+        opened (to press 停止, say). The windows' titles (shown or not) tell whether the app
+        draws the bubble a screenshot is cleared of (know_app)."""
         out = self._call(["shell", OVERLAY_WINDOWS], tries=1)
         if out is None:
             return None
         out = out.decode("utf-8", "replace")
         wins = []
         for block in out.split("Window #")[1:]:
-            if OVERLAY_PKG not in block.split("\n", 1)[0] or "isVisible=true" not in block:
+            if OVERLAY_PKG not in block.split("\n", 1)[0]:
+                continue
+            self.know_app(block.split("\n", 1)[0])
+            if "isVisible=true" not in block:
                 continue
             m = re.search(r"\b(?:mFrame|frame)=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block)
             if m:
                 wins.append((tuple(int(v) for v in m.groups()), "NOT_TOUCHABLE" not in block))
         return wins
 
+    def know_app(self, title):
+        """`title`: the line of one of the app's windows. An app whose title carries the tag of
+        the pictures this side has draws them: its bubble is taken out of the screenshots
+        (see_through). Any other app (an older one; one built from other pictures, or this
+        side's are not the commit's: a screenshot would be "cleared" of the wrong picture) is
+        hidden for looks."""
+        if self.art is None:
+            return
+        same = SEE_TITLE + self.art["tag"] in title
+        if not same and SEE_TITLE in title and self.other_art != title:
+            self.other_art = title
+            log(f"The panel app draws other pictures than this code has ({title.strip()[-40:]}, here "
+                f"{self.art['tag']}): its bubble is hidden for every look")
+        if same and not self.see_through:
+            self.see_through = True
+            self.show_overlay()             # (a hide for looks that is still on: not needed any more)
+        elif not same:
+            self.see_through = False
+
     def hello_due(self):
         """The HELLO broadcast when one is due (every HELLO_EVERY s, also from screenshots: a
         script waiting long between taps keeps the bubble usable), else ''."""
         if self.hello_at is not None and time.monotonic() - self.hello_at < HELLO_EVERY:
             return ""
-        self.hello_at = time.monotonic()
+        self.hello_before, self.hello_at = self.hello_at, time.monotonic()
         return f"{BROADCAST} com.ip.panel.HELLO >/dev/null 2>&1; "
+
+    def hello_lost(self):
+        """The command that carried the last hello_due() did not get to the phone: due again."""
+        self.hello_at = self.hello_before
+
+    def say_hello(self, now=False):
+        """Send the HELLO that is due, if one is: from a screenshot, and from a script's wait
+        (ZoneExplore.nap), so that the bubble stays the user's to tap however long that is; `now`:
+        whether one is due or not (the app was started again and knows nothing of us). The first
+        one, one after the app's lease (HELLO_LEASE s) ran out and one sent `now` are given a
+        moment: until it is heard the bubble is drawn half as strong, and a screenshot is not
+        cleared of that."""
+        if not self.panel_app:
+            return
+        late = now or self.hello_at is None or time.monotonic() - self.hello_at > HELLO_LEASE
+        if now:
+            self.hello_at = None
+        hello = self.hello_due()
+        if not hello:
+            return
+        if self._call(["shell", hello + "true"], tries=1) is None:
+            self.hello_lost()
+        elif late and self.see_through:
+            time.sleep(0.3)
 
     def before_touch(self, dx, dy, hide_ms=HIDE_MS):
         """Shell commands to run right before a touch at device (dx, dy): a HELLO now and then
@@ -352,15 +577,35 @@ class AdbDevice:
             return ""
         pre = self.hello_due()
         now = time.monotonic()
+        hide = f"{BROADCAST} com.ip.panel.HIDE --ei ms {hide_ms} >/dev/null 2>&1; sleep 0.3; "
+        # the see-through bubble: a screenshot of a moment ago (LOOK_FRESH) told where it is, and
+        # that no panel is open (one is waited for and closed there). One that showed no bubble
+        # while a hide of ours was on says nothing of where it is now: where it was seen last.
+        if self.see_through and now - self.looked_at < LOOK_FRESH:
+            r = self.bubble_at
+            if r is None and self.looked_at < self.hidden_until + HIDE_TAIL:
+                r = self.bubble_last
+            if r is not None:
+                m = SEE_MARGIN
+                # (hidden by us for a second more already: nothing to send)
+                if r[0] - m <= dx <= r[2] + m and r[1] - m <= dy <= r[3] + m and now + 1.0 > self.hidden_until:
+                    pre += hide
+                    self.hidden_until = time.monotonic() + hide_ms / 1000.0
+                return pre
+            # no bubble in it and no hide of ours: the windows are read, as below; an app that
+            # showed none a moment ago (stopped, or 退出浮窗) is not asked before every touch
+            if self.no_windows_at is not None and now - self.no_windows_at < 10.0:
+                return pre
         if now < self.hidden_until - 2.0 and now - self.windows_read_at < 10.0:
             return pre                      # (aside for the script's work, and seen so lately)
         self.windows_read_at = now
-        m = OVERLAY_MARGIN
+        m = SEE_MARGIN if self.see_through else OVERLAY_MARGIN
         on = lambda r: r[0] - m <= dx <= r[2] + m and r[1] - m <= dy <= r[3] + m
         panel = lambda ws: ws is not None and any(r[2] - r[0] >= PANEL_MIN_W for r, _ in ws)
         both = self.overlay_windows()
         if both is None:                    # (rare and passing: one more read)
             both = self.overlay_windows()
+        self.no_windows_at = now if both == [] else None
         # a touch on the panel, or one on the bubble while the panel is open (the HIDE would close
         # it): the user is at it, so they get PANEL_WAIT s first
         if panel(both) and any(on(r) for r, _ in both):
@@ -377,7 +622,7 @@ class AdbDevice:
         # a touchable one (a panel app just restarted, too) always; a hidden one renewed when less
         # than a second of its hide is left
         if any(hits) or (hits and time.monotonic() > self.hidden_until - 1.0):
-            pre += f"{BROADCAST} com.ip.panel.HIDE --ei ms {hide_ms} >/dev/null 2>&1; sleep 0.3; "
+            pre += hide
             self.hidden_until = time.monotonic() + hide_ms / 1000.0
         return pre
 
@@ -390,10 +635,11 @@ class AdbDevice:
                     cancel=f"input motionevent {self.lift} {dx} {dy}" if self.motion else None)
 
     def clear_view(self):
-        """Hide the panel app's windows for HIDE_MS when one is showing: something the script
-        waits for may lie under the bubble. True when a HIDE went out (worth one more look)."""
-        if not self.panel_app or time.monotonic() < self.hidden_until - 1.0:
-            return False
+        """Hide the windows of a panel app that is not see-through for HIDE_MS when one is
+        showing: something the script waits for may lie under the bubble. True when a HIDE went
+        out (worth one more look)."""
+        if not self.panel_app or self.see_through or time.monotonic() < self.hidden_until - 1.0:
+            return False                    # (see-through: what lies under the bubble was seen)
         if not self.overlay_windows():      # (none drawn, or the read failed: nothing to move aside)
             return False
         if self._call(["shell", f"{BROADCAST} com.ip.panel.HIDE --ei ms {HIDE_MS} >/dev/null 2>&1; sleep 0.3"],
@@ -406,7 +652,8 @@ class AdbDevice:
         """`times` taps at one spot, `gap` s apart: a burst on a target where a tap too many does
         no harm. Sent in pieces of BURST_PIECE s, one shell command each: no round trip and no
         look at the panel app's windows between the taps of one (0.12 s a tap where single ones
-        take 0.35 s), and the app's windows are aside for all of it."""
+        take 0.35 s), and the app's windows are aside for all of it (the one time the
+        see-through bubble is off the screen for more than a tap)."""
         dx, dy = self.to_device(x, y)
         one = f"input swipe {dx} {dy} {dx} {dy} {TAP_HOLD_MS}"
         each = self.input_start + TAP_HOLD_MS / 1000.0 + gap + 0.05     # (measured on this device)
@@ -414,13 +661,16 @@ class AdbDevice:
         for done in range(0, times, piece):
             n = min(piece, times - done)
             pre = self.before_touch(dx, dy, hide_ms=LOOK_HIDE_MS)
-            # aside for all of the piece, whatever is left of an earlier hide (before_touch looks
-            # at the windows only now and then while they are hidden)
+            # aside for all of the piece, whatever is left of an earlier hide: nothing looks at
+            # the app's windows between its taps, and a panel the user opened meanwhile (the
+            # see-through bubble can be tapped at any time) would get them on its buttons
             if self.panel_app and time.monotonic() + n * each + 1.0 > self.hidden_until:
                 pre += f"{BROADCAST} com.ip.panel.HIDE --ei ms {LOOK_HIDE_MS} >/dev/null 2>&1; sleep 0.3; "
                 self.hidden_until = time.monotonic() + LOOK_HIDE_MS / 1000.0
             self._input(pre + f"; sleep {gap:.2f}; ".join([one] * n),
                         cancel=f"input motionevent {self.lift} {dx} {dy}" if self.motion else None)
+        if self.see_through:
+            self.show_overlay()             # (the bubble back at once, not when the last hide runs out)
 
     def drag(self, x1, y1, x2, y2, duration=0.7, steps=14, hold=0.3, press=0.1):
         """Press at (x1, y1), move to (x2, y2) in about `duration` s and release; like

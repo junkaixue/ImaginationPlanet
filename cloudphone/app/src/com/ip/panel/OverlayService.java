@@ -9,6 +9,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -35,6 +38,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,16 +56,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 更新, the running script and its last log lines. Everything goes through the supervisor
  * (Api); when it is not running (after a reboot) 启动服务 starts it through the local adb.
  *
- * The bubble can be dragged and tapped; while a script runs it is small, green and half
- * transparent (it hides less of the screenshots), parked at the top right by default: no
- * template fortress_fight reads is there (checked on the saved pages; zone_explore's resource
- * scan reads the whole map and needs a HIDE before its shots). The
- * scripts tap the screen by position: before a touch on the bubble or the panel, a script
- * (adb_device.py) broadcasts ACTION_HIDE in the same shell as the touch, and the app steps aside
+ * The bubble can be dragged and tapped at any time, and it stays on screen while a script
+ * works: purple 脚本 when none runs, a smaller green 运行 while one does. It is in the scripts'
+ * screenshots, so it is drawn in a way they can undo: pixel for pixel from a picture both sides
+ * have (assets overlay_idle.png / overlay_run.png = pics/mac/zone/, made by overlay_art.py),
+ * see-through everywhere but for a small opaque mark. adb_device.py finds the mark in a
+ * screenshot, knows by it where the bubble is and which look it has, and computes back what
+ * lies under it. The panel carries a mark of its own (overlay_panel.png): a script that sees it
+ * waits for the panel to be closed. The windows' titles end in ":see:" and a tag made of the
+ * three pictures (artTag): a script that has the same pictures takes the bubble out, any other
+ * one hides the app for every look instead, as it does an older app. A script taps on the
+ * word of a screenshot up to a second old (adb_device.LOOK_FRESH), so a tap may be on its way
+ * when the panel opens: the panel takes no touch in its first PANEL_GRACE_MS.
+ * The scripts tap the screen by position: before a touch on the bubble or the panel, a script
+ * broadcasts ACTION_HIDE in the same shell as the touch, and the app steps aside
  * for the time asked (panel closed, bubble invisible and touch-through: window alpha 0, Android
  * 12+ passes touches through an overlay only at <= 0.8); a press under way then opens nothing.
  * Scripts announce with ACTION_HELLO that they do this; while one runs that has not, the bubble
- * stays touch-through (an older script would tap into it). The panel closes when a script starts.
+ * is half as strong and touch-through (an older script would tap into it; such a script hides
+ * it for its looks). The panel closes when a script starts.
  *
  * A script may take an input (/scripts: "input": {"kind", "value"}). Kind "fleets", the ordered
  * fortress mode's fleet order: when such a script is picked, five buttons 1-5 show under the
@@ -75,13 +91,18 @@ public class OverlayService extends Service {
     static final String ACTION_HIDE = "com.ip.panel.HIDE";     // extra "ms": how long (a script's tap)
     static final String ACTION_HELLO = "com.ip.panel.HELLO";   // a script that steps around the bubble
     private static final long HELLO_LEASE_MS = 3 * 60 * 1000;   // (scripts repeat it every minute)
-    private static final int IDLE_DP = 44, RUN_DP = 34;
     private static final int POLL_MS = 3000;
-    private static final int IDLE_COLOR = 0xCC7B3FE4, RUNNING_COLOR = 0xCC2E9E5B;
+    private static final String SEE_TITLE = "com.ip.panel:see:";   // + artTag (the package first: scripts
+                                                                    // know the app's windows by it)
+    private static final String[] ART = {"overlay_idle.png", "overlay_run.png", "overlay_panel.png"};
+    private static final int PANEL_GRACE_MS = 1500;     // (more than adb_device.LOOK_FRESH and a tap's way here)
     private static final String START_SUPERVISOR = "sh /data/local/tmp/ip/start.sh";
 
     private WindowManager wm;
-    private TextView bubble;
+    private View bubble;
+    private Bitmap idleArt, runArt, markArt, art;   // overlay_*.png; `art`: the one the bubble shows
+    private String artTag;                  // which pictures these are, for the scripts (the windows' titles)
+    private long panelOpenedAt;             // elapsedRealtime
     private LinearLayout panel;
     private WindowManager.LayoutParams bubbleLp, panelLp;
     private TextView status, message, logView;
@@ -127,7 +148,6 @@ public class OverlayService extends Service {
             }
         }
     };
-    private GradientDrawable bubbleBg;
 
     private final Runnable poll = new Runnable() {     // always: the bubble follows the state
         @Override
@@ -147,6 +167,11 @@ public class OverlayService extends Service {
         super.onCreate();
         foreground();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        idleArt = art(ART[0]);
+        runArt = art(ART[1]);
+        markArt = art(ART[2]);
+        art = idleArt;
+        artTag = artTag();
         buildBubble();
         buildPanel();
         IntentFilter f = new IntentFilter(ACTION_HIDE);
@@ -227,30 +252,99 @@ public class OverlayService extends Service {
     }
 
     // ------------------------------------------------------------------ bubble
+    /** A picture of the assets, to be drawn pixel for pixel (no scaling by the screen's density):
+     *  the scripts take these very pixels out of their screenshots. */
+    private Bitmap art(String name) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        try (InputStream in = getAssets().open(name)) {
+            Bitmap b = BitmapFactory.decodeStream(in, null, o);
+            b.setDensity(Bitmap.DENSITY_NONE);
+            return b;
+        } catch (IOException e) {
+            throw new IllegalStateException(name, e);
+        }
+    }
+
+    /** The first 8 hex digits of the SHA-1 of the three picture files, in ART's order: what
+     *  adb_device._overlay_art makes of the scripts' copies. */
+    private String artTag() {
+        try {
+            MessageDigest sha = MessageDigest.getInstance("SHA-1");
+            byte[] buf = new byte[8192];
+            for (String name : ART) {
+                try (InputStream in = getAssets().open(name)) {
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        sha.update(buf, 0, n);
+                    }
+                }
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : sha.digest()) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.substring(0, 8);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** The radius of what `picture` shows, from its middle: the widest row of pixels that are
+     *  not fully transparent. */
+    private static int discRadius(Bitmap picture) {
+        int w = picture.getWidth(), h = picture.getHeight(), widest = 0;
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            picture.getPixels(row, 0, w, 0, y, w, 1);
+            int first = -1, last = -1;
+            for (int x = 0; x < w; x++) {
+                if ((row[x] >>> 24) != 0) {
+                    first = first < 0 ? x : first;
+                    last = x;
+                }
+            }
+            widest = Math.max(widest, first < 0 ? 0 : last - first + 1);
+        }
+        return (widest + 1) / 2;
+    }
+
+    /** A view that shows `picture` (the bubble: whichever `art` is) as it is. */
+    private View pictureView(Bitmap picture) {
+        return new View(this) {
+            @Override
+            protected void onDraw(Canvas c) {
+                c.drawBitmap(picture != null ? picture : art, 0, 0, null);
+            }
+        };
+    }
+
     private void buildBubble() {
-        bubble = new TextView(this);
-        bubble.setText("脚本");
-        bubble.setTextColor(Color.WHITE);
-        bubble.setTextSize(12);
-        bubble.setGravity(Gravity.CENTER);
-        bubbleBg = new GradientDrawable();
-        bubbleBg.setShape(GradientDrawable.OVAL);
-        bubbleBg.setColor(IDLE_COLOR);
-        bubble.setBackground(bubbleBg);
-        bubbleLp = new WindowManager.LayoutParams(dp(44), dp(44), overlayType(),
+        bubble = pictureView(null);
+        // (one size for both looks: see overlay_art.py)
+        bubbleLp = new WindowManager.LayoutParams(idleArt.getWidth(), idleArt.getHeight(), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        bubbleLp.setTitle(SEE_TITLE + artTag);
         bubbleLp.gravity = Gravity.TOP | Gravity.START;
-        bubbleLp.x = getResources().getDisplayMetrics().widthPixels - dp(IDLE_DP) - dp(4);   // top right:
-        bubbleLp.y = dp(4);                 // the scripts rarely look or tap there
+        bubbleLp.x = getResources().getDisplayMetrics().widthPixels - idleArt.getWidth() - dp(4);   // top right
+        bubbleLp.y = dp(4);
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
-            boolean moved;
+            boolean moved, mine;            // mine: the touch began on the bubble's disc
 
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getAction()) {
                     case MotionEvent.ACTION_DOWN:
+                        // (the window is as large as the larger look: beside the smaller one's disc
+                        // a touch is not the bubble's, it opens and drags nothing. The rest of
+                        // such a touch comes here all the same: this view is the window's root)
+                        float cx = e.getX() - v.getWidth() / 2f, cy = e.getY() - v.getHeight() / 2f;
+                        int r = discRadius(art) + dp(2);
+                        mine = cx * cx + cy * cy <= r * r;
+                        if (!mine) {
+                            return false;
+                        }
                         downX = e.getRawX();
                         downY = e.getRawY();
                         startX = bubbleLp.x;
@@ -258,6 +352,9 @@ public class OverlayService extends Service {
                         moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
+                        if (!mine) {
+                            return false;
+                        }
                         int dx = (int) (e.getRawX() - downX), dy = (int) (e.getRawY() - downY);
                         if (Math.abs(dx) + Math.abs(dy) > dp(6)) {
                             moved = true;
@@ -268,7 +365,7 @@ public class OverlayService extends Service {
                         return true;
                     case MotionEvent.ACTION_UP:
                         // (a press under way when a script's HIDE came opens nothing)
-                        if (!moved && SystemClock.elapsedRealtime() >= hiddenUntil) {
+                        if (mine && !moved && SystemClock.elapsedRealtime() >= hiddenUntil) {
                             togglePanel();
                         }
                         return true;
@@ -282,15 +379,17 @@ public class OverlayService extends Service {
 
     /** Green "运行" while a script runs, purple "脚本" otherwise. */
     private void updateBubble() {
-        boolean run = running != null;
-        bubble.setText(run ? "运行" : "脚本");
-        bubble.setTextSize(run ? 11 : 12);
-        bubbleBg.setColor(run ? RUNNING_COLOR : IDLE_COLOR);
+        Bitmap now = running != null ? runArt : idleArt;
+        if (now != art) {
+            art = now;
+            bubble.invalidate();
+        }
         applyBubble();
     }
 
-    /** Size, alpha and touchability for the state: hidden for a script's touch; running (small,
-     *  half transparent; touchable only while the script has said HELLO); idle. */
+    /** Alpha and touchability for the state: hidden for a script's touch; shown as its picture
+     *  is (the window's alpha 1: only then a script can take it out of a screenshot); half of
+     *  that and touch-through while a script runs that has not said HELLO. */
     private void applyBubble() {
         if (destroyed) {
             return;
@@ -301,14 +400,11 @@ public class OverlayService extends Service {
         // before the poll noticed the new run does)
         boolean hidden = now < hiddenUntil, run = running != null,
                 avoids = helloAt > 0 && now - helloAt < HELLO_LEASE_MS && helloWall >= (long) (runningSince * 1000);
-        int size = dp(run ? RUN_DP : IDLE_DP);
-        float alpha = hidden ? 0f : run ? (avoids ? 0.6f : 0.5f) : 1f;
         boolean touchable = !hidden && (!run || avoids);
+        float alpha = hidden ? 0f : touchable ? 1f : 0.5f;
         int flags = touchable ? bubbleLp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 : bubbleLp.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (size != bubbleLp.width || alpha != bubbleLp.alpha || flags != bubbleLp.flags) {
-            bubbleLp.width = size;
-            bubbleLp.height = size;
+        if (alpha != bubbleLp.alpha || flags != bubbleLp.flags) {
             bubbleLp.alpha = alpha;         // (the window's alpha counts for touches, not the view's)
             bubbleLp.flags = flags;
             wm.updateViewLayout(bubble, bubbleLp);
@@ -356,7 +452,13 @@ public class OverlayService extends Service {
     }
 
     private void buildPanel() {
-        panel = new LinearLayout(this);
+        panel = new LinearLayout(this) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent e) {
+                // (a script's tap that was on its way when the panel opened: taken, for nothing)
+                return SystemClock.elapsedRealtime() < panelOpenedAt + PANEL_GRACE_MS || super.dispatchTouchEvent(e);
+            }
+        };
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
@@ -364,6 +466,8 @@ public class OverlayService extends Service {
         bg.setColor(0xEE1E1B2E);
         panel.setBackground(bg);
 
+        // (the panel's mark: by it a script's screenshot tells that the panel is open)
+        panel.addView(pictureView(markArt), new LinearLayout.LayoutParams(markArt.getWidth(), markArt.getHeight()));
         TextView title = text(Color.WHITE, 16);
         title.setText("星球脚本");
         panel.addView(title);
@@ -436,6 +540,7 @@ public class OverlayService extends Service {
 
         panelLp = new WindowManager.LayoutParams(dp(300), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        panelLp.setTitle(SEE_TITLE + artTag);
         panelLp.gravity = Gravity.TOP | Gravity.START;
     }
 
@@ -449,6 +554,7 @@ public class OverlayService extends Service {
         panelLp.y = Math.max(0, bubbleLp.y - dp(40));
         wm.addView(panel, panelLp);
         panelShown = true;
+        panelOpenedAt = SystemClock.elapsedRealtime();
         jumpToRunning = true;
         loadScripts();
         refreshStatus();

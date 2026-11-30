@@ -61,7 +61,8 @@ debugging on in the phone's 开发者选项.
   `code --github`) later puts it back to origin/main.
 - Changed `cloudphone/phone/*` (supervisor, scripts.json, ...): `cp.sh code` (or `setup`) then
   `cp.sh restart` (the running script stops and resumes).
-- Changed the panel app (`cloudphone/app/src`, manifest): `cp.sh app` (rebuilds when the source
+- Changed the panel app (`cloudphone/app/src`, manifest, the bubble's pictures
+  `pics/mac/zone/overlay_*.png`): `cp.sh app` (rebuilds when the source
   hash differs from `panel.apk.src`; the first build downloads ~150 MB of Android build tools
   into `cloudphone/app/.sdk`). Commit `panel.apk` + `panel.apk.src` with the source change: 更新
   installs a changed `panel.apk` on the phone by itself. Keep the supervisor's replies readable
@@ -135,19 +136,47 @@ debugging on in the phone's 开发者选项.
   says why; a "<" on a page somebody else opened is still never pressed. The box search's
   zone titles (`pics/mac/zone/zone_titles/central.png` 深寒战场, `01`-`06.png`) have not been
   looked at on the new map: gs is on the old one and uses them as they are.
-- The panel bubble (small, half transparent and green while a script runs; top right by default,
-  draggable anywhere) is out of the script's way by time, not by place: before every look at the
-  screen `AdbDevice.hide_for_look` sends `com.ip.panel.HIDE` (10 s, the app's limit; renewed
-  with 3 s left), and when the script goes idle (`FortressFight.nap`) `show_overlay` brings the
-  bubble back. Under the bubble a button is not seen: a guard's 袭击 button was, and the script
-  logged "opened nothing" 129 times in a night. While hidden, taps read the app's windows only
-  every 10 s; a bubble that shows all the same (the app restarted) is hidden in the tap's own
-  shell as before. An open panel is waited for up to 12 s.
-  Scripts send `com.ip.panel.HELLO` every minute (touches and screenshots; the app keeps it 3 min);
-  while a script that has not runs, the bubble is touch-through, so older script code never taps
-  into it. A script that waits by its own sleeps has to call `show_overlay` there too when it
-  is ported (`ZoneExplore.nap` does: use it for every wait between passes). Without the panel app installed (MuMu) AdbDevice
-  skips all of this.
+- The panel bubble stays on screen while a script works (green 运行; purple 脚本 with none
+  running; draggable anywhere, also during a run) and is taken out of every screenshot instead
+  of being hidden: the app draws it pixel for pixel from `pics/mac/zone/overlay_idle.png` /
+  `overlay_run.png` (made by `cloudphone/app/overlay_art.py`, packed into the APK by build.sh:
+  change the look there, never in one place only), see-through (alpha <= 0.8) but for a 6x6
+  opaque mark. `AdbDevice.clear_shot` finds the mark (`find_marks`: one pixel in 6 of every row
+  and column, then the pattern), computes back what lies under the bubble, (pixel - picture) /
+  (1 - alpha), and fills the mark's pixels in from their sides. Measured on jx: off by 0.2 grey
+  levels on average, 2 at most; a template that scores 0.54-0.73 under the bubble scores as
+  without it again; 2 ms to find, 4 ms to clear. The first run with it had the bubble on the
+  fleet bar's fifth box and read every fleet. The panel has a mark of its own
+  (`overlay_panel.png`): a screenshot that shows it waits up to 12 s, then a HIDE closes the
+  panel. A tap is preceded by a HIDE (3 s) only when it lands on the bubble, known from a
+  screenshot at most 1 s old (`LOOK_FRESH`); without one the windows are read as before. A tap
+  sent on the word of a screenshot from before the panel opened would land on a panel button:
+  the panel takes no touch in its first 1.5 s (`PANEL_GRACE_MS`, which has to stay above
+  `LOOK_FRESH` plus a tap's way to the phone). A burst (`taps`) keeps the app aside for each of
+  its pieces as before, and brings the bubble back after it. The app's window title is
+  `com.ip.panel:see:<tag>`, the tag made of the three picture files on its side; a script takes
+  the bubble out only when its own files give the same tag (`know_app`), so pictures that do
+  not match the installed app (`cp.sh code` without `cp.sh app`, a panel install that failed)
+  mean hiding, not a wrong picture taken out. The bubble's window is 88x88 px for both looks
+  (no resize, so no frame with one look in the other's window); beside the smaller look's disc
+  a touch is not the bubble's. A view that is its window's root gets the MOVE and UP of a touch
+  whose DOWN it refused: the first build opened the panel from the window's corner that way.
+  88 px is 44 dp at 320 dpi, which both phones are (720x1280, checked 2026-11-30).
+  The user asked for this on 2026-11-30 ("图标时有时无不一定，修复"): before, the bubble was
+  hidden from every look on (10 s, renewed) and came back only while the script waited, which
+  in a busy script was never (6 min without one sighting on jx). That older way is still what
+  an app without ":see" in its window title gets (`hide_for_look`, `show_overlay`,
+  `clear_view`), and what an older script does to the new app; do not remove it. What cannot be
+  taken out: the bubble at half strength (a running script that has not said HELLO; scripts say
+  it before their first look, every minute, also from `ZoneExplore.nap`; an app started again
+  mid-run knows nothing of the script), and a look whose mark is covered (a toast). For those:
+  a screenshot without a bubble, with no hide of ours on, has the windows read every 5 s
+  (`UNSEEN_CHECK`); a touch-through window gets a HELLO at once, one drawn as it should be gets
+  a HIDE for that look. Reinstalling the app (更新 with a new panel.apk) puts the bubble back at
+  the top right. Testing the panel by taps while a script works costs that script a pass (its
+  wait for a page runs out behind the panel), and a tap meant for a panel button lands on the
+  game when the panel is not open: check the app's windows before every such tap. Without the
+  panel app installed (MuMu) AdbDevice skips all of this.
 - Speed on the phone: screenshots are raw files through the folder both sides see (`/ip/tmp`,
   `shot.<pid>.raw`, one per process, removed before every capture and at exit; 0.23 s, PNG by adb
   0.4-0.6 s), a `burst` goes out in pieces of 6 s, one shell command each (within one HIDE and

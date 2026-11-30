@@ -11,7 +11,11 @@ BT_ZIP=build-tools_r34-macosx.zip;  BT_SHA=00e1301387028f33753e38274401694e1a27c
 PF_ZIP=platform-33-ext3_r03.zip;    PF_SHA=394bc86d8d3452aa4d419b67743025a6fb2cd9d0
 REPO_URL=https://dl.google.com/android/repository
 
-src_hash() { cd "$HERE" && cat AndroidManifest.xml $(find src -name '*.java' | sort) | shasum | cut -d' ' -f1; }
+# the bubble's pictures (overlay_art.py): packed as assets, and what the scripts read on their side
+ART="$HERE/../../pics/mac/zone"
+ART_FILES="overlay_idle.png overlay_run.png overlay_panel.png"
+src_hash() { cd "$HERE" && cat AndroidManifest.xml $(find src -name '*.java' | sort) \
+  $(for f in $ART_FILES; do echo "$ART/$f"; done) | shasum | cut -d' ' -f1; }
 if [ "${1:-}" != "-f" ] && [ -f "$HERE/panel.apk" ] && [ "$(cat "$HERE/panel.apk.src" 2>/dev/null)" = "$(src_hash)" ]; then
   echo "panel.apk is up to date"; exit 0
 fi
@@ -38,8 +42,9 @@ if [ ! -f "$KS" ]; then
     -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null
 fi
 
-rm -rf "$OUT"; mkdir -p "$OUT/classes"
-"$BT/aapt2" link -o "$OUT/base.apk" --manifest "$HERE/AndroidManifest.xml" -I "$JAR" \
+rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/assets"
+for f in $ART_FILES; do cp "$ART/$f" "$OUT/assets/"; done
+"$BT/aapt2" link -o "$OUT/base.apk" --manifest "$HERE/AndroidManifest.xml" -I "$JAR" -A "$OUT/assets" \
   --min-sdk-version 24 --target-sdk-version 33
 # --release 8 + android.jar on the classpath: java.* (with the lambda factory) from the JDK
 "$JAVA_HOME/bin/javac" --release 8 -nowarn -encoding UTF-8 -classpath "$JAR" -d "$OUT/classes" \

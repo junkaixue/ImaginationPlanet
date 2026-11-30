@@ -633,6 +633,8 @@ class ZoneExplore:
         while not self.stop_requested:
             if time.monotonic() >= end:
                 return True
+            if device is not None and hasattr(device, "say_hello"):
+                device.say_hello()          # (once a minute: the bubble stays the user's to tap)
             time.sleep(1)
         return False
 
