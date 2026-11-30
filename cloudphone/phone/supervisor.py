@@ -48,6 +48,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 HOME = "/ip"
+PHONE_HOME = "/data/local/tmp/ip"   # the same folder as the phone itself sees it (outside this Linux)
 APP = f"{HOME}/app"
 PHONE_FILES = f"{APP}/cloudphone/phone"     # the repo's copy of the files in HOME
 PANEL_APK = f"{APP}/cloudphone/app/panel.apk"
@@ -82,6 +83,8 @@ GAME = "com.tfgame.planet"
 EXTRA_ARGS = ["--adb", DEVICE, "--delay", "0"]
 RESTART_WAIT = 60
 MAX_RESTARTS = 5                    # per hour
+HAND_OVER_WAIT = 25                 # seconds restart.sh gets to send its first SIGTERM (it sends one at once,
+                                    # then every 10 s) before a hand-over to a new supervisor.py is given up
 STOP_GRACE = 240                    # seconds a script gets after SIGTERM to end at a safe point (a gear
                                     # swap finished or undone, the attack in hand sent), then SIGKILL
 ADB_TIMEOUT = 30
@@ -136,7 +139,7 @@ def in_checkout(path):
     return keep
 
 
-LOADED = sha1(os.path.abspath(__file__))    # the code this process runs (an update re-execs when it differs)
+LOADED = sha1(os.path.abspath(__file__))    # the code this process runs (an update hands over when it differs)
 # loads a supervisor.py as a module, main() not called (nothing bound or started): exit 0 when it loads
 LOAD_CHECK = ("import importlib.util as u, sys\n"
               "s = u.spec_from_file_location('supervisor_check', sys.argv[1])\n"
@@ -182,9 +185,9 @@ class Supervisor:
         self.stopping = False
         self.stop_count = 0         # stops asked for by hand: a start waiting for the game gives way
         self.restarting = False     # the supervisor itself is going away (update / cp.sh restart)
-        self.exit_instead = False   # a SIGTERM came while an update re-exec waited: exit, do not exec
+        self.exit_instead = False   # a SIGTERM came while an update's hand-over waited: exit, no hand-over
         self.term_lock = threading.RLock()  # restarting and exit_instead change together (SIGTERM
-                                            # handler and re-exec thread: no SIGTERM goes unseen)
+                                            # handler and hand-over thread: no SIGTERM goes unseen)
         self.panel_note = None      # the outcome of the last panel app install (status)
         self.updating = None        # what an update under way is doing (shown in the panel), else None
         self.code_changed = False   # an update changed the code and the running script is not on it yet
@@ -551,7 +554,7 @@ class Supervisor:
         if not self.update_lock.acquire(blocking=False):
             return "已经在更新了：" + (self.updating or "")
         try:
-            if self.restarting:             # (the re-exec of the last update waits for the script: a
+            if self.restarting:             # (the hand-over of the last update waits for the script: a
                 return "服务正在重启，稍后再点更新"     # new supervisor.py now would start unchecked)
             return self.update_locked(force, api)
         finally:
@@ -989,7 +992,7 @@ class Supervisor:
         msg = f"updated to {self.code_version()}" + (", installing the new panel app" if panel else "")
         log(msg + (f"; phone files changed: {', '.join(changed)}" if changed else ""))
         if own:
-            with self.term_lock:                # (no start slips in before the exec)
+            with self.term_lock:                # (no start slips in before the hand-over)
                 if self.restarting:
                     return msg + "; the supervisor is restarting already"
                 self.restarting = True
@@ -1023,7 +1026,7 @@ class Supervisor:
         """`adb install` of the checkout's panel app. The cloud phone's install check refuses
         one now and then (INSTALL_FAILED_VERIFICATION_FAILURE) and passes it on the next try.
         One try may take 300 s; the tries end by `deadline` (monotonic): 6 min for an install,
-        and 5.5 more, counted from before the uninstall, for the one after it. A re-exec of the
+        and 5.5 more, counted from before the uninstall, for the one after it. A hand-over of the
         supervisor waits for install_panel: these 11.5 min at most, and the few adb calls
         around them (30 s each)."""
         for attempt in (1, 2, 3):
@@ -1124,11 +1127,43 @@ class Supervisor:
             self.unloadable = checked
         return False, why
 
+    def hand_over(self):
+        """The new supervisor.py takes over: the phone's own shell (through adb, outside this
+        Linux) runs restart.sh --background, which sends this process SIGTERMs until it is gone
+        and then starts the next one (start.sh), and this one ends. Not by an exec in here: the
+        exec of a process with threads under proot ended it with signal 11 on both phones
+        (2026-11-30, the first update that changed supervisor.py: "proot info: vpid 1:
+        terminated with signal 11"), and the service had to be started by hand.
+
+        This process ends only once restart.sh has shown that it waits: its first SIGTERM,
+        which on_term turns into exit_instead while `restarting` is set. A restart.sh that
+        another cp.sh restart started meanwhile is as good: no second one is launched. Raises
+        when no SIGTERM comes within HAND_OVER_WAIT (the shell was not told, or restart.sh
+        did not start): nothing is ended then, though a restart.sh that starts late may still
+        end this one and start the next."""
+        with self.term_lock:
+            waited_for = self.exit_instead
+        if not waited_for:
+            try:
+                # (one command with its own stdin and output, put in the background: behind a
+                # `cd ... &&` the shell itself waits with the adb session's output in hand, and
+                # adb came back only at its timeout, 30 s later)
+                adb("shell", f"setsid sh {PHONE_HOME}/restart.sh --background < /dev/null "
+                             f">> {PHONE_HOME}/logs/supervisor.log 2>&1 &")
+            except subprocess.TimeoutExpired:
+                pass                        # (the phone may have got it all the same: the SIGTERM tells)
+            end = time.monotonic() + HAND_OVER_WAIT
+            while not self.exit_instead:
+                if time.monotonic() >= end:
+                    raise RuntimeError(f"restart.sh did not show up in {HAND_OVER_WAIT} s (no SIGTERM from it)")
+                time.sleep(0.2)
+        os._exit(0)                         # (the script is stopped; restart.sh starts the next supervisor)
+
     def reexec(self, panel=False, restart=True):
-        """Start the new supervisor.py in this process (same pid); the running script stops and
+        """Start the new supervisor.py (hand_over: a new process); the running script stops and
         the new one resumes it from state.json. A changed panel app is installed first. A new
-        file that does not load (it would end the service) is not started, and when the exec
-        fails this one goes on: either way it takes starts again instead of answering
+        file that does not load (it would end the service) is not started, and when the
+        hand-over fails this one goes on: either way it takes starts again instead of answering
         服务正在重启 for good. `restart`: the update changed something for a running script,
         which then starts again on it although the supervisor stays."""
         time.sleep(1)                       # (the /update answer goes out first)
@@ -1140,12 +1175,16 @@ class Supervisor:
         try:
             if panel:
                 self.install_panel()
+            if ok and not connect_adb():    # (the hand-over goes through adb: no script is stopped for one
+                ok = False                  # that cannot be made)
+                log("this Linux's adb does not reach the phone: the new supervisor.py is not started now "
+                    "(the next update tries again); this one goes on")
             if ok:
                 self.stop(remember=False)
                 stopped = True
-                if not self.exit_instead:   # (cp.sh restart meanwhile: it starts the next one)
-                    log("supervisor.py changed: starting it again")
-                    os.execv(sys.executable, [sys.executable, "-u", new])
+                log("supervisor.py changed: starting it again")
+                self.hand_over()            # (does not come back; cp.sh restart meanwhile: its restart.sh
+                                            # starts the next one, and no other is launched)
         except Exception as e:
             log(f"restarting the supervisor failed ({e}): this one goes on")
         # (settled while `restarting` still keeps updates out: one that sets the mark comes after)
@@ -1154,7 +1193,7 @@ class Supervisor:
             sid = self.script["id"] if running else None
         again = False
         resume = None
-        if stopped:                         # (stopped for the exec)
+        if stopped:                         # (stopped for the hand-over)
             resume = self.saved_running()
         elif running:                       # (it runs on: started again when the update changed
             again = restart or self.code_changed    # something for it, as by an update without a
@@ -1273,7 +1312,9 @@ def main():
         """cp.sh restart: the script ends at its safe point (up to STOP_GRACE) on a thread, so
         the server keeps answering meanwhile; it resumes under the next supervisor."""
         with SUP.term_lock:
-            if SUP.restarting:              # (an update re-exec is under way: it exits instead)
+            if SUP.restarting:              # (an update's hand-over is under way: this is the SIGTERM of
+                                            # the restart.sh it waits for, or of a cp.sh restart: either
+                                            # way that restart.sh starts the next one once this one is gone)
                 SUP.exit_instead = True
                 return
             SUP.restarting = True

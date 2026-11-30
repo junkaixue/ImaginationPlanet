@@ -12,6 +12,30 @@ if running; then
   echo "supervisor already running (pid $(cat $D/supervisor.pid))"
   exit 0
 fi
+# One start at a time: after an update's hand-over (restart.sh) the service is away for a few
+# seconds, and a tap on 启动服务 in them ran a second start.sh, which took the first one's
+# supervisor.pid away and started a python that failed on the port. The lock is a folder with
+# the holder's pid; one left by a start.sh that is gone is taken over.
+mkdir -p $D/tmp
+L=$D/tmp/start.lock
+i=0
+while ! mkdir $L 2>/dev/null; do
+  h=$(cat $L/pid 2>/dev/null)
+  if [ -n "$h" ] && [ ! -d /proc/$h ]; then rm -rf $L; continue; fi
+  if running; then
+    echo "supervisor started by another start.sh (pid $(cat $D/supervisor.pid))"
+    exit 0
+  fi
+  i=$((i + 1))
+  if [ $i -ge 30 ]; then rm -rf $L; continue; fi    # (a holder without a pid file, or stuck)
+  sleep 1
+done
+echo $$ > $L/pid
+trap 'rm -rf $L' EXIT
+if running; then    # (the other start.sh finished between the first look and the lock)
+  echo "supervisor already running (pid $(cat $D/supervisor.pid))"
+  exit 0
+fi
 rm -f $D/supervisor.pid
 cd $D
 setsid nohup ./run.sh /usr/bin/python3 -u /ip/supervisor.py >> $D/logs/supervisor.log 2>&1 < /dev/null &

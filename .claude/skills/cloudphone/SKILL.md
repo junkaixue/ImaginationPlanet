@@ -253,7 +253,7 @@ debugging on in the phone's 开发者选项.
   graceful stop left running). Code older than this has no stop points: restart it only while
   its log shows it waiting; `cp.sh code`/`setup` auto-restart only a supervisor whose /status
   has `stopping` (graceful), and print the manual advice otherwise. `cp.sh restart` runs the
-  checkout's `phone/restart.sh` from the phone's `tmp/` (the phone's own copy stays): SIGTERM every 10 s (one landing in an update's re-exec is lost) to the
+  checkout's `phone/restart.sh` from the phone's `tmp/` (the phone's own copy stays): SIGTERM every 10 s to the
   pid in supervisor.pid if that is a supervisor still (else to a supervisor.py found by its
   command line), then `start.sh`. After 10 min it goes on
   in the background (an hour at most) and the command ends with exit 3: do not `start`/`try`
@@ -292,15 +292,25 @@ debugging on in the phone's 开发者选项.
   waits while that is busy (更新 under way, restarting; 15 min at most), exits 1 unless the
   answer is "updated to", and refuses when a supervisor process runs but does not answer:
   one writer of the checkout.
-- An update whose new supervisor.py does not load (a subprocess loads it as a module: syntax,
-  imports, top level) does not re-exec: the old supervisor goes on and only restarts the script
-  on its new code (log: "does not load"); a failed exec
-  likewise leaves the old one taking starts again.
+- An update that brings a new supervisor.py hands over to it through the phone's own shell
+  (`hand_over`: by adb, `restart.sh --background` sends the old process SIGTERMs until it is
+  gone, then `start.sh`); the old one ends at restart.sh's first SIGTERM, the sign that it
+  waits (none in 25 s: no hand-over, the old one goes on). The service is away for a few
+  seconds (the panel may show 启动服务 meanwhile; `start.sh` holds a lock, `tmp/start.lock`, so
+  a tap on it then starts no second supervisor). Never an exec inside the process: under proot the exec of the threaded
+  supervisor ended it with signal 11 on both phones (2026-11-30, the first update that changed
+  supervisor.py; log: "supervisor.py changed: starting it again", then "proot info: vpid 1:
+  terminated with signal 11"), and the user had to tap 启动服务. An update whose new
+  supervisor.py does not load (a subprocess loads it as a module: syntax, imports, top level)
+  does not hand over: the old supervisor goes on and only restarts the script on its new code
+  (log: "does not load"); a hand-over that could not be started likewise leaves the old one
+  taking starts again. The update that brings this fix is still made by the old code: a phone
+  that gets it by 更新 (not from the Mac) needs 启动服务 one last time.
 - `adb install` of the panel app is refused now and then with
   `INSTALL_FAILED_VERIFICATION_FAILURE: com.ip.panel is not allowed to be installed` (the cloud
   phone's install check; the next try passes): `cp.sh app` and the supervisor's own install
   try up to three times (the supervisor's install tries within 6 min, 11.5 with a reinstall
-  after an uninstall, plus a few short adb calls around them: its re-exec waits for that, so
+  after an uninstall, plus a few short adb calls around them: its hand-over to a new supervisor.py waits for that, so
   a `cp.sh restart` meanwhile may end with exit 3).
 - Toggling USB debugging (or anything that restarts adbd) may end the supervisor too: then
   浮窗 → 启动服务, or `cp.sh up`.

@@ -1,8 +1,9 @@
 #!/system/bin/sh
 # Restart the supervisor: SIGTERM to the running one, wait until it is gone, then start.sh.
 # The old one first lets its script end the step in hand (up to 240 s), and an update under way
-# installs a new panel app before that. The SIGTERM goes out again every 10 s: one that lands
-# while an update re-execs the supervisor is lost with the old process image.
+# installs a new panel app before that. The SIGTERM goes out again every 10 s (one may land in
+# a moment in which it is not taken). --background is also what an update uses to bring in a new
+# supervisor.py: the old one tells the phone's shell to run it and ends by itself.
 #   restart.sh [SECONDS]   wait up to SECONDS (600); then the wait goes on in the background, for
 #                          an hour at most, and this ends with exit 3: the next supervisor starts
 #                          on the phone once the old one is gone
