@@ -335,6 +335,10 @@ single_find_map = {
     "ZWbBuy": get_image_path("zone/wb_buy.png"),                    # "购买" (the text) of a paid strong hit; what sells dice has it too
     "ZWbReward": get_image_path("zone/wb_reward.png"),              # "恭喜获得": a gift handed out
     "ZWbBuyConfirm": get_image_path("zone/wb_buy_confirm.png"),     # "购买确认" title: dice for sale, so none is left
+    # the 星友圈's boss on a device (world_boss.CircleBoss, boss_fight.py --adb --circle): its way in
+    "ZCbCircle": get_image_path("zone/cb_circle.png"),              # "星友圈" label, main page top left (星友圈排名 on the boss page scores 0.86)
+    "ZCbSend": get_image_path("zone/cb_send.png"),                  # "发送" (the text): the 星友圈 page with nothing on it
+    "ZCbBadge": get_image_path("zone/cb_badge.png"),                # the badge over the lion's head: crossed swords on red
     # 星际竞技场 on a device (arena_fight.py, 打死他): cut on the phone at the Mac reference scale
     "ZArBanner": get_image_path("zone/ar_banner.png"),              # "星际竞技场" on its row of the 星际冒险 list (the arena's own title scores 0.88)
     "ZArFight": get_image_path("zone/ar_fight.png"),                # "挑战" (orange, bottom right): the arena page, with nothing on it

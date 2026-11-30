@@ -193,6 +193,8 @@ if __name__ == '__main__':
     parser.add_argument('--adb', metavar='SERIAL',
                         help='Play on an Android device over adb instead of the desktop window, e.g. '
                              '127.0.0.1:5555 inside the cloud phone (cloudphone/): the flow of world_boss.py')
+    parser.add_argument('-c', '--circle', action='store_true',
+                        help="With --adb: the 星友圈's boss (星友圈守卫战) instead of the world boss")
     parser.add_argument('--delay', type=int, default=0, help='Seconds to wait before starting')
     parser.add_argument('--dry', action='store_true',
                         help='With --adb: go to the boss page and report, do not press 挑战')
@@ -206,8 +208,8 @@ if __name__ == '__main__':
     if args.adb:
         import world_boss       # (the device flow: on the zone scripts' helpers and templates)
         sys.exit(world_boss.main(args))
-    if args.dry or args.debug_shots or args.max_buys is not None:
-        parser.error('--dry, --max-buys and --debug-shots go with --adb')
+    if args.circle or args.dry or args.debug_shots or args.max_buys is not None:
+        parser.error('--circle, --dry, --max-buys and --debug-shots go with --adb')
     time.sleep(args.delay)
 
     # Create BossFight instance with diamond config option

@@ -19,5 +19,11 @@
   {"group": "战斗", "id": "boss_diamond", "name": "世界Boss 钻石打(最高档)",
    "args": ["boss_fight.py", "-d"]},
   {"group": "战斗", "id": "boss_dry", "name": "世界Boss 试跑(不挑战)",
-   "args": ["boss_fight.py", "--dry", "--debug-shots"]}
+   "args": ["boss_fight.py", "--dry", "--debug-shots"]},
+  {"group": "战斗", "id": "circle", "name": "圈Boss 普通打",
+   "args": ["boss_fight.py", "--circle"]},
+  {"group": "战斗", "id": "circle_diamond", "name": "圈Boss 钻石打(最高档)",
+   "args": ["boss_fight.py", "--circle", "-d"]},
+  {"group": "战斗", "id": "circle_dry", "name": "圈Boss 试跑(不挑战)",
+   "args": ["boss_fight.py", "--circle", "--dry", "--debug-shots"]}
 ]

@@ -79,7 +79,7 @@ debugging on in the phone's 开发者选项.
   fight), 活动 (festival_sit, the card games, star_pick_up, black_market_finder). The panel shows
   one group at a time; keep a group to the scripts that run on the phone. The
   supervisor appends `--adb 127.0.0.1:5555 --delay 0`, which fortress_fight.py,
-  boss_fight.py (its device flow is world_boss.py), zone_explore.py and arena_fight.py accept
+  boss_fight.py (its device flow is world_boss.py; `--circle` the 星友圈's boss), zone_explore.py and arena_fight.py accept
   today: another script needs an `--adb` option (as in fortress_fight's `__main__`) first.
 - 更新 also copies `cloudphone/phone/*` to /ip (and restarts the supervisor when
   supervisor.py changed); `setup.sh`/`run.sh` changes need `cp.sh setup` from the Mac.
@@ -217,6 +217,23 @@ debugging on in the phone's 开发者选项.
   box goes with the last) -> 回家. The strong hit's popup (美食星系的帮助) has 免费 x2, 购买 20
   x3, 购买 100 x4: default 免费, `-d` the rightmost 购买; one tap is enough (the desktop
   script's tap below the button first is not needed).
+- Circle boss (圈Boss, 战斗 group, `boss_fight.py --adb --circle` = `world_boss.CircleBoss`): the
+  星友圈's boss, page title 星友圈守卫战. Main page 星友圈 (top left) -> the 星友圈 page -> the
+  badge over the lion's head (crossed swords on red, a fixed place: the user's words) -> the
+  boss page (挑战, X) -> the fight. The boss page and the fight are the world boss's: the wb_*
+  templates match as they are (0.95-1.00), the gift box is at the same place; only the way in
+  and back is its own (回家 leads to the boss page, then X, then the "←" at the bottom left of
+  the 星友圈 page; that step is in `WorldBoss.step_home`, so the world boss and 打死他 leave a
+  game left on that page too). "星友圈" as a template also matches 星友圈排名 on the boss page
+  (0.86): it counts from 0.9 and only on the main page. The 星友圈 page is known by 发送, and
+  only at its picture's brightness (`circle_page`, `SEND_BRIGHT`): a template is found through
+  any dimming, so under a popup 发送 would still pass for the plain page and the fixed places
+  would be tapped into the popup (the boss page alone dims it past matching). "←" alone scores
+  0.7-0.8 on other pages, so its place comes from 发送. The boss is there all week (结算 once a
+  week, dice once a day): with the day's dice used the first tap opens 购买确认 and the run ends
+  in under a minute, nothing bought. Tested on jx 2026-11-30 with no dice left: the throws, the
+  strong hits and the gifts of a fresh day were not seen there yet. Pages:
+  `pics/mac/zone/pages/circleboss/`.
 - Dice are never bought, by a script or by hand while testing (the user's rule). A text-only
   "购买" template also matches the main page's 更多骰子 popup (0.95), and the main page's dice
   button is where the fight's is: tap a 购买 only on a page identified by something else (the

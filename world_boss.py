@@ -31,6 +31,16 @@ Dice are never bought. Every step is checked before the next one, and a throw or
 tapped only on the fight page (回家 with the "?" of 基础伤害 beside it, seen under a popup as
 well): the main page's dice button is at the same place, the "购买" of its dice popup looks
 like a strong hit's, and a visit's page has a 回家 too.
+
+`--circle`: the boss of the 星友圈 (星友圈守卫战, "圈Boss"; CircleBoss). Its boss page and its
+fight are the world boss's, button for button (the same pictures match, the gift box is at the
+same place); only the way in and the way back differ (pictures cb_*.png, pages in
+pages/circleboss/):
+
+    main page      "星友圈" (top left)                      -> the 星友圈 page
+    星友圈 page    the badge over the lion's head (crossed swords on red) -> the boss page
+    the way back   回家 -> the boss page, its X -> the 星友圈 page, its "←" -> the main page
+                   (in step_home: a world boss run that finds the game there leaves it too)
 """
 import os
 import signal
@@ -51,6 +61,19 @@ WB = {
     "gift_dx": -82.0, "gift_dy": -125.0,    # the gift box (the right end of 造成伤害), from the dice button
     "damage_dx": 79.0, "damage_dy": -107.0, "damage_slack": 8.0,    # the "?" of 基础伤害, from 回家
 }
+# The 星友圈's boss (CircleBoss): its way in, measured on the phone's pages (pages/circleboss/).
+CB = {
+    "icon_dy": -23.0,                   # 星友圈's icon on the main page, from the middle of its label
+    "back_dx": -378.5, "back_dy": -1.0,     # the "←" of the 星友圈 page, from the middle of its 发送
+    "badge_dx": -171.5, "badge_dy": -594.0,     # the badge over the lion's head, from the same
+    "badge_slack": 30.0,                # the badge's picture counts within this of that place
+}
+CIRCLE_TH = 0.9             # 星友圈 on the main page counts from this score on: the boss page's 星友圈排名
+                            # has the same three characters (0.86)
+SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its picture's brightness on (1.0 on
+                            # the plain 星友圈 page, 0.1 under the boss page)
+BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
+CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
 MAIN_PAGE_STEPS = 10        # looks (and taps) spent on getting to the main page
 ENTER_STEPS = 6             # looks (and taps) spent on the boss page before the fight is on
@@ -79,6 +102,9 @@ DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<pl
 
 
 class WorldBoss(ZoneExplore):
+    # what 没有任何威胁 on the boss page means for this boss
+    ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
+
     def __init__(self, diamond=False, dry_run=False, max_buys=None):
         super().__init__(dry_run=dry_run)
         self.diamond = diamond
@@ -89,7 +115,7 @@ class WorldBoss(ZoneExplore):
         self.throws = self.frees = self.buys = self.gifts = 0
         self.no_buying = False          # (-d) a 购买 did not take: the strong hits are free from then on
         self.adb_losses = 0             # taps that may not have reached the device (see click)
-        log(f"WorldBoss ready: {'diamonds, the highest offer' if diamond else 'free hits only'}"
+        log(f"{type(self).__name__} ready: {'diamonds, the highest offer' if diamond else 'free hits only'}"
             f"{', dry run' if dry_run else ''} (code={_code_version()})")
 
     # ------------------------------------------------------------------ stop / idle
@@ -258,7 +284,7 @@ class WorldBoss(ZoneExplore):
                 self.save_debug("fight_page")
                 return True
             if k == "ZWbIdle":
-                log("The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00")
+                log(self.ABSENT)
                 self.status = 0
                 return False
             if k == "ZWbOk":
@@ -445,11 +471,28 @@ class WorldBoss(ZoneExplore):
                 misses += 1
         log(f"Gifts collected: {self.gifts}")
 
+    def circle_page(self, gs):
+        """The middle of 发送 when the 星友圈 page is open on the capture `gs` with nothing on
+        it, else None. A page that lies on it dims it, and a picture is found by its shape
+        whatever the dimming (under the boss page 发送 is too dark even for that; under a
+        lighter one it need not be): 发送 counts only when it is about as bright as its picture."""
+        path = single_find_map["ZCbSend"]
+        c = get_center_with_path(path, gs, MATCH_TH)
+        if c is None:
+            return None
+        picture = cv2.imread(path, 0)
+        h, w = picture.shape
+        x, y = max(0, int(c.x * self.sft - w / 2)), max(0, int(c.y * self.sft - h / 2))
+        patch = gs[y:y + h, x:x + w]
+        return c if patch.size and patch.mean() >= SEND_BRIGHT * picture.mean() else None
+
     def step_home(self, gs):
         """One tap on the way to the main page from what the capture `gs` shows of the fight,
-        the boss page or the list; False when it shows none of them. A strong hit left open is
-        taken for free first (its popup closes by its buttons only); 购买确认 and a notice close
-        by the tap on 回家's place, which is beside them."""
+        the boss page, the list or the 星友圈 page (a 圈Boss run that did not get home left the
+        game there: every script that goes home by this knows the way); False when it shows
+        none of them. A strong hit left open is taken for free first (its popup closes by its
+        buttons only); 购买确认 and a notice close by the tap on 回家's place, which is beside
+        them."""
         if self.in_fight(gs):
             free = get_center_with_path(single_find_map["ZWbFree"], gs, MATCH_TH)
             if free is not None:
@@ -466,11 +509,15 @@ class WorldBoss(ZoneExplore):
             if c is not None:
                 self.click(c.x, c.y, 2.0, what, force=True)
                 return True
+        send = self.circle_page(gs)
+        if send is not None:
+            self.click(send.x + CB["back_dx"], send.y + CB["back_dy"], 2.0, "← (leave 星友圈)", force=True)
+            return True
         return False
 
     def leave(self):
         """Back to the main page: 回家 from the fight, the X of the boss page and of the list (gift
-        banners float over them: looked for again and again)."""
+        banners float over them: looked for again and again), the "←" of the 星友圈 page."""
         end = time.monotonic() + LEAVE_WAIT
         while time.monotonic() < end:
             self.invalidate_shot()
@@ -522,6 +569,76 @@ class WorldBoss(ZoneExplore):
         return 1
 
 
+class CircleBoss(WorldBoss):
+    """The boss of the 星友圈 (星友圈守卫战): WorldBoss with another way in. The boss page
+    (挑战, X) and the fight (dice, strong hits, 购买确认, the gift box, 回家) are the world
+    boss's at the same places; the way back from the 星友圈 page is WorldBoss.step_home's."""
+    ABSENT = "The 星友圈's boss is not to be fought now (没有任何威胁)"
+
+    def open_circle(self):
+        """Main page -> the 星友圈 page: the middle of its 发送, or None. The taps that ended a
+        dice run went to 星际玩法 (main_page) and may have opened the 星际冒险 list: closed
+        first."""
+        for step in range(CIRCLE_STEPS + 1):
+            self.invalidate_shot()
+            gs = self.shot()[1]
+            send = self.circle_page(gs)
+            if send is not None:
+                return send
+            if step == CIRCLE_STEPS:        # (the look at what the last step's tap did)
+                break
+            if self.visible("ZWbTitle", gs):
+                x = get_center_with_path(single_find_map["ZWbClose"], gs, MATCH_TH)
+                if x is None:               # (a gift banner floats over it)
+                    pause(1.0)
+                else:
+                    self.click(x.x, x.y, 1.5, "X (the 星际冒险 list)", force=True)
+                continue
+            c = get_center_with_path(single_find_map["ZCbCircle"], gs, CIRCLE_TH)
+            if c is None or not self.visible("ZWbPlay", gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y + CB["icon_dy"], 1.5, "星友圈", force=True)
+            self.wait_for("ZCbSend", PAGE_WAIT)
+        log("The 星友圈 page did not open")
+        return None
+
+    def badge(self, send):
+        """Where the boss page opens: the badge over the lion's head, at a fixed place of the
+        星友圈 page (from `send`, the middle of 发送). Its picture, seen within badge_slack of
+        that place, gives the tap; without it (a member walking in front of it) the place does."""
+        place = Point(send.x + CB["badge_dx"], send.y + CB["badge_dy"])
+        for _ in range(BADGE_LOOKS):
+            self.invalidate_shot()
+            for cx, cy, _ in find_all_with_path(single_find_map["ZCbBadge"], self.shot()[1], MATCH_TH):
+                c = Point(cx / self.sft, cy / self.sft)
+                if abs(c.x - place.x) <= CB["badge_slack"] and abs(c.y - place.y) <= CB["badge_slack"]:
+                    return c
+            pause(0.7)
+        log(f"The badge over the lion is not seen at ({place.x:.0f},{place.y:.0f}): tapping its place")
+        return place
+
+    def open_boss_page(self):
+        """星友圈 -> the badge over the lion's head. What the boss page shows (boss_page), or None
+        when a page did not open."""
+        send = self.open_circle()
+        self.save_debug("circle")
+        for attempt in range(3):
+            if send is None:                # (open_circle said so; or the tap opened something else)
+                return None
+            p = self.badge(send)
+            self.click(p.x, p.y, 1.5, "the badge over the lion (星友圈守卫战)", force=True)
+            k = self.boss_page(PAGE_WAIT)
+            if k is not None:
+                return k
+            log(f"The badge: the boss page is not seen (attempt {attempt + 1})")
+            self.invalidate_shot()
+            send = self.circle_page(self.shot()[1])
+            if send is None:
+                log("The tap on the badge's place opened a page that is not the boss's")
+        return None
+
+
 def main(args):
     """boss_fight.py --adb: `args` are its parsed options. Returns the exit status."""
     global DEBUG_DIR
@@ -533,7 +650,8 @@ def main(args):
     device = AdbDevice(args.adb)
     use_device(device)                      # before WorldBoss: it keeps pyautogui.screenshot
     time.sleep(args.delay)
-    boss = WorldBoss(diamond=args.diamond, dry_run=args.dry, max_buys=args.max_buys)
+    boss = (CircleBoss if args.circle else WorldBoss)(diamond=args.diamond, dry_run=args.dry,
+                                                      max_buys=args.max_buys)
     try:
         status = boss.run()
     finally:
