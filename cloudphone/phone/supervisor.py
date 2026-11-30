@@ -1,8 +1,10 @@
 """Runs the game scripts inside the cloud phone and is driven by the floating panel app (and by
 cloudphone/cp.sh on the Mac) over http://127.0.0.1:8765 (this phone only).
 
-    GET  /scripts         [{"id", "name", "group", "input"?}] from scripts.json, or from the list
-                          of the phone's account (scripts.NAME.json; the panel groups them).
+    GET  /scripts         [{"id", "name", "group", "input"?, "dry"?}] from scripts.json, or from the
+                          list of the phone's account (scripts.NAME.json; the panel groups them).
+                          "dry": whether it is a dry run (--dry in its args): the panel lists
+                          those only when 显示试跑 is ticked.
                           "input": {"kind", "value"} for a script that is started with a value
                           the user gives (the fleet order of the ordered fortress mode)
     GET  /status          what runs, since when, the last log lines, the code version
@@ -292,6 +294,9 @@ class Supervisor:
         out = []
         for s in self.scripts():
             item = {"id": s["id"], "name": s.get("name", s["id"]), "group": s.get("group", "")}
+            # (the panel lists dry runs only when asked to; always sent: without the field it
+            # goes by 试跑 in the name, as for a supervisor older than this)
+            item["dry"] = "--dry" in s.get("args", ())
             spec, value = self.input_of(s)
             if spec is not None:
                 item["input"] = {"kind": spec["kind"], "value": value}

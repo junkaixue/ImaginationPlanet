@@ -23,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -63,6 +64,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * fortress mode's fleet order: when such a script is picked, five buttons 1-5 show under the
  * list; the fleets are tapped big ship first (no keyboard: the panel's window takes no focus),
  * and 开始 sends the order as the script's digits (0 = 舰队1), e.g. 5,2,1,4,3 as value=41032.
+ *
+ * Dry runs (试跑) are left out of the list until 显示试跑 in the bottom row is ticked (off
+ * whenever the panel app starts): they made the list long. A script is a dry run by /scripts'
+ * "dry", or, from a supervisor that does not send the field, by 试跑 in its name. The running
+ * script shows in any case; a group with nothing to show has no button.
  */
 public class OverlayService extends Service {
     static final String ACTION_PANEL = "com.ip.panel.PANEL", ACTION_STOP = "com.ip.panel.STOP";
@@ -83,7 +89,9 @@ public class OverlayService extends Service {
     private HorizontalScrollView groupScroll;
     private LinearLayout groupRow;          // one button per kind of feature (the scripts' "group")
     private Map<String, List<String[]>> groups = new LinkedHashMap<>();   // group -> [id, name, input kind
-                                                                          // ("" for none), its value], file order
+                                                                          // ("" for none), its value, "1" for a
+                                                                          // dry run else ""], file order
+    private boolean showDry;                // 显示试跑 is ticked: the dry runs are listed too
     private static final int FLEETS = 5;
     private static final String[] SIZES = {"大", "中", "中", "小", "小"};  // the order's places
     private LinearLayout orderBox;          // the fleet order of the picked script (kind "fleets")
@@ -413,6 +421,17 @@ public class OverlayService extends Service {
         row2.addView(startSupervisor);
         row2.addView(button("收起", v -> togglePanel()));
         row2.addView(button("退出浮窗", v -> stopSelf()));
+        // (in this row, not in one of its own: with jx's longest list and the fleet order box the
+        // panel already reaches the bottom of a 640 dp screen, and it does not scroll)
+        CheckBox dryBox = new CheckBox(this);
+        dryBox.setText("显示试跑");
+        dryBox.setTextColor(0xFFB0B0C8);
+        dryBox.setTextSize(12);
+        dryBox.setOnCheckedChangeListener((b, on) -> {
+            showDry = on;
+            render(groupShown);             // (also while the list is being read anew: what is shown follows the box)
+        });
+        row2.addView(dryBox);
         panel.addView(row2);
 
         panelLp = new WindowManager.LayoutParams(dp(300), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
@@ -463,10 +482,11 @@ public class OverlayService extends Service {
     }
 
     /**
-     * /scripts: [{"id", "name", "group", "input"?}] (a supervisor of 847be53: {"groups": [{"name",
-     * "items"}]}; a failure: {"error"}) into group -> [id, name, input kind, input value] in file
-     * order; malformed entries are skipped. "input": {"kind", "value"}, from supervisors that
-     * know it; a kind this panel does not know is started without a value, as by an older panel.
+     * /scripts: [{"id", "name", "group", "input"?, "dry"?}] (a supervisor of 847be53: {"groups":
+     * [{"name", "items"}]}; a failure: {"error"}) into group -> [id, name, input kind, input value,
+     * dry] in file order; malformed entries are skipped. "input": {"kind", "value"}, from
+     * supervisors that know it; a kind this panel does not know is started without a value, as by
+     * an older panel. "dry": true for a dry run; a supervisor that does not send it: 试跑 in the name.
      */
     private static Map<String, List<String[]>> parseScripts(String body) throws Exception {
         Object v = new JSONTokener(body).nextValue();
@@ -505,13 +525,14 @@ public class OverlayService extends Service {
                 m.put(group, list);
             }
             JSONObject in = it.optJSONObject("input");
+            boolean dry = it.has("dry") ? it.optBoolean("dry", false) : name.contains("试跑");
             list.add(new String[]{id, name, in == null ? "" : in.optString("kind", ""),
-                    in == null ? "" : in.optString("value", "")});
+                    in == null ? "" : in.optString("value", ""), dry ? "1" : ""});
         }
         return m;
     }
 
-    /** The entry [id, name, input kind, input value] of script `id`, or null. */
+    /** The entry [id, name, input kind, input value, dry] of script `id`, or null. */
     private String[] entry(String id) {
         for (List<String[]> items : groups.values()) {
             for (String[] it : items) {
@@ -580,6 +601,22 @@ public class OverlayService extends Service {
         orderText.setText(t);
     }
 
+    /** The entry is listed: not a dry run, or 显示试跑 is ticked, or it is the running script. */
+    private boolean listed(String[] it) {
+        return it[4].isEmpty() || showDry || it[0].equals(running);
+    }
+
+    /** The group has an entry to list. */
+    private boolean hasListed(String group) {
+        List<String[]> items = group == null ? null : groups.get(group);
+        for (int j = 0; items != null && j < items.size(); j++) {
+            if (listed(items.get(j))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The group holding script `id`, or null. */
     private String groupOf(String id) {
         for (Map.Entry<String, List<String[]>> e : groups.entrySet()) {
@@ -593,28 +630,48 @@ public class OverlayService extends Service {
     }
 
     /** The group buttons (the shown one highlighted and scrolled into view) and its scripts: the
-     *  one picked earlier checked, or else the running one. */
+     *  one picked earlier checked, or else the running one. Dry runs only with 显示试跑 (the
+     *  running script always); a dry run that was picked and is not shown any more is not picked. */
     private void render(String group) {
+        if (!hasListed(group)) {            // (all of it dry runs, hidden: the first group with something)
+            for (String g : groups.keySet()) {
+                if (hasListed(g)) {
+                    group = g;
+                    break;
+                }
+            }
+        }
         groupShown = group;
         groupRow.removeAllViews();
         Button shown = null;
         for (String g : groups.keySet()) {
+            if (!hasListed(g)) {
+                continue;
+            }
             Button b = button(g, v -> {
                 if (!g.equals(groupShown)) {
                     render(g);
                 }
             });
-            b.setAlpha(g.equals(group) ? 1f : 0.55f);
+            b.setAlpha(g.equals(groupShown) ? 1f : 0.55f);
             groupRow.addView(b);
-            if (g.equals(group)) {
+            if (g.equals(groupShown)) {
                 shown = b;
             }
+        }
+        group = groupShown;
+        String[] picked = selected == null ? null : entry(selected);
+        if (picked != null && !picked[4].isEmpty() && !showDry && !selected.equals(running)) {
+            selected = null;
         }
         String check = selected != null && group != null && group.equals(groupOf(selected)) ? selected : running;
         rendering = true;
         list.removeAllViews();
         List<String[]> items = group == null ? null : groups.get(group);
         for (int j = 0; items != null && j < items.size(); j++) {
+            if (!listed(items.get(j))) {
+                continue;
+            }
             RadioButton r = new RadioButton(this);
             r.setText(items.get(j)[1]);
             r.setTag(items.get(j)[0]);
