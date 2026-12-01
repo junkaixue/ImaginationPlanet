@@ -197,6 +197,28 @@ debugging on in the phone's 开发者选项.
   after 3 passes with the gear put back). To judge a pace, compare per swap: "page did not
   open", "no effect yet", "not shown after tap", "Attack not launched; next pass", and above all
   the loadout score after a swap (0.94 = all gear moved; below 0.9 the swap failed).
+- The fortress page does not take every scroll gesture: nothing moves, as at the page's end. On
+  jx one up-scroll in 17 from the first screen in the runs' logs (15 of 257), 9 of about 55
+  gestures in a probe that scrolled up and down 23 times in a row (2026-12-01). "Nothing moved"
+  passed for "the end" until then: the ordered mode stopped at the first screen, logged
+  "Nothing attackable ... Ranks up to ..: nothing to attack; looked for again in 3 min" and
+  kept idle fleets at home with the lower screen full of guards (the user saw it: "上半页没了
+  ... 同一次不会scroll到下半页"); going back up, a gesture not taken on the lower screen passed
+  for the top (4 of 22), with the page position then wrong for the claims; the swap mode logged
+  "Buildings not found on the page: 军事基地, 资源库" (10 in 413 attacks). Now the page tells
+  (`scroll_fortress`, `labels_in_sight`): a label of the other end's screen in sight (going up
+  商店, which only the first screen shows; going down 资源库 or 军事基地, which only the lower one
+  shows) means the gesture was not taken, and it is made again in another column
+  (`scroll_tries`, the log: "the gesture was not taken (try N of 5)"; five that moved nothing
+  are "could not scroll", a page problem, not "nothing to attack"; the drops come in runs: a
+  second probe had three in a row within 10 s, which is why it is five and not three). Going down, the top layout
+  (`page_at_top`) is the end at once. With neither sign the gesture is made once more and the
+  end taken from two that moved nothing: the bottom has no layout of its own, and a top whose
+  layout is not read must not turn into "position not proven" (the ordered mode attacks
+  nothing then). The probes got over all of them but that run of three, which cost one scroll
+  when the tries were three. Why the game drops them is not known (the phone's log shows no
+  failed injection at those moments). A page's
+  end is not to be concluded from one gesture that moved nothing.
 - Swap mode attacks every bright guard, whatever its level: nothing is left out (the user's
   rule; a level limit for it was tried and taken out again). Guard levels and ranks belong to
   the ordered mode only: do not carry them over to the swap mode (its log shows no levels

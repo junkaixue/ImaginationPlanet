@@ -117,7 +117,11 @@ FORTRESS = {
     "guard_th": 0.8,          # template match for a guard cell (dim ones match too)
     "grid_top_dy": 200,       # guard grid lies below the title by at least this (logical px)
     "scroll_x_dxs": (-150, -100),   # scroll gesture columns relative to the title (guard columns, not 指挥所);
-                              # the second is tried when a gesture in the first opened a dialog
+                              # a column whose gesture opened a dialog is not used again in that scroll
+    "scroll_tries": 5,        # gestures one scroll is given. The game does not take every one: on jx one
+                              # up-scroll in 17 from the first screen moved nothing (15 of 257), and a
+                              # page that does not move used to pass for a page at its end. They come
+                              # in runs: a probe saw three in a row within 10 s, the next one was taken
     "scroll_y0_dy": 450,      # gesture from title+y0 up to title+y1 (content moves up by y0-y1 = 220, less
     "scroll_y1_dy": 230,      # than the measured content area so that the move can be matched). Both ends
                               # stay above 指挥所's lower edge (~title+500): the page does not drag below it
@@ -1458,16 +1462,36 @@ class FortressFight(ZoneExplore):
         guards = [Target("guard", None, x, y, lv) for x, y, _, lv in bright]
         return building, guards, {n for n, _, _, _ in blds}
 
+    def labels_in_sight(self, names):
+        """Which of the building labels `names` are on the screen now (a set), on a fresh look;
+        None off the fortress page (no title). They tell the two screens of the page apart
+        whatever is left of the fortress: 商店 is on the first one only (a step further down it
+        is under the header), 资源库 and 军事基地 on the one below it only."""
+        self.invalidate_shot()
+        color, gray = self.shot()
+        title = self.page_title(gray)
+        if title is None:
+            return None
+        self.fortress_title = title
+        return {n for n, _, _, _ in self.buildings(color, gray, title, names=names)}
+
     def scroll_fortress(self, up=True):
         """Scroll the fortress page (it is taller than the screen). True: moved; False: did not
-        move, the end was reached; None: could not scroll (page not there, a dialog that did not
-        close, or the gesture opening a dialog in both columns). The content area is compared
-        before and after the gesture: a measured move is a real scroll; a small change (a glow)
-        or none is the end; a large unmatched change or a darker page gets the one costly
-        template check for a dialog the gesture may have opened (closed, then one more gesture
-        in another column); without a dialog any other change counts as the end (closing
-        what can be closed when the page got darker) and is returned as UNCLEAR (compare the
-        result with `is`; scroll_to_top double-checks it)."""
+        move, the end was reached; None: could not scroll (page not there or gone meanwhile, a
+        dialog that did not close, or no gesture of scroll_tries moved a page that is not at
+        that end). The content area is compared before and after the gesture: a measured move
+        is a real scroll. A small change (a glow) or none is the end, or a gesture the game did
+        not take (it drops some, and nothing moves then either); the page tells which:
+          - a label of the other end's screen in sight (going up: 商店, the first screen; going
+            down: 资源库 or 军事基地): not the end. The gesture is made again, in another column;
+          - going down, the top layout (page_at_top): the end;
+          - neither: the gesture once more, and the end when that one moved nothing either
+            (the bottom of the page has no layout of its own to go by).
+        A large unmatched change or a darker page gets the one costly template check for a
+        dialog the gesture may have opened (closed, then one more gesture in another column);
+        without a dialog any other change counts as the end (closing what can be closed when
+        the page got darker) and is returned as UNCLEAR (compare the result with `is`;
+        scroll_to_top double-checks it)."""
         from zone_explore import drag as _drag
         if self.fortress_title is None:
             self.invalidate_shot()
@@ -1478,10 +1502,19 @@ class FortressFight(ZoneExplore):
         y0, y1 = title.y + FORTRESS["scroll_y0_dy"], title.y + FORTRESS["scroll_y1_dy"]
         if not up:
             y0, y1 = y1, y0
-        region = None
-        for attempt, x_dx in enumerate(FORTRESS["scroll_x_dxs"]):
-            if attempt:
+        way = "up" if up else "down"
+        other_end = ("商店",) if up else ("资源库", "军事基地")       # (see labels_in_sight)
+        columns = FORTRESS["scroll_x_dxs"]
+        region, not_taken, unmoved, opened, settle = None, 0, 0, set(), False
+        for attempt in range(FORTRESS["scroll_tries"]):
+            free = [c for c in range(len(columns)) if c not in opened]
+            if not free:
+                break                           # (every column opens a dialog)
+            column = free[attempt % len(free)]
+            x_dx = columns[column]
+            if settle:
                 self.wait_still()               # after a closed dialog: let the page settle
+                settle = False
             self.invalidate_shot()              # a frame of a fade still running must not be `before`
             gray = self.shot()[1]
             if region is None:                  # the content between the header and 停机坪
@@ -1494,7 +1527,7 @@ class FortressFight(ZoneExplore):
                 log("Fortress page content area is off screen")
                 return None
             if self.dry_run:
-                log(f"[DRY] scrolling the fortress page {'up' if up else 'down'} (navigation)")
+                log(f"[DRY] scrolling the fortress page {way} (navigation)")
             rx0, ry0 = self.to_real(title.x + x_dx, y0)
             rx1, ry1 = self.to_real(title.x + x_dx, y1)
             _drag(rx0, ry0, rx1, ry1, press=FORTRESS["press"])
@@ -1509,22 +1542,43 @@ class FortressFight(ZoneExplore):
             measured = shift is not None and abs(shift[1]) >= 2 and (shift[1] < 0) == up
             moved = measured and abs(shift[1]) >= FORTRESS["min_step"]
             if measured and not moved:          # a short move (the last bit before the end): look, no step
-                log(f"Fortress page scroll {'up' if up else 'down'}: moved {abs(shift[1]):.0f} px only (step kept)")
+                log(f"Fortress page scroll {way}: moved {abs(shift[1]):.0f} px only (step kept)")
                 self.page_off = max(0.0, self.page_off - shift[1])     # (content up: further down the page)
                 return True
             if not moved:
-                # no measured scroll. A small change (a glow) is the end; a big one or a darker
-                # page (a dialog dims the page evenly, which the strip match does not see, and
-                # a popup may cover only a corner) gets the one costly template check
+                # no measured scroll. A small change (a glow) or none: the end, or a gesture that
+                # was not taken; a big one or a darker page (a dialog dims the page evenly, which
+                # the strip match does not see, and a popup may cover only a corner) gets the
+                # one costly template check
                 dimmed = float(after.mean()) < float(before.mean()) * FORTRESS["dim_ratio"]
                 if not dimmed and diff <= FORTRESS["move_diff"]:
-                    break
+                    sight = self.labels_in_sight(other_end)
+                    if sight is None:
+                        log(f"Fortress page scroll {way}: the page is not in front any more")
+                        return None
+                    if sight:
+                        # the page says it is not at this end: the game did not take the gesture
+                        not_taken += 1
+                        log(f"Fortress page scroll {way}: nothing moved, with {'/'.join(sorted(sight))} in sight "
+                            f"the page is not at that end: the gesture was not taken "
+                            f"(try {attempt + 1} of {FORTRESS['scroll_tries']})")
+                        if not_taken == 1:
+                            self.save_debug("scroll_not_taken")
+                        time.sleep(1.0)         # (the game's time: not paced)
+                        continue
+                    if unmoved or (not up and self.page_at_top()):
+                        break                   # the end: by the top's layout, or by a second gesture
+                    unmoved += 1                # (one gesture that moved nothing is not the end yet)
+                    continue
                 k = self.seen(*self.FORTRESS_DIALOGS)
                 if k is not None:
-                    log(f"Fortress scroll gesture opened a dialog ({k}); closing it (column {attempt + 1})")
+                    log(f"Fortress scroll gesture opened a dialog ({k}); closing it "
+                        f"(try {attempt + 1}, column {column + 1})")
                     if not self.clear_fortress_dialogs(k):
                         log("The dialog did not close")
                         return None
+                    opened.add(column)
+                    settle = True
                     continue
                 if dimmed:                      # darker and no known dialog: something unknown on top?
                     log("Fortress page got dark after the scroll gesture; closing what can be closed")
@@ -1537,10 +1591,15 @@ class FortressFight(ZoneExplore):
                 return UNCLEAR
             self.page_step = max(0, self.page_step + (1 if up else -1))
             self.page_off = max(0.0, self.page_off - shift[1])
-            log(f"Fortress page scroll {'up' if up else 'down'}: moved (step {self.page_step})")
+            log(f"Fortress page scroll {way}: moved (step {self.page_step})")
             return True
         else:
-            log("Fortress scroll gesture opened a dialog in both columns; the page did not move")
+            if not unmoved:                     # (an end seen once, and the tries used up: the end)
+                log(f"Fortress page scroll {way}: the page did not move in {FORTRESS['scroll_tries']} tries "
+                    f"({not_taken} gestures not taken, {len(opened)} opened a dialog)")
+                return None
+        if not unmoved and len(opened) == len(columns):
+            log("Fortress scroll gesture opened a dialog in every column; the page did not move")
             return None
         log(f"Fortress page scroll {'up' if up else 'down'}: end")
         return False
@@ -1575,8 +1634,10 @@ class FortressFight(ZoneExplore):
                    for n, _, y, _ in self.buildings(color, gray, title, names=("商店",)))
 
     def scroll_to_top(self):
-        """Scroll down until the page stops moving. The number of moves (0: it was at the top
-        already), or None when the page is not there / cannot be scrolled."""
+        """Scroll down until the page stops moving (scroll_fortress: by the top's layout, or by
+        two gestures that moved nothing with no lower building in sight). The number of moves
+        (0: it was at the top already), or None when the page is not there / cannot be scrolled
+        (its gestures were not taken)."""
         unclear_seen, moves = False, 0
         for _ in range(FORTRESS["max_scrolls"] + 1):
             moved = self.scroll_fortress(up=False)
@@ -1648,10 +1709,13 @@ class FortressFight(ZoneExplore):
             if i == last:
                 break
             r = self.scroll_fortress(up=True)
-            if r is None:
+            if r is None and guard_step is None:
                 log("Fortress page could not be scrolled; giving up this pass")
                 self.search_gave_up = True
                 return None
+            if r is None:                       # (the guards a screen showed are read again below)
+                log("Fortress page could not be scrolled; a guard of the screens seen so far is taken")
+                break
             if r is not True:                   # False / UNCLEAR: the end of the page
                 break
         if not labels >= names:
