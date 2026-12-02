@@ -51,6 +51,7 @@ import cv2
 from adb_device import AdbLost
 from common import find_all_with_path, get_center_with_path, single_find_map
 from log_helper import log
+from click import current_device
 from zone_explore import ZoneExplore, Point, pause, MATCH_TH, MORE_DICE_LAYOUT, _code_version, PlayedElsewhere
 
 # Layout in reference logical px, measured on the phone's pages.
@@ -85,7 +86,14 @@ ODD_LOOKS = 5               # looks in a row with a "购买" that is no strong h
 UNPAID_LOOKS = 2            # (-d) further looks for the 购买 beside a 免费 (the popup may still be coming in)
 POPUP_GONE_WAIT = 3.0       # seconds a strong hit's popup is given to close after the tap on its button
 BUY_TRIES = 2               # taps on a 购买 that leave its popup open: the strong hits are free from then on
-POPUP_TRIES = 5             # taps on a 免费 that leave its popup open: the fight stops
+POPUP_TRIES = 8             # taps on a 免费 that leave its popup open: the fight stops
+FREE_BELOW_DY = 33.0        # a blank spot of the strong hit's popup under its 免费 (the desktop script taps it
+                            # before the button)
+FREE_HOLD_MS = 500          # the longer press on a 免费 that took no tap
+KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept without --debug-shots (the newest)
+# save_debug's names that are kept in any case: what they show cannot be looked at afterwards
+KEPT = ("not_main", "not_left", "popup_stuck", "free_no_effect", "unknown_popup", "odd_buy", "fight_lost",
+        "not_the_fight")
 DIM_BELOW = 110             # mean grey of the dice button's "长按自动": 181 on the plain fight page, 39
                             # under a popup's dimming
 DIM_LOOKS = 6               # looks in a row with a popup that a tap does not close: the fight stops
@@ -104,6 +112,11 @@ DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<pl
 class WorldBoss(ZoneExplore):
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
+    # (also for a subclass with an __init__ of its own, arena_fight.ArenaFight: step_home and
+    # main_page use them)
+    frees = 0                       # strong hits taken for free
+    home_frees = 0                  # taps of step_home on a 免费 that left its popup open
+    visit_seen = False              # main_page stopped at a visit of the dice run: no picture is kept of that
 
     def __init__(self, diamond=False, dry_run=False, max_buys=None):
         super().__init__(dry_run=dry_run)
@@ -129,8 +142,12 @@ class WorldBoss(ZoneExplore):
         """ZoneExplore.click; False for a tap that may not have reached the device (AdbLost: adb
         answers again by then). It is not repeated here: every loop of this script looks at the
         screen again before its next tap. Past ADB_LOSSES_MAX of them the error goes on up."""
+        return self.touch(lambda: super(WorldBoss, self).click(x, y, delay, what, force), delay, what)
+
+    def touch(self, send, delay, what):
+        """Run `send` (a tap or a press); a lost one is counted and said as click's."""
         try:
-            super().click(x, y, delay, what, force)
+            send()
             return True
         except AdbLost as e:
             self.adb_losses += 1
@@ -140,13 +157,37 @@ class WorldBoss(ZoneExplore):
             pause(delay)
             return False
 
+    def press_hold(self, x, y, ms, delay, what):
+        """A press of `ms` at the reference point (x, y): one touch that does not move."""
+        def send():
+            current_device().tap(*self.to_real(x, y), hold_ms=ms)
+            self.invalidate_shot()
+            pause(delay)
+        return self.touch(send, delay, what)
+
     def save_debug(self, name):
-        if not DEBUG_DIR:
+        """The page as it is, to the debug folder: with --debug-shots every one; without it
+        those of KEPT (of each kind the newest KEPT_SHOTS stay): a fight that stops on a page
+        the script cannot deal with leaves nothing else to tell what the page was."""
+        if not DEBUG_DIR and name not in KEPT:
             return
-        self.invalidate_shot()
-        path = os.path.join(DEBUG_DIR, f"{time.strftime('%H%M%S')}_wb_{name}.png")
-        cv2.imwrite(path, cv2.cvtColor(self.shot()[0], cv2.COLOR_RGB2BGR))
-        log(f"Debug shot saved: {path}")
+        folder = DEBUG_DIR or os.path.join(os.path.dirname(single_find_map["ZBase"]), "debug")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            self.invalidate_shot()
+            # (kept ones: the year first, so that the names sort by time over a new year too)
+            stamp = time.strftime("%H%M%S" if DEBUG_DIR else "%Y%m%d_%H%M%S")
+            path = os.path.join(folder, f"{stamp}_wb_{name}.png" if DEBUG_DIR else f"kept_{stamp}_wb_{name}.png")
+            if not cv2.imwrite(path, cv2.cvtColor(self.shot()[0], cv2.COLOR_RGB2BGR)):
+                log(f"Debug shot not saved: {path} could not be written")
+                return
+            log(f"Debug shot saved: {path}")
+            if not DEBUG_DIR:
+                same = sorted(f for f in os.listdir(folder) if f.startswith("kept_") and f.endswith(f"_wb_{name}.png"))
+                for old in same[:-KEPT_SHOTS]:
+                    os.remove(os.path.join(folder, old))
+        except (OSError, cv2.error) as e:
+            log(f"Debug shot not saved ({e})")
 
     # ------------------------------------------------------------------ the way in
     def find_attack_button(self, gs):
@@ -183,6 +224,7 @@ class WorldBoss(ZoneExplore):
             if self.visiting(gs):
                 log("The dice run is visiting another planet: the visit is not ended for the boss; "
                     "start the script again once the main page is back")
+                self.visit_seen = True
                 return False
             # (what lies on top first: the 星际玩法 label shows through a popup's dimming)
             k = self.seen("ZAutoThrowing", "ZMoreDice", "ZExplore", "ZFortressBack", "ZWbPlay", gs=gs)
@@ -259,7 +301,8 @@ class WorldBoss(ZoneExplore):
         if not self.main_page():
             log("Not on the game's main page (星际玩法 and the dice button are not both seen): "
                 "start the script there or on the 星际探险 map")
-            self.save_debug("not_main")
+            if not self.visit_seen:         # (a visit is no failure, and its picture would push others out)
+                self.save_debug("not_main")
             return False
         log("Main page")
         k = self.open_boss_page()
@@ -309,18 +352,31 @@ class WorldBoss(ZoneExplore):
         patch = gs[int(cy - 18):int(cy + 18), int(cx - 62):int(cx + 62)]
         return patch.size > 0 and float(patch.mean()) < DIM_BELOW
 
-    def strong_hit(self, free, paid):
+    def strong_hit(self, free, paid, tried=0):
         """The strong hit's popup (美食星系的帮助): one stronger hit, for free (x2, `free`: its
         免费) or for diamonds (x3, x4; `paid`: its "购买" buttons to take one of, from left to
         right, the dearer one further right; empty: the free one). True when the popup went with
-        the tap: the hit was made."""
+        the tap: the hit was made. `tried`: taps on this popup's 免费 that left it open. On
+        jx (2026-12-02, the 星友圈's boss) 免费 took none of some 40 taps in 12 minutes, at its
+        very place by the picture, while the game went on asking for the boss's state; a tap by
+        hand half an hour later took at once. Why is not known, so a tap that did nothing is
+        not repeated as it was: the next one comes after a tap on a blank spot of the popup (the
+        desktop script's way), the one after is held longer, and so on in turn."""
         if paid:
             p, what = paid[-1], "购买"
             log(f"Strong hit: {len(paid)} offers for diamonds, buying the highest (the rightmost) "
                 f"at ({p.x:.0f},{p.y:.0f})")
         else:
             p, what = free, "免费"
-        self.click(p.x, p.y, THROW_GAP, what, force=True)
+        if paid or tried % 3 == 0:
+            self.click(p.x, p.y, THROW_GAP, what, force=True)
+        elif tried % 3 == 1:
+            log(f"免费 at ({p.x:.0f},{p.y:.0f}) again, after a tap on the popup under it")
+            self.click(p.x, p.y + FREE_BELOW_DY, 1.0, "the popup under 免费", force=True)
+            self.click(p.x, p.y, THROW_GAP, what, force=True)
+        else:
+            log(f"免费 at ({p.x:.0f},{p.y:.0f}) again, held for {FREE_HOLD_MS / 1000:g} s")
+            self.press_hold(p.x, p.y, FREE_HOLD_MS, THROW_GAP, what)
         end = time.monotonic() + POPUP_GONE_WAIT
         while self.seen("ZWbFree", fresh=True) is not None:
             if time.monotonic() >= end:
@@ -388,10 +444,12 @@ class WorldBoss(ZoneExplore):
                         continue
                     log("Strong hit: no 购买 is seen beside 免费; taking the free one")
                 unpaid = 0
-                if self.strong_hit(free, paid if buying else []):
+                if self.strong_hit(free, paid if buying else [], tried=stuck):
                     stuck = 0
                     continue
                 stuck += 1
+                if stuck == 1 and not (buying and paid):     # (a 购买 that did not take is BUY_TRIES' matter)
+                    self.save_debug("free_no_effect")
                 if buying and paid and stuck >= BUY_TRIES:
                     log(f"购买 did not take in {stuck} taps (no diamonds left?): the strong hits are "
                         "taken for free from here on")
@@ -402,7 +460,7 @@ class WorldBoss(ZoneExplore):
                     self.save_debug("popup_stuck")
                     return False
                 continue
-            unpaid = stuck = 0
+            unpaid = 0                      # (stuck: until the page is plain again, see below)
             if buys:
                 odd += 1
                 if odd >= ODD_LOOKS:
@@ -417,14 +475,22 @@ class WorldBoss(ZoneExplore):
             # button, any tap closes it): the tap closes it; a popup it does not close is not known
             if self.dimmed(gs):
                 dim += 1
-                if dim >= DIM_LOOKS:
+                if dim == 1:
+                    # the page has just darkened: which popup comes is not known yet (a strong
+                    # hit's 免费 shows a moment later), and the tap that closes a notice would
+                    # land beside a strong hit's popup while it comes in. One more look first
+                    pause(0.8)
+                    continue
+                if dim > DIM_LOOKS:
                     log(f"A popup that a tap does not close has been on the fight page for {dim} looks: "
                         "stopping")
                     self.save_debug("unknown_popup")
                     return False
                 self.click(self.attack.x, self.attack.y, THROW_GAP, "notice (close)", force=True)
             else:
-                dim = 0
+                # the plain page: a popup that stayed open is gone (one look without its 免费,
+                # a gift banner over it, is not that: the tries and their turn go on)
+                dim = stuck = 0
                 if self.click(self.attack.x, self.attack.y, THROW_GAP, "dice", force=True):
                     self.throws += 1
         log(f"The fight did not end within {FIGHT_MAX // 60} min")
@@ -496,7 +562,17 @@ class WorldBoss(ZoneExplore):
         if self.in_fight(gs):
             free = get_center_with_path(single_find_map["ZWbFree"], gs, MATCH_TH)
             if free is not None:
-                self.click(free.x, free.y, THROW_GAP, "免费 (a strong hit left open)", force=True)
+                # (a strong hit left open: taken for free, in strong_hit's ways; one that takes
+                # none of them is not tapped at for ever, and nothing under it can be reached)
+                if self.home_frees >= POPUP_TRIES:
+                    return False
+                if self.strong_hit(free, [], tried=self.home_frees):
+                    self.home_frees = 0
+                else:
+                    self.home_frees += 1
+                    if self.home_frees == POPUP_TRIES:
+                        log(f"免费 took none of {POPUP_TRIES} tries on the way home: left as it is")
+                        self.save_debug("popup_stuck")
                 return True
         ok = get_center_with_path(single_find_map["ZWbOk"], gs, OK_TH)
         if ok is not None:

@@ -626,12 +626,13 @@ class AdbDevice:
             self.hidden_until = time.monotonic() + hide_ms / 1000.0
         return pre
 
-    def tap(self, x, y):
-        """Down, held TAP_HOLD_MS, up (like click_at on the Mac): a swipe that does not move,
-        one `input` process on every Android version."""
+    def tap(self, x, y, hold_ms=TAP_HOLD_MS):
+        """Down, held `hold_ms`, up (like click_at on the Mac): a swipe that does not move,
+        one `input` process on every Android version (a longer press as well: a drag from a
+        point to itself is several processes and as many MOVE events)."""
         dx, dy = self.to_device(x, y)
         pre = self.before_touch(dx, dy)
-        self._input(pre + f"input swipe {dx} {dy} {dx} {dy} {TAP_HOLD_MS}",
+        self._input(pre + f"input swipe {dx} {dy} {dx} {dy} {int(hold_ms)}",
                     cancel=f"input motionevent {self.lift} {dx} {dy}" if self.motion else None)
 
     def clear_view(self):

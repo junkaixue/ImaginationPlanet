@@ -222,6 +222,27 @@ debugging on in the phone's 开发者选项.
   an `int()`. Tested on the saved pages, on the phone's own bar picture with the phone's
   Python, and on bars cut from it; not yet seen on a run's scans, so watch the first one for
   "energy:" lines on fleets that are plainly full.
+- The strong hit's 免费 took no tap of the script's once (jx 2026-12-02 14:58, the 星友圈's boss,
+  the fifth popup of the fight): some 40 taps in 12 minutes at the button's very place (the
+  picture matches there, 0.96), no request for the hit in the game's own log (logcat,
+  `jswrapper`: `requestUnionBossEvent` at each of the four hits before, none then, while
+  `requestUnionBossInfo` went on every 10 s), no failed injection in the system's log, no
+  window over the game; the user's tap by hand half an hour later took at once. The script
+  stopped after 5 taps, could not get home (回家 is under the popup), and the supervisor's five
+  restarts each tapped 免费 for half a minute more. Why is not known. What is done about it:
+  a tap that left the popup open is not repeated as it was (`strong_hit`: next a tap on a blank
+  spot of the popup first, as the desktop script does, then one held half a second, in turn,
+  8 in all; the held one is `AdbDevice.tap(hold_ms=500)`, one touch that does not move: a
+  drag from a point to itself is six MOVE events and a hold several times as long); the
+  tries are counted until the page is plain again, not until one look misses 免费; the way
+  home (`step_home`) goes through the same tries and then leaves the popup alone (it used
+  to tap 免费 for a minute, and again on each of the supervisor's restarts); a page that has
+  just darkened gets one more look before the tap that closes a notice (that tap lands
+  beside a strong hit's popup while it comes in); and the pictures of what stops a fight are
+  kept without `--debug-shots` (`KEPT`, `pics/mac/zone/debug/kept_YYYYMMDD_HHMMSS_wb_*.png`,
+  of each kind the newest 4; a visit of the dice run is no such stop): pull the ones of the
+  next stuck popup (`free_no_effect`, `popup_stuck`) before anything else. The world boss has
+  the same popup; none of this was seen working on a stuck one yet.
 - The fortress page does not take every scroll gesture: nothing moves, as at the page's end. On
   jx one up-scroll in 17 from the first screen in the runs' logs (15 of 257), 9 of about 55
   gestures in a probe that scrolled up and down 23 times in a row (2026-12-01). "Nothing moved"
