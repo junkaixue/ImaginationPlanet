@@ -197,6 +197,31 @@ debugging on in the phone's 开发者选项.
   after 3 passes with the gear put back). To judge a pace, compare per swap: "page did not
   open", "no effect yet", "not shown after tap", "Attack not launched; next pass", and above all
   the loadout score after a swap (0.94 = all gear moved; below 0.9 the swap failed).
+- A fleet's energy is read from the digits on its bar by OCR, and the OCR's first, brightest
+  level returns scattered digits now and then ("3  5   2 2" on a bar that says 67%). Three of
+  them passed for "100%" (`hp_value`: "three digits can only be 100"), so a fleet back from an
+  attack with a part of its energy was read full, was not repaired, was sent out again and did
+  not survive: in two days of jx's ordered runs 18 fleets came back "at 100%" and went out
+  again as they were, and 15 of them returned with 0-3% (the user: "用半血船打...挂了", "有船
+  直接打死了"; the logs show nothing but "returning(100%)", which no fleet is after a fight).
+  Now every reading has to fit the bar itself (`bar_fill`, `hp_agrees` in `scan_ships`): the
+  bar's green fill is measured between its frame's side lines (the frame is found first; a
+  fixed box put the frame's own line into the fill when it was 3 px off; the side lines are
+  the two short runs of green the bar's width apart in the gap under the top line: beside
+  the last fleet's bar the panel's edge is green too), a full bar measures 0.98-1.0, and a
+  reading the bar does not bear out (under the measure by more than 6, over it by more than
+  12, or 100 on a bar under 0.93) is refused, which makes the OCR go on to its next level;
+  with no digits that fit, the bar's own measure is the energy (plus 5 where the fill ends
+  under the digits and measures short, by up to 10). The log says "S4 energy: read '352',
+  which its bar (filled to 31%) does not bear out; taken as 31%". The bar can be wrong too:
+  a plain "100%" read at two levels on a bar measured 0.85 or more stays 100; with no bar
+  made out (or a measure that fails) the digits count as before, but a 100 only as written or
+  as its known misreads ("100", "1005", "130%"), not any three digits; an inside that is
+  neither green from the left nor dark is no bar this measures. The fill is green at 21% as
+  at 100% (jx). `sft` is a float on the desktops: an index or a range bound made of it needs
+  an `int()`. Tested on the saved pages, on the phone's own bar picture with the phone's
+  Python, and on bars cut from it; not yet seen on a run's scans, so watch the first one for
+  "energy:" lines on fleets that are plainly full.
 - The fortress page does not take every scroll gesture: nothing moves, as at the page's end. On
   jx one up-scroll in 17 from the first screen in the runs' logs (15 of 257), 9 of about 55
   gestures in a probe that scrolled up and down 23 times in a row (2026-12-01). "Nothing moved"

@@ -189,6 +189,13 @@ SHIP_LAYOUT = {
     "hp_bar_dy": -19,       # status text center -> hp bar center, y
     "hp_bar_half_w": 24,
     "hp_bar_half_h": 7,
+    "hp_frame_half_w": 30,  # the box the bar's frame is looked for in (bar_fill): the bar and 6 px around
+    "hp_frame_half_h": 12,
+    "hp_full_fill": 0.93,   # a bar filled this far is a full one (a full bar measures 0.98-1.0, one at 95% 0.95)
+    "hp_over_fill": 12,     # points a reading may be over the bar's measure: where the fill ends under the
+                            # digits the measure is short, by 10 on one of the phone's pictures
+    "hp_under_fill": 6,     # ... and under it
+    "hp_plain_100": 0.85,   # a bar measured this full is 100 when the digits say a plain "100%" twice
     # the "n/25" action counter: its text starts right of the scroll icon (which ends 34 left of
     # the base center) and "25/25" ends 11 right of it; the "?" button begins 16 right. The box
     # leaves both out: with the icon in it the counter read "12/25" for 2/25 on the phone
@@ -438,12 +445,28 @@ ACTIONS_RE = re.compile(r"(\d{1,3})/(\d{1,3})")     # "2/25"; more than the maxi
 def hp_value(txt):
     """The hp (0-100) an OCR reading of the hp bar stands for, or None for noise ("1 2 3 21 22").
     1-2 digits are taken as read; three digits can only be 100 (a 0 misread: "130%", "800%8");
-    a reading that starts with 100 ("100%3", "1005": the % misread) is 100 too."""
+    a reading that starts with 100 ("100%3", "1005": the % misread) is 100 too.
+    A 100 from here is a guess, not a reading: the OCR's first, brightest level often returns
+    scattered digits ("3  5   2 2" on a bar that says 67%), and when three of them come out the
+    bar passes for full. scan_ships takes a reading only when the bar itself agrees (hp_agrees)."""
     t = txt.replace(" ", "")
     m = re.fullmatch(r"(\d{1,3})%?", t) or re.match(r"(\d{3})%", t)
     if m:
         return 100 if len(m.group(1)) == 3 else int(m.group(1))
     return 100 if t.startswith("100") else None
+
+
+def hp_agrees(hp, fill):
+    """An hp read from the bar's digits fits the bar itself: `fill` is how far the bar is filled
+    (bar_fill: 0..1). The digits lie between a little under the bar's measure and somewhat over
+    it (where the fill ends under the digits it measures short); 100 fits a full bar only
+    (hp_full_fill), which also takes the 93-99 its measure may stand for."""
+    bar = round(fill * 100)
+    if hp < bar - SHIP_LAYOUT["hp_under_fill"]:
+        return False
+    if fill >= SHIP_LAYOUT["hp_full_fill"]:
+        return True
+    return hp < 100 and hp <= bar + SHIP_LAYOUT["hp_over_fill"]
 
 
 OCR_CONFUSIONS = {frozenset("38"), frozenset("40"), frozenset("59")}   # tesseract on the zone title font
@@ -873,6 +896,64 @@ class ZoneExplore:
             log(f"OCR failed for this box ({e})")
             return ""
 
+    def bar_fill(self, color, cx, cy):
+        """How far the energy bar around logical (cx, cy) is filled, 0..1, or None when no bar
+        is made out there (a fleet under repair shows a countdown instead). The bar is a green
+        frame, a dark gap, and inside it a bright green fill from the left, as long as the
+        energy (green at 21% as at 100%); the digits on it are yellow. The frame is found
+        first (its place varies by a few px between screens: a fixed box took the frame's own
+        line for the fill when it was 3 px off), then the fill's right end between its side
+        lines. Where the fill ends under the digits few of its pixels show and the measure is
+        short, by up to 10 points; a full bar measures 0.98-1.0 (the saved pages: 100, 95, 78,
+        79, 96, 91 as 99-100, 95, 78, 80, 95, 92; the phone's 67% as 67)."""
+        sft = self.sft                                      # (a float on the desktops)
+        x1 = max(0, int((cx - SHIP_LAYOUT["hp_frame_half_w"]) * sft))
+        y1 = max(0, int((cy - SHIP_LAYOUT["hp_frame_half_h"]) * sft))
+        p = color[y1:int((cy + SHIP_LAYOUT["hp_frame_half_h"]) * sft),
+                  x1:int((cx + SHIP_LAYOUT["hp_frame_half_w"]) * sft), :3].astype(int)
+        h, w = p.shape[:2]
+        if h < 10 * sft or w < 30 * sft:
+            return None
+        r, g, b = p[..., 0], p[..., 1], p[..., 2]
+        green = (g > 130) & (r < 130) & (g - r > 50)       # the frame and the fill (the digits: r high)
+        wide = 2 * SHIP_LAYOUT["hp_bar_half_w"] * sft       # the bar's width
+        # the frame's top and bottom lines: rows green nearly all the way across the bar
+        runs = [int(np.max(np.diff(np.concatenate(([-1], np.nonzero(~row)[0], [w]))) - 1)) for row in green]
+        lines = [y for y, run in enumerate(runs) if run >= 0.75 * wide]
+        if len(lines) < 2 or lines[-1] - lines[0] < 8 * sft:
+            return None
+        top, bottom = lines[0], lines[-1]
+        # the rows of the gap under the top line: the frame's two side lines are green in them
+        # and little else (a soft second row of the top line has green in patches; beside the
+        # last fleet's bar the panel's own edge is green too). In each such row the side lines
+        # are the two short runs of green that stand the bar's width apart, the nearest two
+        lefts, rights = [], []
+        for y in range(top + 1, min(bottom, top + int(6 * sft))):
+            xs = np.nonzero(green[y])[0]
+            if y in lines or len(xs) < 2 or len(xs) > 0.25 * w:
+                continue
+            cuts = np.nonzero(np.diff(xs) > 1)[0]
+            runs_ = [(int(a[0]), int(a[-1])) for a in np.split(xs, cuts + 1)]
+            pairs = [(b[0] - a[1], a[1], b[0]) for i, a in enumerate(runs_) for b in runs_[i + 1:]
+                     if a[1] - a[0] < 5 * sft and b[1] - b[0] < 5 * sft and 0.8 * wide <= b[0] - a[1] <= 1.05 * wide]
+            if pairs:
+                _, left, right = min(pairs)
+                lefts.append(left)
+                rights.append(right)
+        if not lefts:
+            return None
+        xl, xr = int(np.median(lefts)), int(np.median(rights))     # the side lines' inner edges
+        quarter = (bottom - top) // 4
+        inside = np.s_[top + quarter:bottom - quarter + 1, xl + 1:xr]
+        fill = np.nonzero(green[inside].sum(axis=0) >= 2)[0]
+        if len(fill) == 0 or fill.min() > 6 * sft:
+            # no fill at the left end: an empty bar when its inside is seen dark, else not a bar
+            # this can measure (a fill of another colour, something on it)
+            dark = (r[inside] + g[inside] + b[inside]) < 200
+            return 0.0 if dark.mean() > 0.6 else None
+        lo = int(fill.min())                                # the gap between a side line and the fill
+        return float(min(1.0, max(0.0, (fill.max() - lo + 1) / max(1, (xr - xl - 1) - 2 * lo))))
+
     # ------------------------------------------------------------------ coins
     def read_coins(self):
         """The balance of 幻想币 on the open 仓库 page: the count under the coin's icon, or None
@@ -1242,10 +1323,50 @@ class ZoneExplore:
             for name, px, py, conf in status_pts:
                 if abs(px - sx) < SHIP_LAYOUT["spacing"] / 2 and abs(py - sy) < 30 and conf > best:
                     status, best = name, conf
+            # the digits on the bar, checked against the bar itself: the OCR returns scattered
+            # digits now and then, three of them pass for "100", and a fleet read full is sent
+            # out again without a repair (jx: 18 fleets back from an attack were read 100% in
+            # two days; 15 of them did not survive the next one)
+            try:
+                fill = self.bar_fill(color, sx, sy + SHIP_LAYOUT["hp_bar_dy"])
+            except Exception as e:              # (a measure that fails is no measure: the digits alone)
+                log(f"S{i + 1} energy bar not measured ({e})")
+                fill = None
+            refused = []
+
+            def fits(t):
+                v = hp_value(t)
+                if v is None:
+                    return False
+                if fill is not None:
+                    ok = hp_agrees(v, fill)
+                else:
+                    # no bar to go by: as before, but a 100 only as it is written or misread
+                    # ("100", "1005", "130%"), not three digits of any kind
+                    plain = t.replace(" ", "")
+                    ok = v < 100 or plain.startswith("100") or re.match(r"\d{3}%", plain) is not None
+                if not ok:
+                    refused.append(t)
+                return ok
+
             txt = self.ocr_digits(color, sx, sy + SHIP_LAYOUT["hp_bar_dy"],
-                                  SHIP_LAYOUT["hp_bar_half_w"], SHIP_LAYOUT["hp_bar_half_h"],
-                                  accept=lambda t: hp_value(t) is not None)
+                                  SHIP_LAYOUT["hp_bar_half_w"], SHIP_LAYOUT["hp_bar_half_h"], accept=fits)
             hp = hp_value(txt) if txt else None
+            how = ""
+            if hp is None and fill is not None:
+                bar = round(fill * 100)
+                if (fill >= SHIP_LAYOUT["hp_plain_100"]
+                        and sum(t.replace(" ", "") in ("100", "100%") for t in refused) >= 2):
+                    hp, how = 100, " (a plain 100% read twice: the bar's measure is the one that is off)"
+                elif fill < SHIP_LAYOUT["hp_full_fill"]:
+                    # no digits that fit: the bar's own measure, which is short under the digits
+                    hp = max(1, min(99, bar + (5 if 25 <= bar <= 70 else 0)))     # (the digits' part of the bar)
+                    how = " (the bar's measure)"
+            if refused:
+                log(f"S{i + 1} energy: read {', '.join(map(repr, refused))}, which "
+                    + (f"its bar (filled to {round(fill * 100)}%) does not bear out" if fill is not None
+                       else "may be 100% or not, with no bar made out to tell")
+                    + f"; taken as {'unknown' if hp is None else f'{hp}%'}{how}")
             if hp is None and self.ocr and status == "idle":    # (ships out show no hp bar)
                 log(f"S{i + 1} hp unreadable (OCR {self.ocr_raw})")
             ships[i + 1] = {"status": status, "idle": status == "idle", "hp": hp, "x": sx, "y": sy}
