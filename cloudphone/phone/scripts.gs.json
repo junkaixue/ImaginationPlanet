@@ -26,7 +26,7 @@
   {"group": "战斗", "id": "circle_dry", "name": "圈Boss 试跑(不挑战)",
    "args": ["boss_fight.py", "--circle", "--dry", "--debug-shots"]},
   {"group": "战斗", "id": "arena", "name": "打死他（竞技场盯着第一名打）",
-   "args": ["arena_fight.py"]},
+   "args": ["arena_fight.py", "--lead", "500"]},
   {"group": "战斗", "id": "arena_dry", "name": "打死他 试跑(不挑战)",
-   "args": ["arena_fight.py", "--dry", "--debug-shots"]}
+   "args": ["arena_fight.py", "--lead", "500", "--dry", "--debug-shots"]}
 ]

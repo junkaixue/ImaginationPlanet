@@ -299,7 +299,11 @@ debugging on in the phone's 开发者选项.
   under 星际玩法. It spends the user's diamonds (3 tickets 200, a refresh of the opponents 50),
   capped per run (`--max-refreshes` 1000, the user's number; `--max-buys` 300): a test run gets small caps and
   `--watch 5` (the user: no waiting in a test; 30 s in a real run), and its output goes to a file on the Mac
-  (`cp.sh try ... > file`: a tool result was lost twice with the log in it). The one to fight is
+  (`cp.sh try ... > file`: a tool result was lost twice with the log in it). How far behind the
+  second may be before the first place is defended (`--lead`) is the user's number too, set in
+  the `args` of gs's list (`cloudphone/phone/scripts.gs.json`), not in the code, whose default
+  is another: a run started by hand decides as the panel's run does only with the list's
+  arguments repeated (`cp.sh try arena_fight.py --lead N ...`). The one to fight is
   told by score, above the middle between his and the next player's: never by his exact
   podium score (the podium and the list differ; he was on the list and refreshed away for it,
   2026-11-30). Numbers are read by digit pictures, not OCR; a score that is not read is kept as
