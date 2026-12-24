@@ -416,6 +416,55 @@ single_find_map = {
     "ZDtZoneTitle": get_image_path("zone/dt_zone_title.png"),   # "禁区寻宝": its page
     "ZDtZoneBless": get_image_path("zone/dt_zone_bless.png"),   # "选择祝福" on the middle button: the day's 跃迁 is made
     "ZDtZoneBack": get_image_path("zone/dt_zone_back.png"),     # "返回" of 禁区寻宝
+    "ZDtMedalTitle": get_image_path("zone/dt_medal_title.png"), # "每日挑战" on the arena page: its five medals lie right of it
+    "ZDtMedalGot": get_image_path("zone/dt_medal_got.png"),     # "已领取" on one of those medals
+    "ZDtArenaShop": get_image_path("zone/dt_arena_shop.png"),   # "商城" under the arena page's shop button
+    "ZDtShopClose": get_image_path("zone/dt_shop_close.png"),   # the X of the shop (pink: the other X pictures score 0.77 at the most)
+    "ZDtShopOnArena": get_image_path("zone/dt_shop_on_arena.png"),# "竞技场" on the shop's tab while it is the open one (yellow)
+    "ZDtShopOnStar": get_image_path("zone/dt_shop_on_star.png"),# "幸运星", the same
+    "ZDtShopOnStore": get_image_path("zone/dt_shop_on_store.png"),# "星际百货", the same
+    "ZDtShopTabArena": get_image_path("zone/dt_shop_tab_arena.png"),# "竞技场" on its tab while another one is open
+    "ZDtShopTabStar": get_image_path("zone/dt_shop_tab_star.png"),# "幸运星", the same
+    "ZDtShopTabStore": get_image_path("zone/dt_shop_tab_store.png"),# "星际百货", the same
+    "ZDtShopLimit": get_image_path("zone/dt_shop_limit.png"),   # "每日限购": the first section of the tabs 竞技场 and 幸运星
+    "ZDtShopDaily": get_image_path("zone/dt_shop_daily.png"),   # "每日折扣": the first section of 星际百货
+    "ZDtShopSupply": get_image_path("zone/dt_shop_supply.png"), # "资源补给": its second section
+    "ZDtShopFree": get_image_path("zone/dt_shop_free.png"),     # "免费" on a shop tile's bar (a tile that was taken is half as bright)
+    "ZDtShopP30m": get_image_path("zone/dt_shop_p30m.png"),     # a tile's price: 30 medals (the 300 of another tile scores 0.98 six px beside its own place)
+    "ZDtShopP300": get_image_path("zone/dt_shop_p300.png"),     # ... 300 diamonds (a 400: 0.89)
+    "ZDtShopP1600": get_image_path("zone/dt_shop_p1600.png"),   # ... 1600 diamonds
+    "ZDtShopP400": get_image_path("zone/dt_shop_p400.png"),     # ... 400 diamonds
+    "ZDtShopP200": get_image_path("zone/dt_shop_p200.png"),     # ... 200 diamonds
+    "ZDtShopPay30m": get_image_path("zone/dt_shop_pay30m.png"), # the number on 购买确认's 购买 for one piece: 30 (another number: 0.86 at the most)
+    "ZDtShopPay300": get_image_path("zone/dt_shop_pay300.png"), # ... 300
+    "ZDtShopPay1600": get_image_path("zone/dt_shop_pay1600.png"),# ... 1600
+    "ZDtShopPay400": get_image_path("zone/dt_shop_pay400.png"), # ... 400 (the 4000 of ten pieces: 0.93, 4 px beside its place)
+    "ZDtShopPay200": get_image_path("zone/dt_shop_pay200.png"), # ... 200
+    "ZDtMainStar": get_image_path("zone/dt_main_star.png"),     # "超级幸运星" label, main page right column
+    "ZDtMainWelfare": get_image_path("zone/dt_main_welfare.png"),# "超值福利" label, main page right column
+    "ZDtStarTitle": get_image_path("zone/dt_star_title.png"),   # "超级幸运星": its page
+    "ZDtStarOnNormal": get_image_path("zone/dt_star_on_normal.png"),# "普通幸运星" on its tab while it is the open one
+    "ZDtStarOnGlory": get_image_path("zone/dt_star_on_glory.png"),# "荣耀幸运星", the same
+    "ZDtStarTabNormal": get_image_path("zone/dt_star_tab_normal.png"),# "普通幸运星" on its tab while the other one is open
+    "ZDtStarTabGlory": get_image_path("zone/dt_star_tab_glory.png"),# "荣耀幸运星", the same
+    "ZDtStarFree": get_image_path("zone/dt_star_free.png"),     # "免费次数" on the free spin's button (the number after it is not read: a 9 scores 0.97 on a 0)
+    "ZDtStarSkip": get_image_path("zone/dt_star_skip.png"),     # "跳过动画" beside its box
+    "ZDtStarSkipOn": get_image_path("zone/dt_star_skip_on.png"),# that box, ticked
+    "ZDtStarClose": get_image_path("zone/dt_star_close.png"),   # the X of 超级幸运星
+    "ZDtWfOnRec": get_image_path("zone/dt_wf_on_rec.png"),      # "推荐商品" on 超值福利's tab while it is the open one (yellow)
+    "ZDtWfOnCard": get_image_path("zone/dt_wf_on_card.png"),    # "至尊卡", the same
+    "ZDtWfOnVip": get_image_path("zone/dt_wf_on_vip.png"),      # "星际特权", the same
+    "ZDtWfOnPay": get_image_path("zone/dt_wf_on_pay.png"),      # "充值", the same
+    "ZDtWfTabRec": get_image_path("zone/dt_wf_tab_rec.png"),    # "推荐商品" on its tab while another one is open
+    "ZDtWfTabCard": get_image_path("zone/dt_wf_tab_card.png"),  # "至尊卡", the same
+    "ZDtWfTabVip": get_image_path("zone/dt_wf_tab_vip.png"),    # "星际特权", the same
+    "ZDtWfTabPay": get_image_path("zone/dt_wf_tab_pay.png"),    # "充值", the same
+    "ZDtWfFree": get_image_path("zone/dt_wf_free.png"),         # "免费" on the free pack's blue button (推荐商品)
+    "ZDtWfGet": get_image_path("zone/dt_wf_get.png"),           # "领取" on a yellow button (至尊卡, 星际特权, 特权+); 0.88 on the grey 已领取
+    "ZDtWfPlus": get_image_path("zone/dt_wf_plus.png"),         # "权益+" on 星际特权
+    "ZDtWfPlusTitle": get_image_path("zone/dt_wf_plus_title.png"),# "特权+": the dialog behind it
+    "ZDtWfGems": get_image_path("zone/dt_wf_gems.png"),         # "购买钻石": the second section of the tab 充值
+    "ZDtWfGemFree": get_image_path("zone/dt_wf_gem_free.png"),  # "免费" on the bar of its first tile
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

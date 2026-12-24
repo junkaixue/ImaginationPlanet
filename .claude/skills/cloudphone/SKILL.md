@@ -313,7 +313,8 @@ debugging on in the phone's 开发者选项.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
   started by the user from the panel and by nothing else: no schedule, no timed start, the
   entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
-  ten steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,challenge,mine,zone,arena`):
+  fourteen steps, each from the main page and back
+  (`--only tv,sign,gift,rank,box,gacha,challenge,mine,zone,arena,medal,shop,star,welfare`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
@@ -329,7 +330,14 @@ debugging on in the phone's 开发者选项.
   fought instead, the best first, each row once (`fought_rows`: no fight was lost on either
   phone yet, so whether a lost row keeps its 挑战 is not known) and a row with no digit read
   too, and the list is refreshed only when it holds nobody to fight any more (the lead is read
-  anew every two fights). Everything resets at 0:00 phone time. What a page shows
+  anew every two fights); then, from the arena page, the five medals of 每日挑战 (fixed places
+  beside the label; each without 已领取 is tapped) and 商城 (the list `SHOP`: on 竞技场 the
+  first 免费 and 1级星核 最大 for medals; on 幸运星 the first 免费; on 星际百货 the tiles for
+  300 and 1600 diamonds, the one for 400 最大, and a row down, under 资源补给, two 免费 and
+  随机骰子 for 200: 6100 diamonds a day); 超级幸运星 (main page, right: 跳过动画 ticked, then
+  免费次数 on its two tabs, ten spins a day each); 超值福利 (main page, right: 推荐商品's first
+  免费, 至尊卡's 领取, 星际特权's 领取 and 权益+ -> 特权+'s 领取, 充值 -> 购买钻石's first tile
+  免费). Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
@@ -355,7 +363,34 @@ debugging on in the phone's 开发者选项.
   that opens nothing means "no ticket, no purchase left" only on the second tap in a row. The
   mine's bricks read all taken or none (one tap takes all): a mixed reading is a banner on a
   已领取 and is never tapped. 禁区寻宝's middle button gets one tap a run, whatever it reads
-  afterwards (a second one would open the blessings, which are the user's). Every drag is made only on the page it is meant for: once (2026-12-24
+  afterwards (a second one would open the blessings, which are the user's). The shop: a tile
+  is known by its place under its section's header and by what its bar shows (免费, a price;
+  from 0.9: a dimmed bar scores 0.95 once the list was dragged), a taken one is dimmed
+  (`shop_tile`: 0.42 of the picture's brightness, with 已领取 or 已兑换 on it); what is paid
+  is read on 购买确认, which does not scroll: the digits on its 购买 for one piece, cut without
+  the bar around them (another price scores 0.86, with the bar 0.91), within 3 px of their
+  place, before 最大. That dialog is the challenges' (`ZDtChLimit`, `ZDtChBuy`, `ZDtChMax`
+  match at 1.00) and closes by a tap beside it. The shop's 随机骰子 is the one dice purchase
+  the user asked for (2026-12-25): dice are not bought anywhere else. 超级幸运星: the number
+  on 免费次数 is not read (a 9 scores 0.97 on a 0) and the button looks the same with no spin
+  left, where a tap on it does nothing: spins go on while a tap brings a gift (its page has
+  炫耀: the box draw's picture matches it) and end after two taps in a row that bring none.
+  超值福利: only a yellow 领取 is tapped (`gets`: the grey 已领取 scores 0.88 on its picture, so
+  colour counts too); 至尊卡 has 激活 for 点券 and 特权+ sells the 权益+ itself. The 充值 tab's
+  tiles sell 点券 for money and diamonds for 点券: nothing is tapped there but the first tile
+  of 购买钻石, and its list is dragged between two columns of tiles, never from a tile. That
+  tab opens where it was left, and a whole drag took its header out at the top once: a
+  section's header is looked for both ways, in steps shorter than the window, and brought in
+  by a drag of the measured length. Its header and its 免费 score 0.87 away from the height
+  they were cut at (the page's pattern shows through and does not move with the list): asked
+  from 0.8, the 免费 told by its place under the header. Tested on jx 2026-12-25 after the
+  day's gifts had been taken by hand while the pages were looked at: the script bought the
+  three tiles left (5,800 diamonds, to the diamond) and read everything else as taken; an
+  untaken medal, a free spin by the script and the welfare buttons before they are taken
+  were not seen by it yet on the phone; `cloudphone/tests/daily_pages_test.py` gives it the
+  pages saved before the gifts were taken (57 readings and ways home, on the Mac and under
+  the phone's Python: without a device the picture search divides by 1 on Linux, so the
+  test puts a stand-in with `ref_sft` 2 in the device's place). Every drag is made only on the page it is meant for: once (2026-12-24
   13:28) the list was not on the screen after 立即前往 (the game had reloaded its main scene: the
   phone's network dropped twice in those minutes, adb with it, and the game's log shows the
   main scene loaded anew each time), and six drags meant for the list moved the main page's

@@ -39,6 +39,23 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             may keep its 挑战), and the list is refreshed only when it holds nobody to fight
             any more. No ticket is bought; the counter of the challenge list ("N/10") says when
             none is left.
+    medal   the arena page's 每日挑战: five medals, one for every two of the day's fights, at fixed
+            places beside the label; each that does not read 已领取 is tapped (the user's rule).
+    shop    the arena page's 商城, its tabs 竞技场 (the page it opens on), 幸运星 and 星际百货: the
+            tiles of SHOP, the user's list. 免费 on a tile's bar is tapped (-> 恭喜获得); a price
+            opens 购买确认 (每日限购 N/M; 最小 - n + 最大; 购买 with the price), bought when the
+            dialog shows the tile's price for one piece, with 最大 first where the list says so.
+            On 竞技场: the first 免费 and 1级星核 (30 medals a piece, 最大). On 幸运星: the first
+            免费. On 星际百货, 每日折扣: 300 and 1600 diamonds (top left, top right; one a day
+            each) and 400 a piece (bottom left, 最大: ten); one row down, 资源补给: the two 免费
+            and 随机骰子 for 200 diamonds. A tile that was taken is dimmed (已领取, 已兑换).
+    star    超级幸运星 (main page, right): 跳过动画 ticked, then 免费次数 on the tabs 普通幸运星
+            and 荣耀幸运星, ten free spins a day each; the gift of a spin closes by a tap beside
+            its 炫耀. The two buttons beside 免费次数 spin for 点券: never tapped.
+    welfare 超值福利 (main page, right): on 推荐商品 the first pack's 免费; on 至尊卡 the card's
+            领取; the strip of tabs scrolls: on 星际特权 每日福利's 领取, then 权益+ -> 特权+: its
+            领取, closed by a tap beside it; on 充值, down the list at 购买钻石, the first tile's
+            免费 (钻石×10, 每日一次). The rest of that tab sells for money.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -47,10 +64,12 @@ day in daily_tasks.json, beside this script (so is the count of the arena's figh
 ticket counter is not read). The day is the game's: it turns at 0:00 Beijing time.
 
 Nothing is bought but the two rows of 星际礼遇 (20 and 100 diamonds; a prompt that does not read
-exactly its price is cancelled), the challenges' tickets (最大 of a day's limit, once a tab) and
-the arena's refreshes. The challenges' 购买确认 has the title and the 购买 of the dialog that sells
-dice (the same pictures match both): its 购买 is tapped only with 每日限购 on it and the
-challenge page's own tabs under it. Dice are never bought.
+exactly its price is cancelled), the challenges' tickets (最大 of a day's limit, once a tab), the
+arena's refreshes and the shop's tiles of SHOP (6100 diamonds and 600 medals a day). 购买确认 has
+the title and the 购买 of the dialog that sells dice in a fight (the same pictures match both):
+its 购买 is tapped only with 每日限购 on it and, under it, the challenge page's own tabs or the
+shop's, there with the tile's own price on the button. Dice are not bought anywhere else: the
+shop's 随机骰子 (200 diamonds, once a day) is the one purchase of dice the user asked for.
 """
 import argparse
 import json
@@ -100,6 +119,27 @@ DT = {
     "mine_tag": (30.0, 20.0, 70.0),     # its 已领取: within this of the label's x, this far above it (from, to)
     "zone_mid_dx": 177.0, "zone_mid_dy": -4.0,      # 禁区寻宝's middle button, from the middle of its 返回
     "zone_mid_box": (-98.0, -20.0, 98.0, 20.0),     # ... its face, around that
+    "label_min_x": 350.0,               # the right column's labels of the main page
+    "medal_dx": (71.0, 140.0, 209.0, 278.0, 347.0),     # the five medals of the arena's 每日挑战, from the
+    "medal_dy": 4.0, "medal_slack": 10.0,               # middle of that label; a 已领取 within this of one is its own
+    "shop_icon_dy": -25.0,              # the arena's shop button, from the middle of its 商城
+    "shop_cols": (111.0, 247.0, 383.0),     # the bars (免费, a price) of a shop row's three tiles
+    "shop_row_dy": 163.0, "shop_row_pitch": 172.5,      # a section's first row of bars under the middle of its
+    "shop_slack": 4.0,                                  # header, and the next rows; a bar within this is the tile's
+                                                        # (found within 1; a 300's bar passes for a 30's 6 beside it)
+    "shop_window": (215.0, 772.0),      # a bar is in sight between these heights (the tabs lie below)
+    "shop_drag": (315.0, 650.0, 315.0, 400.0),          # one drag of the shop's list, between two columns of tiles
+    "shop_blank": (248.0, 700.0),       # beside the shop's 购买确认: closes it (a tile's picture without one)
+    "pay_dx": 8.5, "pay_dy": 21.5, "pay_slack": 3.0,    # the price on 购买确认's button, from the middle of its 购买
+    "star_blank": (60.0, 640.0),        # beside a spin's gift (超级幸运星): closes it
+    "skip_box_dx": 51.0,                # the box of 跳过动画, from the middle of those words
+    "wf_strip_drag": (430.0, 829.0, 180.0, 829.0),      # one drag of 超值福利's tabs: the later ones come in
+    "wf_free_max": (250.0, 420.0),      # the first pack's 免费 (推荐商品) lies left of and above this
+    "wf_plus_blank": (248.0, 60.0),     # beside 特权+ (above it): closes it
+    "wf_list_drag": (166.0, 740.0, 166.0, 300.0),       # one drag of the 充值 tab, between two columns of its tiles
+                                                        # (they sell for money: a gesture is never begun on one)
+    "gem_dx": 17.0, "gem_dy": 186.0, "gem_slack": 8.0,  # the bar of 购买钻石's first tile, from the middle of that header
+    "wf_window": 770.0, "wf_middle": 480.0,     # ... in sight above this height; where a drag brings it to
 }
 LABEL_TH = 0.9              # a main page label, a tab, a title, a button's words
 PRICE_TH = 0.93             # a row's price (20, 100): the 30 of the other currency scores 0.81 on the 20
@@ -145,14 +185,52 @@ MOST_SPREAD = 40            # 最大 is still to be tapped while its face is pur
                             # grey (0 apart) once the number is the most there is
 MINE_LOOKS = 6              # looks at 梦幻矿星 for one plain reading of its bricks
 ZONE_WAIT = 90              # seconds 禁区寻宝 is given to read 选择祝福 after 跃迁 (one tap: the user's rule)
+MEDAL_ROUNDS = 2            # times a medal's place is tapped at most in one run (a tap may be lost)
+MEDAL_WAIT = 40             # seconds the step has for its looks at the arena page (a banner on it passes)
+SHOP_TH = 0.9               # a shop tile's bar (免费, a price): 0.95 on a dimmed one once the list was dragged
+                            # (the tile reads 已领取), another price 0.90 at the most; what is paid is read on
+                            # the dialog (PAY_TH), which does not scroll
+PAY_TH = 0.95               # the price for one piece on 购买确认's button (another: 0.86 at the most)
+SHOP_DRAGS = 6              # drags of the shop's list for a section
+BLIND_DOWN = 2              # drags down a list for a header that is not in sight before the list is gone back
+                            # up for it (a list keeps its place while its page is open, and the 充值 tab's
+                            # from one visit to the next: the header may lie above)
+BLIND_STEP = 300.0          # ... each this long: less than the list's window, so no header is passed over
+STAR_TAPS = 14              # taps on a tab's 免费次数 at most in one run (ten free spins a day, two that bring
+STAR_QUIET = 2              # nothing say they are used up: the button looks the same with none left, and a
+                            # tap on it then does nothing; one may have been lost)
+STAR_WAIT = 8               # seconds a spin's gift is given to come (at once with 跳过动画)
+GET_TH = 0.94               # a yellow 领取 (the grey 已领取 scores 0.88)
+WF_DRAGS = 10               # drags of the 充值 tab for its 购买钻石
+GEMS_TH = 0.8               # that header and its tile's 免费: the page's pattern shows through them and stays
+                            # where it is while the list moves (0.87 at another height; 购买点券, the tab's
+                            # other header, is under 0.75), so the 免费 is told by its place under the header
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
-STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena")
+STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena", "medal", "shop",
+         "star", "welfare")
+# the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
+# header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
+# button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
+SHOP = (
+    ("Arena", "竞技场", (
+        ("ZDtShopLimit", 0, 0, "ZDtShopFree", "免费 (荣誉奖牌)", None, False),
+        ("ZDtShopLimit", 0, 1, "ZDtShopP30m", "1级星核 (30 medals a piece, 最大)", "ZDtShopPay30m", True))),
+    ("Star", "幸运星", (
+        ("ZDtShopLimit", 0, 0, "ZDtShopFree", "免费 (幸运星币)", None, False),)),
+    ("Store", "星际百货", (
+        ("ZDtShopDaily", 0, 0, "ZDtShopP300", "铁块 (300 diamonds)", "ZDtShopPay300", False),
+        ("ZDtShopDaily", 0, 2, "ZDtShopP1600", "高级抽奖券 (1600 diamonds)", "ZDtShopPay1600", False),
+        ("ZDtShopDaily", 2, 0, "ZDtShopP400", "臻品扭蛋 (400 diamonds a piece, 最大)", "ZDtShopPay400", True),
+        ("ZDtShopSupply", 0, 0, "ZDtShopFree", "免费 (免费骰子)", None, False),
+        ("ZDtShopSupply", 0, 1, "ZDtShopFree", "免费 (随机钻石)", None, False),
+        ("ZDtShopSupply", 0, 2, "ZDtShopP200", "随机骰子 (200 diamonds)", "ZDtShopPay200", False))),
+)
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "daily_tasks.json")
 KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept without --debug-shots (the newest)
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
-        "mine_odd", "zone_jump", "zone_odd")
+        "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -328,8 +406,10 @@ class DailyTasks(ArenaFight):
         return (play is not None and label is not None and self.brightness("ZWbPlay", gs, play) >= BRIGHT
                 and not self.visible("ZWbTitle", gs) and not self.visible("ZAutoThrowing", gs))
 
-    def main_label(self, key, gs):
-        """A label of the main page's left column, or None."""
+    def main_label(self, key, gs, right=False):
+        """A label of the main page's left column (`right`: of its right one), or None."""
+        if right:
+            return next((c for c in self.all_at(key, gs) if c.x >= DT["label_min_x"]), None)
         return next((c for c in self.all_at(key, gs) if c.x <= DT["label_max_x"]), None)
 
     def step_home(self, gs):
@@ -357,8 +437,33 @@ class DailyTasks(ArenaFight):
                 self.click(c.x, c.y, 1.5, "取消 (a purchase prompt left open)", force=True)
                 return True
         if self.visible("ZDtBoxShare", gs, LABEL_TH):
-            self.click(*DT["box_blank"], 1.5, "close the ten gifts", force=True)
+            if self.visible("ZDtStarTitle", gs, LABEL_TH):
+                self.click(*DT["star_blank"], 1.5, "close the spin's gift", force=True)
+            else:
+                self.click(*DT["box_blank"], 1.5, "close the ten gifts", force=True)
             return True
+        if self.shop_open(gs):
+            if self.visible("ZDtChLimit", gs, LABEL_TH):
+                self.click(*DT["shop_blank"], 1.5, "close the dialog (商城)", force=True)
+                return True
+            c = self.at("ZDtShopClose", gs)
+            if c is not None and self.shop_plain(gs):       # (not through a popup that is not known)
+                self.click(c.x, c.y, 2.0, "X (商城)", force=True)
+                return True
+            # something else lies on the shop (medals or diamonds ran short?): a prompt's 取消, never its
+            # other button; else what the ways home further down know (a 恭喜获得 without its hint, an X)
+            c = self.at("ZArBuyCancel", gs, MATCH_TH)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "取消 (a prompt on 商城)", force=True)
+                return True
+        if self.visible("ZDtWfPlusTitle", gs, LABEL_TH):
+            self.click(*DT["wf_plus_blank"], 1.5, "close 特权+ (a tap beside it)", force=True)
+            return True
+        if self.star_plain(gs):
+            c = self.at("ZDtStarClose", gs)
+            if c is not None:
+                self.click(c.x, c.y, 2.0, "X (超级幸运星)", force=True)
+                return True
         if self.gacha_dimmed(gs):
             self.click(*DT["gacha_blank"], 1.5, "close the gacha's gifts", force=True)
             return True
@@ -445,14 +550,14 @@ class DailyTasks(ArenaFight):
                 return False
         return False
 
-    def open_from_main(self, label, what, *shown):
-        """Main page -> the page behind the left column's icon `label`; True when one of the
-        pictures `shown` is seen."""
+    def open_from_main(self, label, what, *shown, right=False):
+        """Main page -> the page behind the left column's icon `label` (`right`: the right
+        column's); True when one of the pictures `shown` is seen."""
         for attempt in range(3):
             gs = self.look()[1]
             if any(self.visible(k, gs, LABEL_TH) for k in shown):
                 return True
-            c = self.main_label(label, gs)
+            c = self.main_label(label, gs, right)
             if c is None or not self.on_main(gs):
                 pause(1.0)
                 continue
@@ -1328,6 +1433,568 @@ class DailyTasks(ArenaFight):
             pause(2.0)
         return True
 
+    # ------------------------------------------------------------------ the arena page: its medals, its shop
+    def arena_plain(self, gs):
+        """The arena page with nothing on it: its 挑战, as bright as its picture."""
+        c = self.at("ZArFight", gs, MATCH_TH)
+        return c is not None and self.brightness("ZArFight", gs, c) >= BRIGHT
+
+    def arena_page(self, what):
+        """Main page -> the arena page, for `what`."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_arena():
+            log(f"{what}: the arena page did not open")
+            self.save_debug("adventure")
+            return False
+        return True
+
+    def medals(self, gs):
+        """(the five medals' places, those of them that do not read 已领取) on the arena page;
+        (None, None) when its 每日挑战 is not seen."""
+        title = self.at("ZDtMedalTitle", gs)
+        if title is None:
+            return None, None
+        got = self.all_at("ZDtMedalGot", gs)
+        spots = [Point(title.x + dx, title.y + DT["medal_dy"]) for dx in DT["medal_dx"]]
+        mine = lambda s: any(abs(g.x - s.x) <= DT["medal_slack"] and abs(g.y - s.y) <= DT["medal_slack"] for g in got)
+        return spots, [s for s in spots if not mine(s)]
+
+    def step_medal(self):
+        """每日挑战 on the arena page: a medal for every two of the day's fights, five in all, at
+        fixed places beside the label (the user's rule: tap the places, done when all five read
+        已领取). A place that does not read 已领取 is tapped, MEDAL_ROUNDS times at the most; what
+        a medal looks like before it is taken, and what a tap on one that is not earned yet
+        opens, was not seen."""
+        if not self.arena_page("每日挑战"):
+            return False
+        taps = rounds = 0
+        spots = left = None
+        end = time.monotonic() + MEDAL_WAIT
+        while not self.stop_requested and time.monotonic() < end:
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.arena_plain(gs):
+                pause(1.0)
+                continue
+            read = self.medals(gs)
+            if read[0] is None:
+                pause(1.0)
+                continue
+            spots, left = read              # (only a look that read the medals counts)
+            if not left:
+                log("每日挑战: the five medals read 已领取" + (f" ({taps} taps in this run)" if taps else ""))
+                return True
+            if self.dry_run:
+                log(f"[DRY] 每日挑战: {len(left)} of the five medals do not read 已领取; their places would be tapped")
+                return True
+            if rounds >= MEDAL_ROUNDS:
+                break
+            rounds += 1
+            for s in left:
+                if not self.arena_plain(self.look()[1]):
+                    break                   # (something opened that is not a gift: not tapped through)
+                if not self.click(s.x, s.y, 1.0, "a medal of 每日挑战", force=True):
+                    continue
+                taps += 1
+                if self.wait_seen(("ZWbReward",), 3) is not None:
+                    self.close_reward()
+        log("每日挑战: " + ("its medals are not seen on the arena page" if spots is None
+                          else f"{len(left)} of the five medals do not read 已领取 after {taps} taps "
+                               f"(fewer than ten fights today, or a page lies on the arena's)"))
+        self.save_debug("medal_odd")
+        return False
+
+    def shop_open(self, gs):
+        """The picture of the shop's open tab on the capture (found whatever the dimming), or None."""
+        return self.seen("ZDtShopOnArena", "ZDtShopOnStar", "ZDtShopOnStore", gs=gs, th=LABEL_TH)
+
+    def shop_plain(self, gs):
+        """The shop with nothing on it: its open tab, as bright as its picture."""
+        k = self.shop_open(gs)
+        c = self.at(k, gs) if k else None
+        return c is not None and self.brightness(k, gs, c) >= BRIGHT
+
+    def shop_clear(self):
+        """Whatever lies on the shop is closed without taking it: 购买确认 by a tap beside it, a
+        恭喜获得 by its own tap, a prompt by its 取消. True when the shop is plain again."""
+        for _ in range(4):
+            gs = self.look()[1]
+            if self.shop_plain(gs):
+                return True
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+            elif self.shop_open(gs) and self.visible("ZDtChLimit", gs, LABEL_TH):
+                self.click(*DT["shop_blank"], 1.5, "close the dialog (商城)", force=True)
+            else:
+                c = self.at("ZArBuyCancel", gs, MATCH_TH) if self.shop_open(gs) else None
+                if c is not None:           # (a prompt: 取消, never its other button)
+                    self.click(c.x, c.y, 1.5, "取消 (a prompt on 商城)", force=True)
+                else:
+                    pause(1.0)              # (a gift banner passing)
+        return self.shop_plain(self.look()[1])
+
+    def open_shop(self):
+        """Main page -> the arena page -> 商城 (it opens on its tab 竞技场)."""
+        if not self.arena_page("商城"):
+            return False
+        for attempt in range(3):
+            gs = self.look()[1]
+            if self.shop_open(gs):
+                return True
+            c = self.at("ZDtArenaShop", gs)
+            if c is None or not self.arena_plain(gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y + DT["shop_icon_dy"], 1.5, "商城 (the arena's shop)", force=True)
+            end = time.monotonic() + PAGE_WAIT
+            while time.monotonic() < end:
+                if self.shop_open(self.look()[1]):
+                    return True
+                pause(0.5)
+            log(f"商城: its page is not seen (attempt {attempt + 1})")
+        self.save_debug("shop_odd")
+        return False
+
+    def shop_tile(self, gs, header, row, col, bar):
+        """The tile in `row` and `col` of the section under the picture `header`, by what is on
+        its bar: ("open", where) for the picture `bar` as bright as it was cut; ("taken", where)
+        for the same, dimmed (the tile reads 已领取 or 已兑换); ("away", None) while the header
+        or the row is not in sight; ("other", None) for a bar that shows something else."""
+        h = self.at(header, gs)
+        if h is None:
+            return "away", None
+        x, y = DT["shop_cols"][col], h.y + DT["shop_row_dy"] + row * DT["shop_row_pitch"]
+        top, bottom = DT["shop_window"]
+        if not top <= y <= bottom:
+            return "away", None
+        for c in self.all_at(bar, gs, SHOP_TH):
+            if abs(c.x - x) <= DT["shop_slack"] and abs(c.y - y) <= DT["shop_slack"]:
+                return ("open" if self.brightness(bar, gs, c) >= BRIGHT else "taken"), c
+        return "other", None
+
+    def shop_find(self, header, row, col, bar):
+        """shop_tile on the plain shop, the list dragged until the tile's row is in sight: down
+        the list for a row below the window (and for 资源补给, the second section), back up for
+        a first section that is out of sight; for 资源补给 out of sight, BLIND_DOWN drags down
+        and then back up."""
+        state = "away"
+        blind = 0
+        for drags in range(SHOP_DRAGS + 1):
+            if self.stop_requested or not self.shop_clear():
+                return "away", None
+            gs = self.look()[1]
+            state, c = self.shop_tile(gs, header, row, col, bar)
+            if state == "other":            # (a gift banner on the bar passes: looked at once more)
+                pause(1.5)
+                gs = self.look()[1]
+                state, c = self.shop_tile(gs, header, row, col, bar)
+            if state != "away" or drags == SHOP_DRAGS or not self.shop_plain(gs):
+                return state, c
+            x1, y1, x2, y2 = DT["shop_drag"]
+            h = self.at(header, gs)
+            if h is None:
+                blind += 1
+                if header != "ZDtShopSupply" or blind > BLIND_DOWN:
+                    y1, y2 = y2, y1
+            else:                           # (the row is below the window: by as much as brings it to the middle)
+                y = h.y + DT["shop_row_dy"] + row * DT["shop_row_pitch"]
+                y2 = y1 - min(y1 - y2, max(60.0, y - sum(DT["shop_window"]) / 2))
+            drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+            self.wait_still()
+        return state, None
+
+    def pay_shown(self, gs, pay):
+        """购买 of the shop's 购买确认 on the capture, when the dialog is one that may be bought
+        from: 每日限购 on it, the shop under it, and the picture `pay` (the price for one piece)
+        at its place on the button. None for any other."""
+        buy = self.at("ZDtChBuy", gs)
+        if buy is None or not self.shop_open(gs) or not self.visible("ZDtChLimit", gs, LABEL_TH):
+            return None
+        if any(abs(p.x - buy.x - DT["pay_dx"]) <= DT["pay_slack"] and abs(p.y - buy.y - DT["pay_dy"]) <= DT["pay_slack"]
+               for p in self.all_at(pay, gs, PAY_TH)):
+            return buy
+        return None
+
+    def shop_buy(self, c, what, pay, most):
+        """The tile whose bar is at `c`: its 购买确认, bought when the dialog shows `pay`, the
+        price for one piece, on its 购买, with the shop under it; `most`: 最大 first. True when
+        the gift came. The dialog is left open on a False (shop_clear closes it)."""
+        if not self.click(c.x, c.y, 1.0, f"{what}: its tile", force=True):
+            return False
+        if self.wait_seen(("ZDtChLimit",), CH_DIALOG_WAIT) is None:
+            log(f"商城: {what}: 购买确认 did not open")
+            return False
+        pause(CH_SETTLE)                    # (it slides in)
+        buy = None
+        for look in range(3):               # (a gift banner may cross it)
+            buy = self.pay_shown(self.look()[1], pay)
+            if buy is not None:
+                break
+            pause(0.6)
+        if buy is None:
+            log(f"商城: {what}: 购买确认 does not show that price for one piece, 每日限购 and the shop under it: "
+                f"closed, nothing is bought")
+            return False
+        if most:
+            gs = self.most("ZDtChLimit")
+            buy = self.at("ZDtChBuy", gs) if gs is not None else None
+            if buy is None:
+                log(f"商城: {what}: 最大 did not become the number: closed, nothing is bought")
+                return False
+        self.click(buy.x, buy.y, 1.0, f"购买 ({what})", force=True)
+        return self.take_reward(f"商城: {what}")
+
+    def step_shop(self):
+        """商城, from the arena page: the tiles of SHOP on its three tabs. A tile is known by its
+        place in its section and by what its bar shows (免费, the price); one that is taken is
+        dimmed and left alone, one that shows something else is not tapped."""
+        if not self.open_shop():
+            return False
+        ok = True
+        taken, bought = [], []
+        for key, name, tiles in SHOP:
+            if self.stop_requested:
+                break
+            if not self.open_tab(f"ZDtShopTab{key}", f"ZDtShopOn{key}", f"{name} (the shop's tab)"):
+                ok = False
+                continue
+            for header, row, col, bar, what, pay, most in tiles:
+                if self.stop_requested:
+                    break
+                state, c = self.shop_find(header, row, col, bar)
+                if state == "taken":
+                    log(f"商城 {name}: {what}: taken today already")
+                    continue
+                if state != "open":
+                    log(f"商城 {name}: {what}: " + ("its section is not brought into sight" if state == "away"
+                                                  else "its place shows another tile") + "; nothing is tapped")
+                    self.save_debug("shop_odd")
+                    ok = False
+                    continue
+                if self.dry_run:
+                    log(f"[DRY] 商城 {name}: {what} would be {'bought' if pay else 'taken'}")
+                    continue
+                if pay is None:
+                    done = self.click(c.x, c.y, 1.0, what, force=True) and self.take_reward(f"商城: {what}")
+                else:
+                    done = self.shop_buy(c, what, pay, most)
+                if not done:
+                    self.save_debug("shop_odd")
+                    self.shop_clear()
+                    ok = False
+                    continue
+                (bought if pay else taken).append(what)
+        if not self.dry_run:
+            log(f"商城: {len(taken)} 免费 taken and {len(bought)} tiles bought in this run"
+                + (f" ({'; '.join(bought)})" if bought else ""))
+        return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ 超级幸运星
+    def star_plain(self, gs):
+        """超级幸运星 with nothing on it: its title, as bright as its picture."""
+        c = self.at("ZDtStarTitle", gs)
+        return c is not None and self.brightness("ZDtStarTitle", gs, c) >= BRIGHT
+
+    def skip_box(self, gs):
+        """(the box of 跳过动画, whether it is ticked); (None, None) when the words are not seen."""
+        word = self.at("ZDtStarSkip", gs)
+        if word is None:
+            return None, None
+        box = Point(word.x + DT["skip_box_dx"], word.y)
+        tick = self.at("ZDtStarSkipOn", gs)
+        return box, tick is not None and abs(tick.x - box.x) <= 8 and abs(tick.y - box.y) <= 8
+
+    def tick_skip(self):
+        """跳过动画 ticked (the user's rule: before the spins). A box that is not seen ticked is
+        tapped; True once it is."""
+        for _ in range(3):
+            gs = self.look()[1]
+            box, ticked = self.skip_box(gs)
+            if box is None or not self.star_plain(gs):
+                pause(0.7)
+                continue
+            if ticked:
+                return True
+            self.click(box.x, box.y, 1.0, "跳过动画 (its box)", force=True)
+        return bool(self.skip_box(self.look()[1])[1])
+
+    def spin_free(self, name):
+        """The open tab's free spins: its 免费次数 is tapped while a tap brings a gift (the number
+        on the button is not read; with none left the button is as before and a tap on it does
+        nothing). The gift's page has 炫耀, which shares it: closed by a tap beside it. True when
+        STAR_QUIET taps in a row brought nothing (a dry run: when the button was seen). The two
+        buttons beside it spin for 点券: never tapped."""
+        spins = taps = quiet = 0
+        for _ in range(STAR_TAPS * 4):
+            if self.stop_requested or quiet >= STAR_QUIET or taps >= STAR_TAPS:
+                break
+            gs = self.look()[1]
+            if self.visible("ZDtBoxShare", gs, LABEL_TH):
+                if quiet:                   # (the gift of a tap that was counted as bringing none)
+                    quiet, spins = 0, spins + 1
+                self.click(*DT["star_blank"], 1.0, "close the spin's gift", force=True)
+                continue
+            c = self.at("ZDtStarFree", gs)
+            if c is None or not self.star_plain(gs):
+                pause(0.7)
+                continue
+            if self.dry_run:
+                log(f"[DRY] {name}: 免费次数 would be tapped until a tap brings no gift")
+                return True
+            if not self.click(c.x, c.y, 0.5, f"免费次数 ({name})", force=True):
+                continue
+            taps += 1
+            if self.wait_seen(("ZDtBoxShare",), STAR_WAIT) is None:
+                quiet += 1
+                continue
+            quiet, spins = 0, spins + 1
+        done = quiet >= STAR_QUIET
+        log(f"{name}: {spins} free spins in this run"
+            + ("; none is left" if done else f"; not seen used up after {taps} taps"))
+        if not done:
+            self.save_debug("star_odd")
+        return done
+
+    def step_star(self):
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_from_main("ZDtMainStar", "超级幸运星", "ZDtStarTitle", right=True):
+            log("超级幸运星 did not open")
+            self.save_debug("star_odd")
+            return False
+        if self.dry_run:
+            ticked = self.skip_box(self.look()[1])[1]
+            log("[DRY] 超级幸运星: 跳过动画 is " + ("ticked" if ticked else "not seen ticked; it would be"))
+        elif not self.tick_skip():
+            log("超级幸运星: 跳过动画 is not seen ticked: the spins may play their animation")
+        ok = True
+        for key, name in (("Normal", "普通幸运星"), ("Glory", "荣耀幸运星")):
+            if self.stop_requested:
+                break
+            if not (self.open_tab(f"ZDtStarTab{key}", f"ZDtStarOn{key}", f"{name} (tab)") and self.spin_free(name)):
+                ok = False
+        return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ 超值福利
+    def wf_plain(self, gs):
+        """超值福利 with nothing on it: its ←, as bright as its picture."""
+        c = self.at("ZDtBack", gs)
+        return c is not None and self.brightness("ZDtBack", gs, c) >= BRIGHT
+
+    def gets(self, color, gs):
+        """The yellow 领取 buttons on the capture. The grey 已领取 holds the same two characters
+        (0.88 on the picture): a button counts by its colour as well, and at full brightness."""
+        found = []
+        for c in self.all_at("ZDtWfGet", gs, GET_TH):
+            x, y = int(c.x * self.sft), int(c.y * self.sft)
+            r, g, b = color[max(0, y - 28):y + 28, max(0, x - 70):x + 70, :3].reshape(-1, 3).mean(0)
+            if r - b > 80 and g - b > 50 and self.brightness("ZDtWfGet", gs, c) >= BRIGHT:
+                found.append(c)
+        return found
+
+    def free_pack(self, color, gs):
+        """免费 of the first pack of 推荐商品 (the user's rule: the top left one), while it is offered."""
+        x, y = DT["wf_free_max"]
+        return [c for c in self.lit("ZDtWfFree", gs) if c.x <= x and c.y <= y]
+
+    def gem_free(self, color, gs):
+        """免费 on the first tile of 购买钻石 (钻石×10, 每日一次), while it is offered: a tile that was
+        taken is dimmed. Every other tile of the tab sells for money or 点券."""
+        h = self.at("ZDtWfGems", gs, GEMS_TH)
+        if h is None:
+            return []
+        return [c for c in self.lit("ZDtWfGemFree", gs, GEMS_TH)
+                if abs(c.x - h.x - DT["gem_dx"]) <= DT["gem_slack"] and abs(c.y - h.y - DT["gem_dy"]) <= DT["gem_slack"]]
+
+    def claim(self, what, pick, page, most=3, th=LABEL_TH):
+        """The buttons `pick(color, gs)` finds on the page whose picture `page` is in sight (from
+        the score `th` on) at full brightness: tapped one a look, each followed by its 恭喜获得. True when two looks in
+        a row found none (taken in this run, or before it), or a dry run read the page; False
+        when a gift did not come, a button is still offered after `most` taps or the page is not
+        seen."""
+        taken = quiet = away = 0
+        for _ in range(most * 3 + BANNER_WAIT + 8):
+            if self.stop_requested:
+                return False
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            c = self.at(page, gs, th)
+            if c is None or self.brightness(page, gs, c) < BRIGHT:
+                away += 1
+                if away > BANNER_WAIT:
+                    break
+                pause(1.0)
+                continue
+            found = pick(color, gs)
+            if not found:
+                quiet += 1
+                if quiet >= 2:
+                    log(f"{what}: " + (f"taken ({taken} in this run)" if taken else "nothing is offered (taken today already)"))
+                    return True
+                pause(1.0)
+                continue
+            quiet = 0
+            if self.dry_run:
+                log(f"[DRY] {what}: {len(found)} would be taken")
+                return True
+            if taken >= most:
+                break
+            if not self.click(found[0].x, found[0].y, 1.0, what, force=True):
+                continue
+            if not self.take_reward(what):
+                self.save_debug("wf_odd")
+                return False
+            taken += 1
+        log(f"{what}: " + ("its page is not seen" if away > BANNER_WAIT else f"still offered after {taken} taps"))
+        self.save_debug("wf_odd")
+        return False
+
+    def wf_tab(self, key, name):
+        """The tab `name` of 超值福利. Its strip of tabs is dragged for one that is not in sight:
+        星际特权 and 充值 lie right of the first screen's, 推荐商品 and 至尊卡 left of the last's."""
+        on, tab = f"ZDtWfOn{key}", f"ZDtWfTab{key}"
+        taps = drags = away = 0
+        for _ in range(30):
+            if taps >= 3 or self.stop_requested:
+                break
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.wf_plain(gs):       # (a drag or a tap only on the page it is meant for)
+                away += 1
+                if away > BANNER_WAIT:
+                    break
+                pause(1.0)
+                continue
+            if self.visible(on, gs, LABEL_TH):
+                return True
+            c = self.at(tab, gs)
+            if c is None:
+                if drags >= 4:
+                    break
+                x1, y1, x2, y2 = DT["wf_strip_drag"]
+                if key in ("Rec", "Card"):
+                    x1, x2 = x2, x1
+                drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+                drags += 1
+                self.wait_still()
+                continue
+            self.click(c.x, c.y, 1.5, f"{name} (tab)", force=True)
+            taps += 1
+            end = time.monotonic() + 6
+            while time.monotonic() < end:
+                if self.visible(on, self.look()[1], LABEL_TH):
+                    return True
+                pause(0.5)
+        log(f"超值福利: the tab {name} did not open")
+        self.save_debug("wf_odd")
+        return False
+
+    def wf_plus(self):
+        """权益+ on 星际特权 -> the dialog 特权+: its 每日领取, then closed by a tap beside it (the
+        user's rule). Only a yellow 领取 is tapped there: the dialog also sells the 权益+ itself."""
+        opened = False
+        for attempt in range(3):
+            gs = self.look()[1]
+            if self.visible("ZDtWfPlusTitle", gs, LABEL_TH):
+                opened = True
+                break
+            c = self.at("ZDtWfPlus", gs)
+            if c is None or not self.wf_plain(gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y, 1.5, "权益+", force=True)
+            if self.wait_seen(("ZDtWfPlusTitle",), 6) is not None:
+                opened = True
+                break
+        if not opened:
+            log("星际特权: 权益+ did not open 特权+")
+            self.save_debug("wf_odd")
+            return False
+        ok = self.claim("特权+ 每日领取", self.gets, "ZDtWfPlusTitle", most=1)
+        for _ in range(4):
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+            elif not self.visible("ZDtWfPlusTitle", gs, LABEL_TH):
+                return ok
+            else:
+                self.click(*DT["wf_plus_blank"], 1.5, "close 特权+ (a tap beside it)", force=True)
+        return ok and not self.visible("ZDtWfPlusTitle", self.look()[1], LABEL_TH)
+
+    def wf_vip(self):
+        """The tab 星际特权: 每日福利's 领取, and 权益+'s; the one is tried whatever became of the other."""
+        daily = self.claim("星际特权 每日福利", self.gets, "ZDtWfOnVip")
+        return self.wf_plus() and daily
+
+    def wf_gems(self):
+        """The tab 充值: down its list to 购买钻石, whose first tile is the day's free diamonds. The
+        tiles above sell 点券 for money and the other diamonds for 点券: the list is dragged
+        between two of their columns, and nothing on the tab is tapped but that 免费. The tab
+        opens where it was left: the header is looked for BLIND_DOWN drags down, then back up."""
+        blind = 0
+        for drags in range(WF_DRAGS + 1):
+            if self.stop_requested:
+                return False
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                gs = self.look()[1]
+            if not (self.wf_plain(gs) and self.visible("ZDtWfOnPay", gs, LABEL_TH)):
+                pause(1.0)
+                continue
+            h = self.at("ZDtWfGems", gs, GEMS_TH)
+            if h is not None and h.y + DT["gem_dy"] <= DT["wf_window"]:
+                return self.claim("充值 免费钻石", self.gem_free, "ZDtWfGems", most=1, th=GEMS_TH)
+            if drags < WF_DRAGS:
+                x1, y1, x2, y2 = DT["wf_list_drag"]
+                if h is not None:           # (in sight, its first row not yet: by as much as brings that row
+                    # to the middle; a whole drag took the header out at the top once)
+                    y2 = y1 - min(y1 - y2, max(60.0, h.y + DT["gem_dy"] - DT["wf_middle"]))
+                else:
+                    blind += 1
+                    if blind <= BLIND_DOWN:
+                        y2 = y1 - BLIND_STEP
+                    else:                   # (not below: back up the list)
+                        y1, y2 = y2, y2 + BLIND_STEP
+                drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+                self.wait_still()
+        log("充值: 购买钻石 was not brought into sight")
+        self.save_debug("wf_odd")
+        return False
+
+    def step_welfare(self):
+        """超值福利 (main page, right; the user: 超级福利): the first pack's 免费 on 推荐商品, the
+        card's 领取 on 至尊卡, 每日福利's 领取 and 权益+'s on 星际特权, the free diamonds on 充值."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_from_main("ZDtMainWelfare", "超值福利", "ZDtWfOnRec", "ZDtWfTabRec", "ZDtWfTabVip", right=True):
+            log("超值福利 did not open")
+            self.save_debug("wf_odd")
+            return False
+        parts = (
+            ("Rec", "推荐商品", lambda: self.claim("推荐商品 免费礼包", self.free_pack, "ZDtWfOnRec", most=1)),
+            ("Card", "至尊卡", lambda: self.claim("至尊卡 领取", self.gets, "ZDtWfOnCard")),
+            ("Vip", "星际特权", self.wf_vip),
+            ("Pay", "充值", self.wf_gems),
+        )
+        ok = True
+        for key, name, work in parts:
+            if self.stop_requested:
+                break
+            if not (self.wf_tab(key, name) and work()):
+                ok = False
+        return ok and not self.stop_requested
+
     # ------------------------------------------------------------------ the run
     def one_step(self, name):
         """The step `name`; True when it did what the day asks of it (or had nothing to do)."""
@@ -1407,7 +2074,8 @@ def steps_arg(text):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="每日任务: the day's routine (星球TV, 每日签到, 星际礼遇, the boards' "
                                                  "thumbs, 抽十次, 扭50次, the challenges' sweeps, 梦幻矿星, 禁区寻宝, "
-                                                 "the arena's free tickets)")
+                                                 "the arena's free tickets, its medals and its shop, 超级幸运星's "
+                                                 "free spins, 超值福利's daily gifts)")
     parser.add_argument("--adb", metavar="SERIAL",
                         help="the Android device, e.g. 127.0.0.1:5555 inside the cloud phone")
     parser.add_argument("--delay", type=int, default=0, help="seconds to wait before starting")
