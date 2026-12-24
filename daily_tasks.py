@@ -56,6 +56,25 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             领取; the strip of tabs scrolls: on 星际特权 每日福利's 领取, then 权益+ -> 特权+: its
             领取, closed by a tap beside it; on 充值, down the list at 购买钻石, the first tile's
             免费 (钻石×10, 每日一次). The rest of that tab sells for money.
+    circle  星友圈 (main page, left) -> 圈子建设 -> 建设星友圈: the day's ten builds, the first 免费建设,
+            the others 建设 for diamonds (30, 50, 120, 200, 200, 300 x4), each behind the prompt
+            "是否花费N钻石进行一次星友圈建设?" (确定). With ten made the button is grey: 今日建设:10/10.
+    factory 梦幻星域 (main page, right) -> 生产管理: a list of factories that scrolls. Every 木材厂,
+            采石厂 and 水滴工厂 (three of each): 领取 when its product is ready, then 生产.
+    cat     梦幻星域 -> the purple cat's bubble over the statue -> 猫神圈: the gift box (领取礼盒;
+            明天再来 afterwards), 送礼物 once, 杂货铺 (梦幻商店: on 猫猫 the six kittens for 200 星域币
+            each; on 商品 the first tile's 免费 and the second, 星域币 for 150 diamonds, 最大) and
+            培育室 (带我走 for a cat that is grown; the "+" of an empty floor -> 确定 puts a kitten
+            there).
+    tree    梦幻星域, the tree: the coin bubble on it (the day's 星域币), then its "!!" -> 生命树:
+            every 领取 of a task that is done, then the order row: fifteen orders a day (今日提交:
+            N次). Up to the eighth an order carries a multiple and is submitted (提交) when it
+            pays more than 500 星域币, else refreshed (the arrows: 免费 once, then 5 diamonds more
+            each time up to 50); from the eighth on they are submitted as they come.
+    visit   梦幻星域 -> 排行榜 -> 双人榜 (the board opens on 单人榜 each time): 参观 of the first five
+            pairs, one after the other, each map's 点赞 (bottom right), then 回家.
+    produce 梦幻星域 -> 生产管理 -> 一键生产 -> 一键领取并生产. A 限时礼包 banner comes up on the map
+            now and then: closed by a tap beside it. 返回领地 leads back to the main page.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -65,10 +84,12 @@ ticket counter is not read). The day is the game's: it turns at 0:00 Beijing tim
 
 Nothing is bought but the two rows of 星际礼遇 (20 and 100 diamonds; a prompt that does not read
 exactly its price is cancelled), the challenges' tickets (最大 of a day's limit, once a tab), the
-arena's refreshes and the shop's tiles of SHOP (6100 diamonds and 600 medals a day). 购买确认 has
+arena's refreshes, the shop's tiles of SHOP (6100 diamonds and 600 medals a day), 星友圈's builds
+(1800), 梦幻商店's 星域币 (3000; its kittens cost 星域币) and the refreshes of 生命树's order (1025 on
+jx's first day). 购买确认 has
 the title and the 购买 of the dialog that sells dice in a fight (the same pictures match both):
-its 购买 is tapped only with 每日限购 on it and, under it, the challenge page's own tabs or the
-shop's, there with the tile's own price on the button. Dice are not bought anywhere else: the
+its 购买 is tapped only with 每日限购 on it and, under it, the challenge page's own tabs or a
+shop's (the arena's, 梦幻商店), there with the tile's own price on the button. Dice are not bought anywhere else: the
 shop's 随机骰子 (200 diamonds, once a day) is the one purchase of dice the user asked for.
 """
 import argparse
@@ -80,6 +101,7 @@ import sys
 import time
 
 import cv2
+import numpy as np
 
 from adb_device import AdbLost
 import arena_fight
@@ -88,7 +110,7 @@ from click import drag
 from common import find_all_with_path, get_center_with_path, single_find_map
 from log_helper import log
 from world_boss import PAGE_WAIT
-from zone_explore import Point, pause, MATCH_TH, CONTINUE_TAP_DY, _code_version, PlayedElsewhere
+from zone_explore import Point, pause, MATCH_TH, CONTINUE_TAP_DY, _code_version, PlayedElsewhere, read_bag_count
 
 # Layout in reference logical px, measured on the phone's pages (pages/daily/).
 DT = {
@@ -140,6 +162,27 @@ DT = {
                                                         # (they sell for money: a gesture is never begun on one)
     "gem_dx": 17.0, "gem_dy": 186.0, "gem_slack": 8.0,  # the bar of 购买钻石's first tile, from the middle of that header
     "wf_window": 770.0, "wf_middle": 480.0,     # ... in sight above this height; where a drag brings it to
+    "build_blank": (248.0, 720.0),      # beside 建设星友圈: closes it
+    "realm_blank": (248.0, 730.0),      # beside the 梦幻星域 map's 限时礼包 banner (under it): closes it
+    "manage_dx": -5.0, "manage_dy": -27.0,      # the map's 生产管理 button, from the middle of its label
+    "rank_icon_dy": -23.0,              # ... its 排行榜 button, from the label
+    "fac_band": (35.0, 145.0),          # a factory's 生产 (58) and 领取 (123) lie this far under the middle of its name
+    "fac_min_x": 115.0,                 # ... and right of its picture,
+    "fac_window": 795.0,                # in sight above this height (the bar with 一键生产 lies below)
+    "fac_grip_x": 60.0, "fac_grip_dy": 85.0,    # where a drag of the list begins: on a factory's picture, this far
+                                                # under its title's 前往
+    "cat_box_dy": -40.0,                # 猫神圈's gift box, from the middle of 领取礼盒
+    "cat_send_dx": 6.0, "cat_send_dy": -35.0,   # ... its 送礼物 button, from the label
+    "cat_shop_dy": -22.0,               # ... its 杂货铺 button, from the label
+    "ms_tile_dy": -10.0,                # a tile of 梦幻商店, from the middle of its price
+    "ms_kitten_min_y": 480.0,           # the kittens' rows of its tab 猫猫 lie below this (the last two)
+    "room_blank": (248.0, 740.0),       # beside the 恭喜获得 of a grown cat (培育室): closes it
+    "tree_count": (-144.0, -58.0, -94.0, -36.0),    # the strip that holds "N次）" of 今日提交, from the middle of 提交
+    "tree_coin": (-268.0, 14.0, -219.0, 27.5),      # ... the count under the order's 星域币
+    "tree_refresh": (42.0, -48.0),      # ... the order's refresh arrows
+    "rb_podium_dy": 330.0,              # the podium's 参观 lie less than this under the board's title, the list's more
+    "rb_visit_dy": -16.0,               # a 参观 button, from the middle of its word
+    "like_dy": -25.0,                   # the thumb, from the middle of 点赞
 }
 LABEL_TH = 0.9              # a main page label, a tab, a title, a button's words
 PRICE_TH = 0.93             # a row's price (20, 100): the 30 of the other currency scores 0.81 on the 20
@@ -205,10 +248,38 @@ WF_DRAGS = 10               # drags of the 充值 tab for its 购买钻石
 GEMS_TH = 0.8               # that header and its tile's 免费: the page's pattern shows through them and stays
                             # where it is while the list moves (0.87 at another height; 购买点券, the tab's
                             # other header, is under 0.75), so the 免费 is told by its place under the header
+BUILD_TAPS = 14             # taps on 建设 at most in one run (ten builds a day)
+FAC_KINDS = (("Wood", "木材厂"), ("Stone", "采石厂"), ("Water", "水滴工厂"))   # the factories started one by one
+FAC_DRAGS = 10              # drags down the list of factories at most
+FAC_STEP = 280.0            # ... each this long (a row and a half)
+FAC_MOVED = 2.0             # the list moved when two looks differ by this much on average (a timer's seconds: less)
+FAC_TRIES = 2               # taps a 生产 or a 领取 gets before it is left (no material, a full store: it stays)
+MS_KITTENS = 8              # kittens bought at most in one run (six a day)
+ROOM_TAPS = 10              # taps on 带我走, on an empty floor or on 确定 at most in one run (three floors)
+TREE_GETS = 30              # 领取 of 生命树's tasks at most in one run
+TREE_SUBMITS = 15           # orders submitted a day (the user's number)
+TREE_PLAIN = 8              # ... from this many on they carry no multiple and are submitted as they come
+TREE_COINS = 500            # before that, an order is submitted when it pays more 星域币 than this
+TREE_REFRESHES = 60         # refreshes of the order at most in one run (26 on jx's first day: one free, then 5
+                            # diamonds more each time up to 50)
+TREE_ROW = (-340.0, -30.0, -60.0, 35.0)     # the order's cells and what it asks for, from the middle of 提交: what
+TREE_ROW_MOVED = 2.0        # changes with a new order (two looks at it differ by this much on average),
+TREE_ROW_WAIT = 6           # waited for this many seconds after a 提交 or a refresh before the row is read again
+TREE_COIN_SCALES = (1.2, 1.25, 1.3)     # the order's count is read_bag_count's "×N" at four fifths of the size:
+                                        # read on the strip enlarged, and taken when all three sizes agree
+TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9, "margin": 0.08}
+# (read_tree_count: a row of the sheet is "N次）" 100 x 44 px; its digits take the first 27 px, 49 for two;
+# the rest has to lie where the row's does; the digits' overlap decides: 0.97 at the least on 46 pages of jx
+# with the right row, 0.86 at the most with another)
+VISITS = 5                  # pairs of 双人榜 visited and liked (the user's number)
+LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
+                            # the like is given (193, 192, 189); the thumb itself is white in both
+MAP_WAIT = 14               # seconds a bubble of the 梦幻星域 map is looked for (a cloud drifts over it)
+COIN_WAIT = 8               # ... the tree's coins, which are gone for the day once taken
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "star", "welfare")
+         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -230,7 +301,8 @@ STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "daily_tas
 KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept without --debug-shots (the newest)
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
-        "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd")
+        "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -271,6 +343,47 @@ def tickets_read(digits):
     if m is None or int(m.group(1)) > ARENA_TICKETS:
         return None
     return int(m.group(1))
+
+
+_tree_count_masks = None
+
+
+def tree_count_masks():
+    """["N次）" as a mask, for N = 0..15], cut from the sheet ZDtTreeCounts (sixteen rows)."""
+    global _tree_count_masks
+    if _tree_count_masks is None:
+        sheet = cv2.imread(single_find_map["ZDtTreeCounts"], cv2.IMREAD_GRAYSCALE)
+        h, w = TREE_COUNT["cell"]
+        if sheet is None or sheet.shape != (16 * h, w):
+            raise RuntimeError(f"the sheet {single_find_map['ZDtTreeCounts']} is missing or not {w} x {16 * h}")
+        _tree_count_masks = [sheet[n * h:(n + 1) * h] > 127 for n in range(16)]
+    return _tree_count_masks
+
+
+def read_tree_count(patch):
+    """The N of 生命树's "今日提交: N次" in `patch`, the strip after the colon (RGB, the cell's
+    size at the reference scale): 0..15, or None when no row of the sheet fits it clearly. The
+    words are white on a header whose colour changes with the order: the strip is cut in two by
+    a threshold of its own (Otsu), as the sheet's rows were."""
+    h, w = TREE_COUNT["cell"]
+    if patch is None or patch.shape[:2] != (h, w):
+        return None
+    mine = cv2.threshold(np.ascontiguousarray(patch.min(axis=2)), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1] > 127
+    overlap = lambda a, b: np.logical_and(a, b).sum() / max(1, np.logical_or(a, b).sum())
+    scores = []
+    for n, mask in enumerate(tree_count_masks()):
+        d = TREE_COUNT["digits"][n >= 10]
+        best = 0.0
+        for dy in (-2, -1, 0, 1, 2):
+            for dx in (-3, -2, -1, 0, 1, 2, 3):
+                s = np.roll(np.roll(mine, dy, 0), dx, 1)
+                if overlap(s[:, d:], mask[:, d:]) >= TREE_COUNT["rest"]:
+                    best = max(best, overlap(s[:, :d], mask[:, :d]))
+        scores.append((best, n))
+    scores.sort(reverse=True)
+    if scores[0][0] < TREE_COUNT["score"] or scores[0][0] - scores[1][0] < TREE_COUNT["margin"]:
+        return None
+    return scores[0][1]
 
 
 def second_span(rank, top):
@@ -464,6 +577,71 @@ class DailyTasks(ArenaFight):
             if c is not None:
                 self.click(c.x, c.y, 2.0, "X (超级幸运星)", force=True)
                 return True
+        # 星友圈's 建设: its prompt by 取消, its dialog by a tap beside it (the page itself: its ←, further down)
+        if self.visible("ZDtBuildPrompt", gs, LABEL_TH):
+            c = self.at("ZArBuyCancel", gs, MATCH_TH)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "取消 (建设's prompt)", force=True)
+                return True
+        c = self.at("ZDtBuildTitle", gs)
+        if c is not None and self.brightness("ZDtBuildTitle", gs, c) >= BRIGHT:
+            self.click(*DT["build_blank"], 1.5, "close 建设星友圈 (a tap beside it)", force=True)
+            return True
+        # 梦幻星域 and what opens from its map
+        if self.visible("ZDtRealmOffer", gs, LABEL_TH):
+            self.click(*DT["realm_blank"], 1.5, "close the 限时礼包 banner (a tap beside it)", force=True)
+            return True
+        if self.visible("ZDtFacAllTitle", gs, LABEL_TH):
+            c = self.at("ZDtFacAllClose", gs)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "X (一键生产)", force=True)
+                return True
+        if self.ms_open(gs):
+            if self.visible("ZDtChLimit", gs, LABEL_TH):
+                self.click(*DT["shop_blank"], 1.5, "close the dialog (梦幻商店)", force=True)
+                return True
+            c = self.at("ZDtShopClose", gs)
+            if c is not None and self.ms_plain(gs):
+                self.click(c.x, c.y, 2.0, "X (梦幻商店)", force=True)
+                return True
+            c = self.at("ZArBuyCancel", gs, MATCH_TH)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "取消 (a prompt on 梦幻商店)", force=True)
+                return True
+        if self.visible("ZDtRoomOk", gs, LABEL_TH):         # (the kitten dialog: by its X, nothing placed)
+            c = self.at("ZDtTreeClose", gs)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "X (the kitten dialog)", force=True)
+                return True
+        c = self.at("ZDtRoomBack", gs)
+        if c is not None:
+            if self.brightness("ZDtRoomBack", gs, c) < BRIGHT:      # (a grown cat's 恭喜获得 lies on 培育室)
+                self.click(*DT["room_blank"], 1.5, "close the grown cat's 恭喜获得", force=True)
+            else:
+                self.click(c.x, c.y, 2.0, "返回猫神圈", force=True)
+            return True
+        if self.tree_plain(gs):
+            c = self.at("ZDtTreeClose", gs)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "X (生命树)", force=True)
+                return True
+        if self.visible("ZDtRbTitle", gs, LABEL_TH):
+            c = self.at("ZDtShopClose", gs)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "X (排行榜 of 梦幻星域)", force=True)
+                return True
+        c = self.at("ZDtVisitHome", gs)
+        if c is not None and self.visible("ZDtVisitLike", gs, LABEL_TH):
+            self.click(c.x, c.y + DT["icon_dy"], 3.0, "回家 (from a map that is visited)", force=True)
+            return True
+        if self.cat_plain(gs):
+            c = self.at("ZDtCatExit", gs)
+            self.click(c.x, c.y - 20.0, 2.5, "退出 (猫神圈)", force=True)
+            return True
+        if self.realm_plain(gs):
+            c = self.at("ZDtRealmHome", gs)
+            self.click(c.x, c.y - 20.0, 3.0, "返回领地", force=True)
+            return True
         if self.gacha_dimmed(gs):
             self.click(*DT["gacha_blank"], 1.5, "close the gacha's gifts", force=True)
             return True
@@ -552,23 +730,30 @@ class DailyTasks(ArenaFight):
 
     def open_from_main(self, label, what, *shown, right=False):
         """Main page -> the page behind the left column's icon `label` (`right`: the right
-        column's); True when one of the pictures `shown` is seen."""
-        for attempt in range(3):
+        column's); True when one of the pictures `shown` is seen. The gift banners that cross
+        the top of the main page lie on its labels for seconds: the plain page is waited for."""
+        taps = 0
+        end = time.monotonic() + BANNER_WAIT + 4
+        while taps < 3 and not self.stop_requested:
             gs = self.look()[1]
             if any(self.visible(k, gs, LABEL_TH) for k in shown):
                 return True
             c = self.main_label(label, gs, right)
             if c is None or not self.on_main(gs):
+                if time.monotonic() >= end:
+                    break
                 pause(1.0)
                 continue
             self.click(c.x, c.y + DT["icon_dy"], 1.5, what, force=True)
-            end = time.monotonic() + PAGE_WAIT
-            while time.monotonic() < end:
+            taps += 1
+            shown_by = time.monotonic() + PAGE_WAIT
+            while time.monotonic() < shown_by:
                 gs = self.look()[1]
                 if any(self.visible(k, gs, LABEL_TH) for k in shown):
                     return True
                 pause(0.5)
-            log(f"{what}: its page is not seen (attempt {attempt + 1})")
+            log(f"{what}: its page is not seen (tap {taps})")
+            end = time.monotonic() + BANNER_WAIT + 4
         return False
 
     def open_tab(self, tab, title, what):
@@ -1518,24 +1703,26 @@ class DailyTasks(ArenaFight):
         c = self.at(k, gs) if k else None
         return c is not None and self.brightness(k, gs, c) >= BRIGHT
 
-    def shop_clear(self):
+    def shop_clear(self, plain=None, opened=None):
         """Whatever lies on the shop is closed without taking it: 购买确认 by a tap beside it, a
-        恭喜获得 by its own tap, a prompt by its 取消. True when the shop is plain again."""
+        恭喜获得 by its own tap, a prompt by its 取消. True when the shop is plain again. `plain`
+        and `opened`: the same for another shop with this dialog (梦幻商店: ms_plain, ms_open)."""
+        plain, opened = plain or self.shop_plain, opened or self.shop_open
         for _ in range(4):
             gs = self.look()[1]
-            if self.shop_plain(gs):
+            if plain(gs):
                 return True
             if self.visible("ZWbReward", gs):
                 self.close_reward()
-            elif self.shop_open(gs) and self.visible("ZDtChLimit", gs, LABEL_TH):
-                self.click(*DT["shop_blank"], 1.5, "close the dialog (商城)", force=True)
+            elif opened(gs) and self.visible("ZDtChLimit", gs, LABEL_TH):
+                self.click(*DT["shop_blank"], 1.5, "close the dialog (购买确认)", force=True)
             else:
-                c = self.at("ZArBuyCancel", gs, MATCH_TH) if self.shop_open(gs) else None
+                c = self.at("ZArBuyCancel", gs, MATCH_TH) if opened(gs) else None
                 if c is not None:           # (a prompt: 取消, never its other button)
-                    self.click(c.x, c.y, 1.5, "取消 (a prompt on 商城)", force=True)
+                    self.click(c.x, c.y, 1.5, "取消 (a prompt on the shop)", force=True)
                 else:
                     pause(1.0)              # (a gift banner passing)
-        return self.shop_plain(self.look()[1])
+        return plain(self.look()[1])
 
     def open_shop(self):
         """Main page -> the arena page -> 商城 (it opens on its tab 竞技场)."""
@@ -1607,46 +1794,48 @@ class DailyTasks(ArenaFight):
             self.wait_still()
         return state, None
 
-    def pay_shown(self, gs, pay):
+    def pay_shown(self, gs, pay, under=None):
         """购买 of the shop's 购买确认 on the capture, when the dialog is one that may be bought
-        from: 每日限购 on it, the shop under it, and the picture `pay` (the price for one piece)
-        at its place on the button. None for any other."""
+        from: 每日限购 on it, the shop under it (`under`: another shop's page, as ms_open), and
+        the picture `pay` (the price for one piece) at its place on the button. None for any
+        other."""
         buy = self.at("ZDtChBuy", gs)
-        if buy is None or not self.shop_open(gs) or not self.visible("ZDtChLimit", gs, LABEL_TH):
+        if buy is None or not (under or self.shop_open)(gs) or not self.visible("ZDtChLimit", gs, LABEL_TH):
             return None
         if any(abs(p.x - buy.x - DT["pay_dx"]) <= DT["pay_slack"] and abs(p.y - buy.y - DT["pay_dy"]) <= DT["pay_slack"]
                for p in self.all_at(pay, gs, PAY_TH)):
             return buy
         return None
 
-    def shop_buy(self, c, what, pay, most):
+    def shop_buy(self, c, what, pay, most, under=None, where="商城"):
         """The tile whose bar is at `c`: its 购买确认, bought when the dialog shows `pay`, the
-        price for one piece, on its 购买, with the shop under it; `most`: 最大 first. True when
-        the gift came. The dialog is left open on a False (shop_clear closes it)."""
+        price for one piece, on its 购买, with the shop under it (`under`, `where`: another
+        shop's page and name); `most`: 最大 first. True when the gift came. The dialog is left
+        open on a False (shop_clear closes it)."""
         if not self.click(c.x, c.y, 1.0, f"{what}: its tile", force=True):
             return False
         if self.wait_seen(("ZDtChLimit",), CH_DIALOG_WAIT) is None:
-            log(f"商城: {what}: 购买确认 did not open")
+            log(f"{where}: {what}: 购买确认 did not open")
             return False
         pause(CH_SETTLE)                    # (it slides in)
         buy = None
         for look in range(3):               # (a gift banner may cross it)
-            buy = self.pay_shown(self.look()[1], pay)
+            buy = self.pay_shown(self.look()[1], pay, under)
             if buy is not None:
                 break
             pause(0.6)
         if buy is None:
-            log(f"商城: {what}: 购买确认 does not show that price for one piece, 每日限购 and the shop under it: "
+            log(f"{where}: {what}: 购买确认 does not show that price for one piece, 每日限购 and the shop under it: "
                 f"closed, nothing is bought")
             return False
         if most:
             gs = self.most("ZDtChLimit")
             buy = self.at("ZDtChBuy", gs) if gs is not None else None
             if buy is None:
-                log(f"商城: {what}: 最大 did not become the number: closed, nothing is bought")
+                log(f"{where}: {what}: 最大 did not become the number: closed, nothing is bought")
                 return False
         self.click(buy.x, buy.y, 1.0, f"购买 ({what})", force=True)
-        return self.take_reward(f"商城: {what}")
+        return self.take_reward(f"{where}: {what}")
 
     def step_shop(self):
         """商城, from the arena page: the tiles of SHOP on its three tabs. A tile is known by its
@@ -1789,13 +1978,8 @@ class DailyTasks(ArenaFight):
     def gets(self, color, gs):
         """The yellow 领取 buttons on the capture. The grey 已领取 holds the same two characters
         (0.88 on the picture): a button counts by its colour as well, and at full brightness."""
-        found = []
-        for c in self.all_at("ZDtWfGet", gs, GET_TH):
-            x, y = int(c.x * self.sft), int(c.y * self.sft)
-            r, g, b = color[max(0, y - 28):y + 28, max(0, x - 70):x + 70, :3].reshape(-1, 3).mean(0)
-            if r - b > 80 and g - b > 50 and self.brightness("ZDtWfGet", gs, c) >= BRIGHT:
-                found.append(c)
-        return found
+        return [c for c in self.all_at("ZDtWfGet", gs, GET_TH)
+                if self.yellow(color, c) and self.brightness("ZDtWfGet", gs, c) >= BRIGHT]
 
     def free_pack(self, color, gs):
         """免费 of the first pack of 推荐商品 (the user's rule: the top left one), while it is offered."""
@@ -1995,6 +2179,813 @@ class DailyTasks(ArenaFight):
                 ok = False
         return ok and not self.stop_requested
 
+    # ------------------------------------------------------------------ 星友圈: 圈子建设
+    def yellow(self, color, c, half=(35.0, 14.0)):
+        """The button whose words are at `c` is yellow: not the grey of one that is used up, nor
+        the blue of another kind. Its face around the words, in the capture's colours."""
+        x, y = int(c.x * self.sft), int(c.y * self.sft)
+        w, h = int(half[0] * self.sft), int(half[1] * self.sft)
+        patch = color[max(0, y - h):y + h, max(0, x - w):x + w, :3]
+        if patch.size == 0:
+            return False
+        r, g, b = patch.reshape(-1, 3).mean(0)
+        return r - b > 80 and g - b > 50
+
+    def step_circle(self):
+        """星友圈 (main page, left) -> 圈子建设 -> 建设星友圈: the day's ten builds (the user's rule: all
+        of them). The first is 免费建设; the others cost diamonds (30, 50, 120, 200, 200, then
+        300 four times: 1800 a day), each behind a prompt, which is confirmed only when it reads
+        "...钻石进行一次星友圈建设?". With the ten made the button is grey and 今日建设 reads 10/10."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_from_main("ZCbCircle", "星友圈", "ZDtCircleBuild"):
+            log("星友圈 did not open")
+            self.save_debug("circle_odd")
+            return False
+        builds = paid = taps = odd = 0
+        for _ in range(BUILD_TAPS * 4):
+            if self.stop_requested or taps >= BUILD_TAPS or odd > BANNER_WAIT:
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if self.at("ZArBuyOk", gs, MATCH_TH) is not None:       # a prompt
+                if self.dry_run or not self.prompt_exact("ZDtBuildPrompt"):
+                    if not self.dry_run:
+                        log("圈子建设: the prompt does not read ...钻石进行一次星友圈建设?: cancelled, nothing is bought")
+                        self.save_debug("circle_odd")
+                    self.press("ZArBuyCancel", "取消 (建设's prompt)", gone="ZArBuyCancel")
+                    if not self.dry_run:
+                        return False
+                    continue
+                if not self.press("ZArBuyOk", "确定 (a build for diamonds)", gone="ZArBuyOk"):
+                    log("圈子建设: 确定 did not close the prompt (no diamonds left?): cancelled")
+                    self.press("ZArBuyCancel", "取消 (建设's prompt)", gone="ZArBuyCancel")
+                    return False
+                if not self.take_reward("圈子建设 (for diamonds)"):
+                    self.save_debug("circle_odd")
+                    return False
+                builds, paid = builds + 1, paid + 1
+                continue
+            title = self.at("ZDtBuildTitle", gs)
+            if title is None:
+                c = self.at("ZDtCircleBuild", gs)
+                if c is not None and self.brightness("ZDtCircleBuild", gs, c) >= BRIGHT:
+                    self.click(c.x, c.y + DT["icon_dy"], 1.5, "圈子建设", force=True)
+                else:
+                    odd += 1
+                    pause(1.0)
+                continue
+            if self.brightness("ZDtBuildTitle", gs, title) < BRIGHT:
+                odd += 1
+                pause(1.0)
+                continue
+            free = self.lit("ZDtBuildFree", gs)
+            pay = self.at("ZDtBuildPay", gs)
+            if not free and (pay is None or not self.yellow(color, pay)):
+                full = self.visible("ZDtBuildFull", gs, LABEL_TH)
+                if pay is None and not full:                # (the dialog is still coming in)
+                    odd += 1
+                    pause(0.7)
+                    continue
+                log(f"圈子建设: the day's builds are made ({'今日建设 10/10' if full else 'the button is grey'}); "
+                    f"{builds} in this run, {paid} of them for diamonds")
+                self.click(*DT["build_blank"], 1.5, "close 建设星友圈 (a tap beside it)", force=True)
+                return True
+            if self.dry_run:
+                log("[DRY] 圈子建设: " + ("免费建设 would be tapped" if free else "建设 for diamonds would be tapped")
+                    + ", and so on up to the day's ten")
+                self.click(*DT["build_blank"], 1.5, "close 建设星友圈 (a tap beside it)", force=True)
+                return True
+            taps += 1
+            if free:
+                if self.click(free[0].x, free[0].y, 1.0, "免费建设", force=True) and self.take_reward("免费建设"):
+                    builds += 1
+                continue
+            self.click(pay.x, pay.y, 1.0, "建设 (for diamonds)", force=True)
+            if self.wait_seen(("ZArBuyOk", "ZWbReward"), 4) is None:
+                odd += 1
+        log(f"圈子建设: left before the day's ten were seen made; {builds} builds in this run, {paid} for diamonds")
+        self.save_debug("circle_odd")
+        return False
+
+    # ------------------------------------------------------------------ 梦幻星域: the map
+    def realm_plain(self, gs):
+        """The 梦幻星域 map (our own) with nothing on it: 生产管理 and 返回领地, as bright as their
+        pictures."""
+        c = self.at("ZDtRealmManage", gs)
+        return (c is not None and self.brightness("ZDtRealmManage", gs, c) >= BRIGHT
+                and self.visible("ZDtRealmHome", gs, LABEL_TH))
+
+    def realm_clear(self):
+        """What comes up on the map by itself is closed: the 限时礼包 banner (it sells for 点券:
+        a tap beside it, the user's rule), a 恭喜获得. True on the plain map."""
+        for _ in range(6):
+            gs = self.look()[1]
+            if self.realm_plain(gs):
+                return True
+            if self.visible("ZContinueHint", gs):
+                self.close_reward()
+            elif self.visible("ZDtRealmOffer", gs, LABEL_TH):
+                self.click(*DT["realm_blank"], 1.5, "close the 限时礼包 banner (a tap beside it)", force=True)
+            else:
+                pause(1.0)
+        return self.realm_plain(self.look()[1])
+
+    def open_realm(self, what):
+        """Main page -> 梦幻星域 (right column), for `what`: the map opens at the tree, the cat
+        statue and the left column's buttons, wherever it was left."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_from_main("ZDtMainRealm", "梦幻星域", "ZDtRealmManage", right=True) or not self.realm_clear():
+            log(f"{what}: the 梦幻星域 map did not open")
+            self.save_debug("realm_odd")
+            return False
+        return True
+
+    def map_spot(self, key, wait=MAP_WAIT):
+        """The map's picture `key` on the plain map, looked for up to `wait` seconds: the bubbles
+        over the tree and the statue bob, and the clouds that drift over the map hide one for a
+        while. None when it did not show."""
+        end = time.monotonic() + wait
+        while not self.stop_requested:
+            gs = self.look()[1]
+            c = self.at(key, gs)
+            if c is not None and self.realm_plain(gs):
+                return c
+            if time.monotonic() >= end:
+                return None
+            if not self.realm_plain(gs):
+                self.realm_clear()
+            else:
+                pause(0.8)
+        return None
+
+    def from_map(self, key, what, shown, dx=0.0, dy=0.0):
+        """A tap on the map's picture `key` (moved by dx, dy) that opens the page known by the
+        picture `shown`; True when that is seen."""
+        for attempt in range(3):
+            if self.visible(shown, self.look()[1], LABEL_TH):
+                return True
+            c = self.map_spot(key)
+            if c is None:
+                break
+            self.click(c.x + dx, c.y + dy, 1.5, what, force=True)
+            if self.wait_seen((shown,), PAGE_WAIT) is not None:
+                return True
+            log(f"{what}: its page is not seen (tap {attempt + 1})")
+        log(f"{what}: not opened from the 梦幻星域 map")
+        self.save_debug("realm_odd")
+        return False
+
+    # ------------------------------------------------------------------ 生产管理
+    def fac_plain(self, gs):
+        """生产管理 with nothing on it: its 一键生产, as bright as its picture."""
+        c = self.at("ZDtFacAll", gs)
+        return c is not None and self.brightness("ZDtFacAll", gs, c) >= BRIGHT
+
+    def fac_buttons(self, color, gs):
+        """[(name, kind, where)] of what the factories of FAC_KINDS in sight offer: kind "take"
+        (领取: a product is ready) or "make" (生产: the factory stands idle), under the factory's
+        title, on its row of tiles. A factory that is producing offers neither."""
+        found = []
+        lo, hi = DT["fac_band"]
+        for key, name in FAC_KINDS:
+            for t in self.all_at(f"ZDtFac{key}", gs):
+                for kind, pic in (("take", "ZDtFacTake"), ("make", "ZDtFacMake")):
+                    for c in self.all_at(pic, gs):
+                        if (t.y + lo <= c.y <= t.y + hi and c.x >= DT["fac_min_x"] and c.y <= DT["fac_window"]
+                                and self.yellow(color, c, (22.0, 9.0))):
+                            found.append((name, kind, c))
+        return sorted(found, key=lambda f: (f[2].y, f[1] != "take"))
+
+    def fac_drag(self, gs):
+        """One step down the list of factories; True when the list moved. The drag begins on a
+        factory's picture (a tile would be picked by a drag that comes out as a tap, 前往 would
+        leave the page), under a title that is in sight."""
+        titles = [t.y for t in self.all_at("ZDtFacGoto", gs) if 250.0 <= t.y + DT["fac_grip_dy"] <= 720.0]
+        y = (max(titles) + DT["fac_grip_dy"]) if titles else 520.0
+        drag(*self.to_real(DT["fac_grip_x"], y), *self.to_real(DT["fac_grip_x"], y - FAC_STEP))
+        self.wait_still()
+        return self.frame_diff(gs, self.look()[1]) >= FAC_MOVED
+
+    def step_factory(self):
+        """梦幻星域 -> 生产管理: every 木材厂, 采石厂 and 水滴工厂 (three of each, down the list) gets
+        its 领取 when a product is ready and then its 生产 (the user's rule). The other factories
+        are left to 一键生产 (step_produce); a factory that is producing is left alone, and so
+        are the red X (it ends a production) and the arrows on a timer (they hurry it for
+        diamonds)."""
+        if not self.open_realm("生产管理") or not self.from_map("ZDtRealmManage", "生产管理", "ZDtFacAll",
+                                                             DT["manage_dx"], DT["manage_dy"]):
+            return False
+        made, taken, would, stuck = [], [], [], []
+        drags = away = 0
+        kinds_seen = set()
+        tried = {}                          # taps on a button of the screen in sight, by its place
+        for _ in range(80):
+            if self.stop_requested or away > BANNER_WAIT:
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.fac_plain(gs):
+                away += 1
+                pause(1.0)
+                continue
+            away = 0
+            here = {name for key, name in FAC_KINDS if self.at(f"ZDtFac{key}", gs) is not None}
+            kinds_seen |= here
+            offers = self.fac_buttons(color, gs)
+            place = lambda kind, c: (kind, round(c.x / 10), round(c.y / 10))
+            fresh = [o for o in offers if tried.get(place(o[1], o[2]), 0) < FAC_TRIES]
+            if fresh and not self.dry_run:
+                name, kind, c = fresh[0]
+                tried[place(kind, c)] = tried.get(place(kind, c), 0) + 1
+                if kind == "take":
+                    if self.click(c.x, c.y, 1.0, f"领取 ({name})", force=True) and self.take_reward(f"{name}: 领取"):
+                        taken.append(name)
+                elif self.click(c.x, c.y, 1.5, f"生产 ({name})", force=True):
+                    made.append(name)       # (counted again below when the button is still there)
+                continue
+            if self.dry_run:
+                would += [f"{name} {'领取' if kind == 'take' else '生产'}" for name, kind, c in offers]
+            else:                           # (what is still offered after FAC_TRIES taps did not take them)
+                stuck += [f"{name} {'领取' if kind == 'take' else '生产'}" for name, kind, c in offers]
+                for name, kind, c in offers:
+                    if kind == "make" and name in made:
+                        made.remove(name)
+            # nothing (more) to do on this screen: on down the list, to its end or past the last kind
+            if drags >= FAC_DRAGS or (len(kinds_seen) == len(FAC_KINDS) and not here) or not self.fac_drag(gs):
+                break
+            drags += 1
+            tried = {}
+        if self.dry_run:
+            log(f"[DRY] 生产管理: in sight on the way down the list (a factory may be seen twice): "
+                + (", ".join(would) or "nothing to take or to start"))
+        else:
+            log(f"生产管理: {len(made)} factories started ({', '.join(made) or 'none'}), {len(taken)} products taken"
+                + (f"; still offered after {FAC_TRIES} taps each: {', '.join(stuck)}" if stuck else ""))
+        if stuck:
+            self.save_debug("fac_odd")
+            return False
+        if len(kinds_seen) < len(FAC_KINDS):
+            log("生产管理: not all of 木材厂, 采石厂 and 水滴工厂 were found on the list: " + (", ".join(sorted(kinds_seen)) or "none"))
+            self.save_debug("fac_odd")
+            return False
+        return away <= BANNER_WAIT and not self.stop_requested
+
+    def step_produce(self):
+        """梦幻星域 -> 生产管理 -> 一键生产 -> 一键领取并生产 (the user's rule: the routine's last
+        step in the realm): every product that is ready is taken and the factories that are
+        ticked start again."""
+        if not self.open_realm("一键生产") or not self.from_map("ZDtRealmManage", "生产管理", "ZDtFacAll",
+                                                             DT["manage_dx"], DT["manage_dy"]):
+            return False
+        done = False
+        for attempt in range(4):
+            if self.stop_requested:
+                break
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            go = self.at("ZDtFacAllGo", gs)
+            if go is not None and self.visible("ZDtFacAllTitle", gs, LABEL_TH):
+                if self.dry_run:
+                    log("[DRY] 一键生产: 一键领取并生产 would be tapped")
+                    done = True
+                    break
+                self.click(go.x, go.y, 1.0, "一键领取并生产", force=True)
+                if self.wait_seen(("ZWbReward",), 5) is not None:
+                    self.close_reward()
+                done = True
+                log("一键生产: 一键领取并生产 tapped")
+                break
+            c = self.at("ZDtFacAll", gs)
+            if c is None or not self.fac_plain(gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y, 1.0, "一键生产", force=True)
+            self.wait_seen(("ZDtFacAllTitle",), 4)
+        if not done:
+            log("一键生产: its dialog did not open")
+            self.save_debug("fac_odd")
+        return done
+
+    # ------------------------------------------------------------------ 猫神圈
+    def cat_plain(self, gs):
+        """猫神圈 with nothing on it: its 退出, as bright as its picture."""
+        c = self.at("ZDtCatExit", gs)
+        return c is not None and self.brightness("ZDtCatExit", gs, c) >= BRIGHT
+
+    def cat_box(self):
+        """The day's gift box under the cat's throne: 领取礼盒 -> 恭喜获得; it reads 明天再来 afterwards."""
+        for look in range(4):
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.cat_plain(gs):
+                pause(1.0)
+                continue
+            if self.visible("ZDtCatBoxDone", gs, LABEL_TH):
+                log("猫神圈: the day's gift box is taken (明天再来)")
+                return True
+            c = self.at("ZDtCatBox", gs)
+            if c is None:
+                pause(1.0)
+                continue
+            if self.dry_run:
+                log("[DRY] 猫神圈: 领取礼盒 would be tapped")
+                return True
+            self.click(c.x, c.y + DT["cat_box_dy"], 1.0, "领取礼盒", force=True)
+            if not self.take_reward("领取礼盒"):
+                break
+        log("猫神圈: the gift box was not taken (neither 领取礼盒 nor 明天再来 is read, or its gifts did not come)")
+        self.save_debug("cat_odd")
+        return False
+
+    def cat_send(self):
+        """送礼物: one tap a run. It leaves no trace on the page and may be tapped again without
+        harm (the user's words), so nothing is kept about it."""
+        for look in range(3):
+            gs = self.look()[1]
+            c = self.at("ZDtCatSend", gs)
+            if c is None or not self.cat_plain(gs):
+                pause(1.0)
+                continue
+            if self.dry_run:
+                log("[DRY] 猫神圈: 送礼物 would be tapped once")
+                return True
+            self.click(c.x + DT["cat_send_dx"], c.y + DT["cat_send_dy"], 2.5, "送礼物", force=True)
+            log("猫神圈: 送礼物 tapped")
+            return True
+        log("猫神圈: 送礼物 is not seen")
+        self.save_debug("cat_odd")
+        return False
+
+    def ms_open(self, gs):
+        """梦幻商店 (杂货铺) is on the capture, with or without a dialog on it."""
+        return self.visible("ZDtMsTitle", gs, LABEL_TH)
+
+    def ms_plain(self, gs):
+        c = self.at("ZDtMsTitle", gs)
+        return c is not None and self.brightness("ZDtMsTitle", gs, c) >= BRIGHT
+
+    def ms_buy(self, pick, what, pay, most, limit):
+        """The tiles `pick(gs)` finds on the open tab of 梦幻商店 (their bars, lit), bought one a
+        look through 购买确认 (shop_buy) until none is left or `limit` are bought. (bought, ok)."""
+        bought = fails = 0
+        for _ in range(limit * 2 + 4):
+            if self.stop_requested or bought >= limit or fails >= 2:
+                break
+            if not self.shop_clear(self.ms_plain, self.ms_open):
+                fails += 1
+                continue
+            found = pick(self.look()[1])
+            if not found:
+                return bought, True
+            if self.dry_run:
+                log(f"[DRY] 梦幻商店: {len(found)} x {what} would be bought")
+                return 0, True
+            c = found[0]
+            if self.shop_buy(Point(c.x, c.y + DT["ms_tile_dy"]), what, pay, most, self.ms_open, "梦幻商店"):
+                bought += 1
+            else:
+                fails += 1
+                self.save_debug("cat_odd")
+        self.shop_clear(self.ms_plain, self.ms_open)
+        return bought, fails < 2 and not pick(self.look()[1])
+
+    def cat_shop(self):
+        """杂货铺 (梦幻商店). Its tab 猫猫, the one it opens on: the kittens for 200 星域币 each (six
+        a day, the last two rows; the user's rule: all). Its tab 商品: the first tile's 免费 (星域币
+        x20) and the second tile (星域币 x100 for 150 diamonds a piece, 最大: twenty a day, 3000
+        diamonds). A tile that was bought reads 已兑换 and has no price."""
+        opened = False
+        for attempt in range(3):
+            gs = self.look()[1]
+            if self.ms_open(gs):
+                opened = True
+                break
+            c = self.at("ZDtCatShop", gs)
+            if c is None or not self.cat_plain(gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y + DT["cat_shop_dy"], 1.5, "杂货铺", force=True)
+            if self.wait_seen(("ZDtMsTitle",), PAGE_WAIT) is not None:
+                opened = True
+                break
+        if not opened:
+            log("猫神圈: 杂货铺 did not open")
+            self.save_debug("cat_odd")
+            return False
+        ok = True
+        if self.open_tab("ZDtMsTabCat", "ZDtMsOnCat", "猫猫 (梦幻商店's tab)"):
+            kittens = lambda gs: [c for c in self.lit("ZDtMsP200", gs) if c.y >= DT["ms_kitten_min_y"]]
+            n, fine = self.ms_buy(kittens, "幼喵 (200 星域币)", "ZDtShopPay200", False, MS_KITTENS)
+            ok &= fine
+            if not self.dry_run:
+                log(f"梦幻商店 猫猫: {n} kittens bought in this run" + ("" if fine else "; a 200 星域币 tile is still offered"))
+        else:
+            ok = False
+        if self.open_tab("ZDtMsTabGoods", "ZDtMsOnGoods", "商品 (梦幻商店's tab)"):
+            free = self.lit("ZDtMsFree", self.look()[1])
+            if free and self.dry_run:
+                log("[DRY] 梦幻商店 商品: 免费 (星域币) would be taken")
+            elif free:
+                took = self.click(free[0].x, free[0].y, 1.0, "免费 (星域币)", force=True) and self.take_reward("梦幻商店: 免费")
+                ok &= bool(took)
+                log("梦幻商店 商品: 免费 " + ("taken" if took else "did not hand out its gift"))
+            else:
+                log("梦幻商店 商品: no 免费 is offered (taken today already)")
+            n, fine = self.ms_buy(lambda gs: self.lit("ZDtMsP150", gs), "星域币 (150 diamonds a piece, 最大)",
+                                  "ZDtMsPay150", True, 1)
+            ok &= fine
+            if not self.dry_run:
+                log("梦幻商店 商品: 星域币 for diamonds " + ("bought (最大)" if n else "not offered (bought today already)"
+                                                         if fine else "was not bought"))
+        else:
+            ok = False
+        for _ in range(3):                  # back to 猫神圈 by the shop's X
+            gs = self.look()[1]
+            if not self.ms_open(gs):
+                break
+            c = self.at("ZDtShopClose", gs)
+            if c is not None and self.shop_clear(self.ms_plain, self.ms_open):
+                self.click(c.x, c.y, 1.5, "X (梦幻商店)", force=True)
+            else:
+                pause(1.0)
+        return ok
+
+    def cat_room(self):
+        """培育室: a cat that is grown is taken (带我走 -> its 恭喜获得, closed by a tap beside it),
+        and an empty floor (the "+" on a cat's shape) gets a kitten: the dialog that comes offers
+        one, 确定 puts it there (the user's rule). 投喂 feeds a cat for 猫条: never tapped."""
+        if not self.from_cat("ZDtCatRoom", "培育室", "ZDtRoomTitle"):
+            return False
+        taken = placed = taps = stuck = 0
+        done = False
+        for _ in range(ROOM_TAPS * 4):
+            if self.stop_requested or taps >= ROOM_TAPS or stuck >= 3:
+                break
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                if self.visible("ZContinueHint", gs):
+                    self.close_reward()
+                else:
+                    self.click(*DT["room_blank"], 1.5, "close the grown cat's 恭喜获得 (a tap beside it)", force=True)
+                continue
+            ok_button = self.at("ZDtRoomOk", gs)
+            if ok_button is not None and not self.visible("ZDtRoomNeed", gs, LABEL_TH):
+                # a 确定 that is not the kitten dialog's (需要成长值 over it): nothing is confirmed
+                log("培育室: a dialog with 确定 that is not the kitten's is open: closed, nothing is confirmed")
+                self.save_debug("cat_odd")
+                c = self.at("ZArBuyCancel", gs, MATCH_TH) or self.at("ZDtTreeClose", gs)
+                if c is not None:
+                    self.click(c.x, c.y, 1.5, "取消 / X (a dialog on 培育室)", force=True)
+                stuck = 3
+                continue
+            if ok_button is not None:
+                if self.dry_run:
+                    stuck = 3
+                    continue
+                taps += 1
+                self.click(ok_button.x, ok_button.y, 1.5, "确定 (a kitten for the floor)", force=True)
+                if self.visible("ZDtRoomOk", self.look()[1], LABEL_TH):
+                    stuck += 1              # (no kitten to place?)
+                else:
+                    placed += 1
+                continue
+            title = self.at("ZDtRoomTitle", gs)
+            if title is None or self.brightness("ZDtRoomTitle", gs, title) < BRIGHT:
+                stuck += 1
+                pause(1.0)
+                continue
+            take, plus = self.lit("ZDtRoomTake", gs), self.lit("ZDtRoomPlus", gs)
+            if not take and not plus:
+                done = True
+                break
+            if self.dry_run:
+                log(f"[DRY] 培育室: {len(take)} 带我走 and {len(plus)} empty floors in sight; they would be tapped")
+                done = True
+                break
+            taps += 1
+            if take:
+                if self.click(take[0].x, take[0].y, 1.5, "带我走", force=True):
+                    taken += 1
+                continue
+            self.click(plus[0].x, plus[0].y, 1.0, "+ (an empty floor)", force=True)
+            if self.wait_seen(("ZDtRoomOk",), 4) is None:
+                stuck += 1
+        gs = self.look()[1]
+        if self.visible("ZDtRoomOk", gs, LABEL_TH) and self.visible("ZDtRoomNeed", gs, LABEL_TH):
+            c = self.at("ZDtTreeClose", gs)     # (the kitten dialog left open: by its X, nothing placed)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "X (the kitten dialog)", force=True)
+        if not self.dry_run:
+            log(f"培育室: {taken} cats taken and {placed} kittens placed in this run"
+                + ("" if done else "; a 带我走 or an empty floor is still there"))
+        if not done:
+            self.save_debug("cat_odd")
+        self.press("ZDtRoomBack", "返回猫神圈", gone="ZDtRoomBack")
+        return done
+
+    def from_cat(self, key, what, shown, dy=0.0):
+        """A tap on 猫神圈's picture `key` that opens the page known by `shown`."""
+        for attempt in range(3):
+            gs = self.look()[1]
+            if self.visible(shown, gs, LABEL_TH):
+                return True
+            c = self.at(key, gs)
+            if c is None or not self.cat_plain(gs):
+                pause(1.0)
+                continue
+            self.click(c.x, c.y + dy, 1.5, what, force=True)
+            if self.wait_seen((shown,), PAGE_WAIT) is not None:
+                return True
+        log(f"猫神圈: {what} did not open")
+        self.save_debug("cat_odd")
+        return False
+
+    def step_cat(self):
+        """梦幻星域 -> the purple cat over the statue -> 猫神圈: the day's gift box, 送礼物 once, 杂货铺
+        (the kittens, the free 星域币, the 星域币 for diamonds) and 培育室 (the user's list)."""
+        if not self.open_realm("猫神圈") or not self.from_map("ZDtRealmCat", "猫神圈 (the purple cat)", "ZDtCatExit"):
+            return False
+        ok = True
+        for part in (self.cat_box, self.cat_send, self.cat_shop, self.cat_room):
+            if self.stop_requested:
+                break
+            for _ in range(BANNER_WAIT):    # (each part starts from the plain page)
+                if self.cat_plain(self.look()[1]):
+                    break
+                pause(1.0)
+            ok &= bool(part())
+        return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ 生命树
+    def tree_plain(self, gs):
+        c = self.at("ZDtTreeTitle", gs)
+        return c is not None and self.brightness("ZDtTreeTitle", gs, c) >= BRIGHT
+
+    def tree_order(self, color, gs):
+        """(the order's 提交, today's count of submissions, the 星域币 the order pays, its refresh
+        arrows) as far as they are read; (None, None, None, None) without a 提交 in sight."""
+        subs = [c for c in self.lit("ZDtTreeSubmit", gs) if self.yellow(color, c, (25.0, 12.0))]
+        if not subs:
+            return None, None, None, None
+        sub = min(subs, key=lambda c: c.y)
+        cut = lambda box: color[max(0, int((sub.y + box[1]) * self.sft)):max(0, int((sub.y + box[3]) * self.sft)),
+                                max(0, int((sub.x + box[0]) * self.sft)):max(0, int((sub.x + box[2]) * self.sft)), :3]
+        count = read_tree_count(cut(DT["tree_count"]))
+        strip = cut(DT["tree_coin"])
+        coins = None
+        if strip.size:
+            reads = {read_bag_count(cv2.resize(strip, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC))
+                     for f in TREE_COIN_SCALES}
+            coins = reads.pop() if len(reads) == 1 else None     # (the same at each scale, or not read)
+        dx, dy = DT["tree_refresh"]
+        arrows = next((c for c in self.all_at("ZDtTreeRefresh", gs)
+                       if abs(c.x - sub.x - dx) <= 8 and abs(c.y - sub.y - dy) <= 8), None)
+        return sub, count, coins, arrows
+
+    def tree_row(self, gs, sub):
+        """The order's own part of the row (its gifts, what it asks for), as pixels."""
+        x1, y1, x2, y2 = (int((v + (sub.x, sub.y)[i % 2]) * self.sft) for i, v in enumerate(TREE_ROW))
+        return gs[max(0, y1):max(0, y2), max(0, x1):max(0, x2)].copy()
+
+    def tree_next(self, sub, before):
+        """After a 提交 or a refresh: True once the row shows another order than `before`
+        (tree_row), looked for TREE_ROW_WAIT seconds. The next order is read only then: one that
+        is still drawn would be judged, and paid for, in the new one's place."""
+        end = time.monotonic() + TREE_ROW_WAIT
+        while not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            now = self.tree_row(gs, sub)
+            if self.tree_plain(gs) and now.shape == before.shape and self.frame_diff(before, now) >= TREE_ROW_MOVED:
+                return True
+            if time.monotonic() >= end:
+                return False
+            pause(0.5)
+        return False
+
+    def tree_orders(self):
+        """The order row of 生命树, by the user's rule: fifteen orders a day. The first
+        TREE_PLAIN carry a multiple (6倍, 7倍, 8倍): such an order is submitted when it pays
+        more than TREE_COINS 星域币, else another one is asked for (the arrows: free once, then
+        5 diamonds more each time up to 50). From the eighth submission on the orders are plain
+        and are submitted as they come, no refresh. 今日提交 on the row says where the day stands,
+        so a run goes on where the last one, or the user, left off."""
+        submits = refreshes = misses = fails = stale = 0
+        last = None
+        for _ in range(TREE_SUBMITS + TREE_REFRESHES + 30):
+            if self.stop_requested or misses > 6:
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.tree_plain(gs):
+                misses += 1
+                pause(1.0)
+                continue
+            sub, count, coins, arrows = self.tree_order(color, gs)
+            choose = count is not None and count < TREE_PLAIN
+            if sub is None or count is None or (choose and coins is None):
+                misses += 1                 # (the row is drawing itself anew, or a banner crosses it)
+                pause(1.0)
+                continue
+            misses = 0
+            last = count
+            if count >= TREE_SUBMITS:
+                log(f"生命树: the day's {TREE_SUBMITS} orders are submitted ({submits} in this run, {refreshes} refreshes)")
+                return True
+            take = not choose or coins > TREE_COINS
+            if fails >= 2:                  # (提交 brought nothing twice: what the order asks for is not there?)
+                if not choose:
+                    log(f"生命树: 提交 brought nothing twice at 今日提交 {count}; an order without a multiple is "
+                        f"not refreshed (the user's rule): the rest of the day's orders is left")
+                    break
+                log(f"生命树: 提交 brought nothing twice: the order ({coins} 星域币) is refreshed instead")
+                take, fails = False, 0
+            if self.dry_run:
+                log(f"[DRY] 生命树: 今日提交 {count}; the order pays {coins} 星域币: it would be "
+                    + ("submitted" if take else "refreshed"))
+                return True
+            row = self.tree_row(gs, sub)
+            if take:
+                self.click(sub.x, sub.y, 1.0, f"提交 (order {count + 1}, {coins} 星域币)", force=True)
+                if self.wait_seen(("ZWbReward",), REWARD_WAIT) is None:
+                    fails += 1
+                    continue
+                self.close_reward()
+                submits, fails = submits + 1, 0
+                self.tree_next(sub, row)
+                continue
+            if arrows is None or refreshes >= TREE_REFRESHES:
+                log("生命树: " + ("the order's refresh is not seen" if arrows is None
+                                else f"the run's {TREE_REFRESHES} refreshes are made") + f"; 今日提交 {count}")
+                break
+            self.click(arrows.x, arrows.y, 1.0, f"refresh (the order pays {coins} 星域币)", force=True)
+            refreshes += 1
+            if not self.tree_next(sub, row):
+                stale += 1                  # (the same order still: the tap was lost, or the page is slow)
+                if stale >= 3:
+                    log("生命树: the order did not change after a refresh three times; left as it is")
+                    break
+        log(f"生命树: the orders were left at 今日提交 {last if last is not None else 'not read'} "
+            f"({submits} submitted in this run, {refreshes} refreshes)")
+        self.save_debug("tree_odd")
+        return False
+
+    def step_tree(self):
+        """梦幻星域, the tree: the day's coins (the bubble on it), then its "!!" -> 生命树: every
+        领取 of a task that is done, then the orders (tree_orders)."""
+        if not self.open_realm("生命树"):
+            return False
+        coin = self.map_spot("ZDtRealmCoin", COIN_WAIT)
+        if coin is None:
+            log("生命树: no coins on the tree (taken today already)")
+        elif self.dry_run:
+            log("[DRY] 生命树: the coins on the tree would be taken")
+        else:
+            self.click(coin.x, coin.y, 1.0, "the coins on the tree", force=True)
+            log("生命树: the day's coins " + ("taken" if self.take_reward("the tree's coins") else "did not come"))
+            self.realm_clear()
+        if not self.from_map("ZDtRealmBang", "!! (生命树)", "ZDtTreeTitle"):
+            return False
+        gets = quiet = 0
+        for _ in range(TREE_GETS * 2):
+            if self.stop_requested or gets >= TREE_GETS or quiet >= 2:
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if not self.tree_plain(gs):
+                pause(1.0)
+                continue
+            ready = [c for c in self.lit("ZDtTreeGet", gs) if self.yellow(color, c, (25.0, 12.0))]
+            if not ready:
+                quiet += 1
+                pause(0.8)
+                continue
+            quiet = 0
+            if self.dry_run:
+                log(f"[DRY] 生命树: {len(ready)} 领取 in sight would be tapped (more follow as the list moves up)")
+                break
+            if self.click(ready[0].x, ready[0].y, 1.0, "领取 (生命树)", force=True) and self.take_reward("生命树: 领取"):
+                gets += 1
+        if not self.dry_run:
+            log(f"生命树: {gets} tasks' 领取 taken in this run")
+        ok = self.tree_orders()
+        c = self.at("ZDtTreeClose", self.look()[1])
+        if c is not None:
+            self.click(c.x, c.y, 1.5, "X (生命树)", force=True)
+        return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ 排行榜: 参观 and 点赞
+    def board_visits(self, gs):
+        """The board's 参观 buttons in the order of the ranks: the podium's (the first in the
+        middle, the second left, the third right), then the list's from the top."""
+        title = self.at("ZDtRbTitle", gs)
+        if title is None:
+            return []
+        found = self.all_at("ZDtRbVisit", gs)
+        split = title.y + DT["rb_podium_dy"]
+        podium = sorted((c for c in found if c.y < split), key=lambda c: (abs(c.x - title.x) > 40, c.x))
+        return podium[:3] + sorted((c for c in found if c.y >= split), key=lambda c: c.y)
+
+    def step_visit(self):
+        """梦幻星域 -> 排行榜 -> 双人榜: the first VISITS pairs are visited (参观) and liked (点赞,
+        bottom right of their map: orange until it is given, grey afterwards), the board opened
+        anew from each map; then 回家 (the user's rule). Our own pair is among them: its map takes
+        a like too."""
+        if not self.open_realm("排行榜"):
+            return False
+        liked = already = pending = 0
+        for k in range(VISITS):
+            if self.stop_requested:
+                break
+            target = None
+            for attempt in range(3):
+                gs = self.look()[1]
+                if self.visible("ZDtRbTitle", gs, LABEL_TH):
+                    if not self.open_tab("ZDtRbTabPair", "ZDtRbOnPair", "双人榜"):
+                        break
+                    spots = self.board_visits(self.look()[1])
+                    if len(spots) > k:
+                        target = spots[k]
+                    break
+                c = self.at("ZDtRealmRank", gs)
+                if c is None:
+                    self.realm_clear()
+                    pause(1.0)
+                    continue
+                self.click(c.x, c.y + DT["rank_icon_dy"], 1.5, "排行榜 (梦幻星域)", force=True)
+                self.wait_seen(("ZDtRbTitle",), PAGE_WAIT)
+            if target is None:
+                log(f"排行榜: the 参观 of the pair ranked {k + 1} is not found on 双人榜")
+                self.save_debug("visit_odd")
+                break
+            self.click(target.x, target.y + DT["rb_visit_dy"], 2.0, f"参观 (the pair ranked {k + 1})", force=True)
+            if self.wait_seen(("ZDtVisitHome",), PAGE_WAIT + 6) is None:
+                log(f"排行榜: the map of the pair ranked {k + 1} did not open")
+                self.save_debug("visit_odd")
+                break
+            pause(1.0)
+            tapped, given = False, None     # given: True (by this run), False (before it), None (not seen grey)
+            for look in range(6):
+                color, gs = self.look()
+                c = self.at("ZDtVisitLike", gs)
+                if c is None:               # (the map is still coming in)
+                    pause(1.0)
+                    continue
+                thumb = Point(c.x, c.y + DT["like_dy"])
+                if not self.yellow(color, thumb, LIKE_FACE):
+                    given = tapped
+                    break
+                if self.dry_run:
+                    log(f"[DRY] 排行榜: the pair ranked {k + 1} is not liked yet; 点赞 would be tapped")
+                    pending += 1
+                    break
+                self.click(thumb.x, thumb.y, 1.5, f"点赞 (the pair ranked {k + 1})", force=True)
+                tapped = True
+            if given is None and not self.dry_run:
+                log(f"排行榜: the like for the pair ranked {k + 1} was not seen given")
+                self.save_debug("visit_odd")
+            liked += given is True
+            already += given is False
+        else:
+            k = VISITS
+        home = False
+        for _ in range(4):                  # back to our own map: 回家 from a visited one, the board's X
+            gs = self.look()[1]
+            if self.realm_plain(gs):
+                home = True
+                break
+            c = self.at("ZDtVisitHome", gs)
+            if self.visible("ZDtRbTitle", gs, LABEL_TH):
+                x = self.at("ZDtShopClose", gs)
+                if x is not None:
+                    self.click(x.x, x.y, 1.5, "X (排行榜)", force=True)
+            elif c is not None:
+                self.click(c.x, c.y + DT["icon_dy"], 3.0, "回家", force=True)
+                self.wait_seen(("ZDtRealmManage",), PAGE_WAIT)
+            else:
+                self.realm_clear()
+        if not self.dry_run:
+            log(f"排行榜: {liked} pairs liked in this run, {already} were liked already")
+        return k >= VISITS and liked + already + pending >= VISITS and home
+
     # ------------------------------------------------------------------ the run
     def one_step(self, name):
         """The step `name`; True when it did what the day asks of it (or had nothing to do)."""
@@ -2075,7 +3066,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="每日任务: the day's routine (星球TV, 每日签到, 星际礼遇, the boards' "
                                                  "thumbs, 抽十次, 扭50次, the challenges' sweeps, 梦幻矿星, 禁区寻宝, "
                                                  "the arena's free tickets, its medals and its shop, 超级幸运星's "
-                                                 "free spins, 超值福利's daily gifts)")
+                                                 "free spins, 超值福利's daily gifts, 星友圈's builds, and in "
+                                                 "梦幻星域 the factories, 猫神圈, 生命树's orders, five visits "
+                                                 "with a like, 一键生产)")
     parser.add_argument("--adb", metavar="SERIAL",
                         help="the Android device, e.g. 127.0.0.1:5555 inside the cloud phone")
     parser.add_argument("--delay", type=int, default=0, help="seconds to wait before starting")

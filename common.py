@@ -465,6 +465,63 @@ single_find_map = {
     "ZDtWfPlusTitle": get_image_path("zone/dt_wf_plus_title.png"),# "特权+": the dialog behind it
     "ZDtWfGems": get_image_path("zone/dt_wf_gems.png"),         # "购买钻石": the second section of the tab 充值
     "ZDtWfGemFree": get_image_path("zone/dt_wf_gem_free.png"),  # "免费" on the bar of its first tile
+    "ZDtMainRealm": get_image_path("zone/dt_main_realm.png"),   # "梦幻星域" label, main page right column
+    "ZDtCircleBuild": get_image_path("zone/dt_circle_build.png"),# "圈子建设" under its button on the 星友圈 page
+    "ZDtBuildTitle": get_image_path("zone/dt_build_title.png"), # "建设星友圈": the dialog behind it
+    "ZDtBuildFree": get_image_path("zone/dt_build_free.png"),   # "免费建设" on its button: the day's first build
+    "ZDtBuildPay": get_image_path("zone/dt_build_pay.png"),     # "建设" on the button of a build for diamonds (yellow; grey with the day's ten made: told by colour)
+    "ZDtBuildPrompt": get_image_path("zone/dt_build_prompt.png"),# "钻石进行一次星友圈建设?": the prompt of such a build, after its price
+    "ZDtBuildFull": get_image_path("zone/dt_build_full.png"),   # "设:10/10" of 今日建设:10/10 (1/10 is under 0.75)
+    "ZDtRealmManage": get_image_path("zone/dt_realm_manage.png"),# "生产管理" label of the 梦幻星域 map
+    "ZDtRealmRank": get_image_path("zone/dt_realm_rank.png"),   # "排行榜" label of the map (7 px lower on a map that is being visited)
+    "ZDtRealmHome": get_image_path("zone/dt_realm_home.png"),   # "返回领地" label of the map
+    "ZDtRealmCat": get_image_path("zone/dt_realm_cat.png"),     # the purple bubble with a cat's face over the cat statue: 猫神圈
+    "ZDtRealmCoin": get_image_path("zone/dt_realm_coin.png"),   # the coin in the bubble on the tree: the day's coins (it bobs: 0.93 a few px up)
+    "ZDtRealmBang": get_image_path("zone/dt_realm_bang.png"),   # the "!!" bubble on the tree: 生命树
+    "ZDtRealmOffer": get_image_path("zone/dt_realm_offer.png"), # "限时礼包": the banner that comes up on the map now and then (it sells for 点券)
+    "ZDtFacGoto": get_image_path("zone/dt_fac_goto.png"),       # "前往>>" at the left of every factory's title in 生产管理
+    "ZDtFacWood": get_image_path("zone/dt_fac_wood.png"),       # "木材厂" in a factory's title (木材精炼厂 does not match)
+    "ZDtFacStone": get_image_path("zone/dt_fac_stone.png"),     # "采石厂", the same
+    "ZDtFacWater": get_image_path("zone/dt_fac_water.png"),     # "水滴工厂", the same
+    "ZDtFacMake": get_image_path("zone/dt_fac_make.png"),       # "生产" on a factory's tile (一键生产 holds it too: 0.99)
+    "ZDtFacTake": get_image_path("zone/dt_fac_take.png"),       # "领取" on a factory's tile (一键领取并生产 holds it too: 0.94)
+    "ZDtFacAll": get_image_path("zone/dt_fac_all.png"),         # "一键生产" at the bottom of 生产管理
+    "ZDtFacAllTitle": get_image_path("zone/dt_fac_all_title.png"),# "一键生产": the dialog behind it
+    "ZDtFacAllGo": get_image_path("zone/dt_fac_all_go.png"),    # "一键领取并生产" in that dialog
+    "ZDtFacAllClose": get_image_path("zone/dt_fac_all_close.png"),# its X
+    "ZDtCatExit": get_image_path("zone/dt_cat_exit.png"),       # "退出" of 猫神圈
+    "ZDtCatShop": get_image_path("zone/dt_cat_shop.png"),       # "杂货铺" under its button
+    "ZDtCatRoom": get_image_path("zone/dt_cat_room.png"),       # "培育室" on its button
+    "ZDtCatBox": get_image_path("zone/dt_cat_box.png"),         # "领取礼盒" under the day's gift box
+    "ZDtCatBoxDone": get_image_path("zone/dt_cat_box_done.png"),# "明天再来" under it once it is taken
+    "ZDtCatSend": get_image_path("zone/dt_cat_send.png"),       # "送礼物" under its button
+    "ZDtMsTitle": get_image_path("zone/dt_ms_title.png"),       # "梦幻商店": 杂货铺's page
+    "ZDtMsOnCat": get_image_path("zone/dt_ms_on_cat.png"),      # "猫猫" on its tab while it is the open one
+    "ZDtMsOnGoods": get_image_path("zone/dt_ms_on_goods.png"),  # "商品", the same
+    "ZDtMsTabCat": get_image_path("zone/dt_ms_tab_cat.png"),    # "猫猫" on its tab while the other one is open
+    "ZDtMsTabGoods": get_image_path("zone/dt_ms_tab_goods.png"),# "商品", the same
+    "ZDtMsP200": get_image_path("zone/dt_ms_p200.png"),         # a tile's price: 200 星域币 (the kittens; a tile that was bought reads 已兑换)
+    "ZDtMsFree": get_image_path("zone/dt_ms_free.png"),         # "免费" on the first tile of 商品
+    "ZDtMsP150": get_image_path("zone/dt_ms_p150.png"),         # a tile's price: 150 diamonds (星域币 x100, the second tile of 商品)
+    "ZDtMsPay150": get_image_path("zone/dt_ms_pay150.png"),     # the number on 购买确认's 购买 for one piece: 150
+    "ZDtRoomTitle": get_image_path("zone/dt_room_title.png"),   # "培育室": its page
+    "ZDtRoomTake": get_image_path("zone/dt_room_take.png"),     # "带我走" beside a cat that is grown
+    "ZDtRoomPlus": get_image_path("zone/dt_room_plus.png"),     # the "+" on the cat's shape of an empty floor
+    "ZDtRoomOk": get_image_path("zone/dt_room_ok.png"),         # "确定" of the dialog that puts a kitten on the floor
+    "ZDtRoomNeed": get_image_path("zone/dt_room_need.png"),     # "需要成长值:" over that 确定: the dialog is the kitten's (another 确定 is not tapped)
+    "ZDtRoomBack": get_image_path("zone/dt_room_back.png"),     # "返回猫神圈"
+    "ZDtTreeTitle": get_image_path("zone/dt_tree_title.png"),   # "生命树": its page
+    "ZDtTreeClose": get_image_path("zone/dt_tree_close.png"),   # its X (the kitten dialog's is the same picture)
+    "ZDtTreeGet": get_image_path("zone/dt_tree_get.png"),       # "领取" of a task that is done
+    "ZDtTreeSubmit": get_image_path("zone/dt_tree_submit.png"), # "提交" of the order
+    "ZDtTreeRefresh": get_image_path("zone/dt_tree_refresh.png"),# the arrows that bring another order (免费 once, then for diamonds)
+    "ZDtTreeCounts": get_image_path("zone/dt_tree_counts.png"), # sixteen rows, "N次）" for N = 0..15, as masks: the order's 今日提交 (read_tree_count)
+    "ZDtRbTitle": get_image_path("zone/dt_rb_title.png"),       # "排行榜": the map's board
+    "ZDtRbTabPair": get_image_path("zone/dt_rb_tab_pair.png"),  # "双人榜" on its tab while 单人榜 is open (the board opens on that one each time)
+    "ZDtRbOnPair": get_image_path("zone/dt_rb_on_pair.png"),    # "双人榜" while it is the open one
+    "ZDtRbVisit": get_image_path("zone/dt_rb_visit.png"),       # "参观" of a row (0.92 on the podium's three)
+    "ZDtVisitHome": get_image_path("zone/dt_visit_home.png"),   # "回家" of a map that is being visited
+    "ZDtVisitLike": get_image_path("zone/dt_visit_like.png"),   # "点赞" under the thumb there (orange; grey once the like is given: told by colour)
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

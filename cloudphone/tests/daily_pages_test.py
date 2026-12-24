@@ -1,5 +1,5 @@
-"""What daily_tasks.py's last four steps (medal, shop, star, welfare) make of their pages, without a
-device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
+"""What daily_tasks.py's steps from medal on (medal, shop, star, welfare, circle, factory, cat, tree,
+visit, produce) make of their pages, without a device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
 its readings and its next tap on the way home are compared with what the page shows. The pages
 were saved on jx before their gifts were taken: this is where the script meets a 免费 or a 领取
 that is still offered (on the phone it only ran after they had been taken by hand).
@@ -162,6 +162,171 @@ for page, want, what in (("shop_buy", (248, 700), "beside 购买确认"),
                          ("arena_medals", (457, 81), "the arena page's X")):
     got = home_tap(s, page)
     check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 3 and abs(got[1] - want[1]) <= 3, True)
+
+
+# ==== 星友圈's builds and 梦幻星域 (the steps circle, factory, cat, tree, visit, produce). The pages of
+# what is still to be done are in the repo; those of what is done already (the "*_done" ones and their
+# kind) were left on the phone: a check whose page is not in PAGES is left out, and said so.
+def have(*pages):
+    missing = [n for n in pages if not os.path.exists(os.path.join(PAGES, f"{n}.png"))]
+    if missing:
+        print(f"skip (no page {', '.join(missing)})", flush=True)
+    return not missing
+
+
+def spots(points):
+    return [(round(p.x), round(p.y)) for p in points]
+
+
+def close(got, want, slack=4):
+    return len(got) == len(want) and all(abs(g[0] - w[0]) <= slack and abs(g[1] - w[1]) <= slack for g, w in zip(got, want))
+
+
+# ---- 圈子建设
+gs = s.show("circle_build")
+pay = s.at("ZDtBuildPay", gs)
+check("建设星友圈, a build for diamonds: no 免费建设, a yellow 建设, not 10/10",
+      (s.lit("ZDtBuildFree", gs), pay is not None and s.yellow(s.color, pay), s.visible("ZDtBuildFull", gs, dt.LABEL_TH)),
+      ([], True, False))
+gs = s.show("circle_prompt")
+check("the build's prompt: read, with 确定 and 取消",
+      (s.visible("ZDtBuildPrompt", gs, dt.LABEL_TH), s.at("ZArBuyOk", gs, dt.MATCH_TH) is not None,
+       s.at("ZArBuyCancel", gs, dt.MATCH_TH) is not None), (True, True, True))
+if have("circle_free"):
+    check("建设星友圈, the day's first: 免费建设 offered", close(spots(s.lit("ZDtBuildFree", s.show("circle_free"))), [(248, 510)]), True)
+if have("circle_done"):
+    gs = s.show("circle_done")
+    pay = s.at("ZDtBuildPay", gs)
+    check("建设星友圈, ten made: the button is grey and 今日建设 reads 10/10",
+          (s.lit("ZDtBuildFree", gs), pay is not None and s.yellow(s.color, pay), s.visible("ZDtBuildFull", gs, dt.LABEL_TH)),
+          ([], False, True))
+
+# ---- the map
+gs = s.show("realm_map")
+check("the map: plain, with the cat's bubble, the tree's coins and its !!",
+      (s.realm_plain(gs), near([s.at("ZDtRealmCat", gs)], 92, 350), near([s.at("ZDtRealmCoin", gs)], 291, 268),
+       near([s.at("ZDtRealmBang", gs)], 292, 213)), (True, True, True, True))
+gs = s.show("realm_offer")
+check("the 限时礼包 banner: seen, and the map under it is not plain", (s.visible("ZDtRealmOffer", gs, dt.LABEL_TH), s.realm_plain(gs)), (True, False))
+if have("realm_map_taken"):
+    gs = s.show("realm_map_taken")
+    check("the map after the day's coins: no coin bubble, the !! still there",
+          (s.at("ZDtRealmCoin", gs), s.at("ZDtRealmBang", gs) is not None), (None, True))
+
+# ---- 生产管理
+gs = s.show("factories")
+check("生产管理: plain; the first 木材厂 offers 领取, the other two 生产 (木材精炼厂 is left alone)",
+      (s.fac_plain(gs), [(n, k) + spots([c])[0] for n, k, c in s.fac_buttons(s.color, gs)]),
+      (True, [("木材厂", "take", 162, 238), ("木材厂", "make", 162, 359), ("木材厂", "make", 162, 546)]))
+if have("factories_busy"):
+    gs = s.show("factories_busy")
+    check("生产管理, the three 木材厂 producing: nothing offered", s.fac_buttons(s.color, gs), [])
+if have("factories_water"):
+    gs = s.show("factories_water")
+    check("生产管理, further down: 生产 of the three 水滴工厂, not 石材精炼厂's",
+          [(n, k) for n, k, c in s.fac_buttons(s.color, gs)], [("水滴工厂", "make")] * 3)
+gs = s.show("factory_all")
+check("一键生产: its dialog with 一键领取并生产; the list under it is not plain",
+      (s.visible("ZDtFacAllTitle", gs, dt.LABEL_TH), near([s.at("ZDtFacAllGo", gs)], 248, 562), s.fac_plain(gs)), (True, True, False))
+
+# ---- 猫神圈
+gs = s.show("cat")
+check("猫神圈: plain, 领取礼盒 offered, 送礼物, 杂货铺 and 培育室 found",
+      (s.cat_plain(gs), s.at("ZDtCatBox", gs) is not None, s.visible("ZDtCatBoxDone", gs, dt.LABEL_TH),
+       all(s.at(k, gs) is not None for k in ("ZDtCatSend", "ZDtCatShop", "ZDtCatRoom"))), (True, True, False, True))
+if have("cat_done"):
+    gs = s.show("cat_done")
+    check("猫神圈, the box taken: 明天再来", (s.at("ZDtCatBox", gs), s.visible("ZDtCatBoxDone", gs, dt.LABEL_TH)), (None, True))
+kittens = lambda gs: [c for c in s.lit("ZDtMsP200", gs) if c.y >= dt.DT["ms_kitten_min_y"]]
+gs = s.show("cat_shop")
+check("梦幻商店 猫猫: plain, six kittens for 200", (s.ms_plain(gs), s.visible("ZDtMsOnCat", gs, dt.LABEL_TH), len(kittens(gs))), (True, True, 6))
+for page, want in (("cat_shop_five", 5), ("cat_shop_done", 0)):
+    if have(page):
+        check(f"{page}: kittens still offered", len(kittens(s.show(page))), want)
+gs = s.show("cat_goods")
+check("梦幻商店 商品: the first tile's 免费 and the second's 150 diamonds",
+      (s.visible("ZDtMsOnGoods", gs, dt.LABEL_TH), close(spots(s.lit("ZDtMsFree", gs)), [(77, 368)]),
+       close(spots(s.lit("ZDtMsP150", gs)), [(190, 368)])), (True, True, True))
+if have("cat_goods_done"):
+    gs = s.show("cat_goods_done")
+    check("梦幻商店 商品, both taken: neither offered", (s.lit("ZDtMsFree", gs), s.lit("ZDtMsP150", gs)), ([], []))
+MS_PAYS = ("ZDtShopPay200", "ZDtMsPay150")
+for page, want in (("cat_buy_kitten", ["ZDtShopPay200"]), ("cat_buy_coins", ["ZDtMsPay150"]), ("cat_buy_most", [])):
+    if have(page):
+        gs = s.show(page)
+        check(f"{page}: the prices its 购买 passes for, on 梦幻商店 (and none as the arena's shop)",
+              ([k for k in MS_PAYS if s.pay_shown(gs, k, s.ms_open) is not None], [k for k in MS_PAYS if s.pay_shown(gs, k) is not None]),
+              (want, []))
+gs = s.show("cat_room")
+check("培育室: one 带我走, one empty floor", (spots(s.lit("ZDtRoomTake", gs)), close(spots(s.lit("ZDtRoomPlus", gs)), [(250, 474)])),
+      ([(428, 638)], True))
+if have("cat_room_grown"):
+    gs = s.show("cat_room_grown")
+    check("培育室, two cats grown: two 带我走, no empty floor", (len(s.lit("ZDtRoomTake", gs)), s.lit("ZDtRoomPlus", gs)), (2, []))
+if have("cat_room_done"):
+    gs = s.show("cat_room_done")
+    check("培育室, three kittens growing: nothing to tap (投喂 is not one)", (s.lit("ZDtRoomTake", gs), s.lit("ZDtRoomPlus", gs)), ([], []))
+if have("cat_room_pick"):
+    gs = s.show("cat_room_pick")
+    check("the kitten dialog: 确定, under 需要成长值", (near([s.at("ZDtRoomOk", gs)], 248, 694), s.visible("ZDtRoomNeed", gs, dt.LABEL_TH)), (True, True))
+check("another dialog with a 确定 (the build's prompt) is not the kitten's", s.visible("ZDtRoomNeed", s.show("circle_prompt"), dt.LABEL_TH), False)
+
+# ---- 生命树
+for page, count, coins in (("tree", 0, 856), ("tree_plain", 8, 118), ("tree_second", 1, 701), ("tree_done", 15, 70)):
+    if page in ("tree", "tree_plain") or have(page):
+        gs = s.show(page)
+        sub, n, c, arrows = s.tree_order(s.color, gs)
+        check(f"{page}: 生命树 plain; 提交, 今日提交 {count}, {coins} 星域币, the refresh arrows",
+              (s.tree_plain(gs), near([sub], 390, 461), n, c, near([arrows], 432, 413)), (True, True, count, coins, True))
+rows = {}
+for page in ("tree", "tree_plain"):
+    gs = s.show(page)
+    rows[page] = s.tree_row(gs, s.tree_order(s.color, gs)[0])
+check("生命树: another order's row differs from this one's, the same one's does not",
+      (s.frame_diff(rows["tree"], rows["tree_plain"]) >= dt.TREE_ROW_MOVED, s.frame_diff(rows["tree"], rows["tree"]) < dt.TREE_ROW_MOVED),
+      (True, True))
+gs = s.show("tree")
+check("生命树: two tasks' 领取 in sight (提交 is not one)",
+      close(spots([c for c in s.lit("ZDtTreeGet", gs) if s.yellow(s.color, c, (25.0, 12.0))]), [(390, 576), (390, 690)]), True)
+if have("tree_tasks"):
+    gs = s.show("tree_tasks")
+    check("生命树, the tasks taken: no 领取 (未完成 is not one)", [c for c in s.lit("ZDtTreeGet", gs) if s.yellow(s.color, c, (25.0, 12.0))], [])
+
+# ---- 排行榜 and a visit
+gs = s.show("board")
+check("双人榜: open; its 参观 in the order of the ranks",
+      (s.visible("ZDtRbOnPair", gs, dt.LABEL_TH), close(spots(s.board_visits(gs)), [(248, 368), (100, 368), (396, 368), (440, 455), (440, 532), (440, 608)], 6)),
+      (True, True))
+if have("board_single"):
+    gs = s.show("board_single")
+    check("the board as it opens: 单人榜, with 双人榜's tab to tap", (s.visible("ZDtRbOnPair", gs, dt.LABEL_TH), near([s.at("ZDtRbTabPair", gs)], 320, 137)), (False, True))
+for page, want in (("visit", True), ("visit_liked", False)):
+    if page == "visit" or have(page):
+        gs = s.show(page)
+        like = s.at("ZDtVisitLike", gs)
+        check(f"{page}: 点赞 found; its thumb is orange (still to give): {want}",
+              (like is not None, s.yellow(s.color, dt.Point(like.x, like.y + dt.DT["like_dy"]), dt.LIKE_FACE)), (True, want))
+
+# ---- the way home from these pages
+for page, want, what in (("circle_prompt", (144, 552), "取消 of the build's prompt (never 确定)"),
+                         ("circle_build", (248, 720), "beside 建设星友圈"),
+                         ("realm_offer", (248, 730), "beside the 限时礼包 banner (never its 购买)"),
+                         ("realm_map", (448, 825), "返回领地"),
+                         ("factories", (38, 844), "生产管理's ←"),
+                         ("factory_all", (402, 270), "the X of 一键生产"),
+                         ("cat", (35, 700), "退出"),
+                         ("cat_shop", (248, 823), "梦幻商店's X"),
+                         ("cat_goods", (248, 823), "梦幻商店's X"),
+                         ("cat_buy_kitten", (248, 700), "beside 购买确认"),
+                         ("cat_room", (87, 828), "返回猫神圈"),
+                         ("cat_room_gift", (248, 740), "beside the grown cat's 恭喜获得"),
+                         ("cat_room_pick", (432, 138), "the kitten dialog's X (never 确定)"),
+                         ("tree", (455, 98), "生命树's X"),
+                         ("board", (248, 814), "the board's X"),
+                         ("visit", (48, 825), "回家")):
+    if os.path.exists(os.path.join(PAGES, f"{page}.png")):
+        got = home_tap(s, page)
+        check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 4 and abs(got[1] - want[1]) <= 4, True)
 
 print("FAILED: " + "; ".join(fails) if fails else "all passed", flush=True)
 sys.exit(1 if fails else 0)

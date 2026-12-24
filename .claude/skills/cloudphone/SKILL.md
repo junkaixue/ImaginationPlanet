@@ -313,8 +313,8 @@ debugging on in the phone's 开发者选项.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
   started by the user from the panel and by nothing else: no schedule, no timed start, the
   entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
-  fourteen steps, each from the main page and back
-  (`--only tv,sign,gift,rank,box,gacha,challenge,mine,zone,arena,medal,shop,star,welfare`):
+  twenty steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,challenge,
+  mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
@@ -337,7 +337,12 @@ debugging on in the phone's 开发者选项.
   随机骰子 for 200: 6100 diamonds a day); 超级幸运星 (main page, right: 跳过动画 ticked, then
   免费次数 on its two tabs, ten spins a day each); 超值福利 (main page, right: 推荐商品's first
   免费, 至尊卡's 领取, 星际特权's 领取 and 权益+ -> 特权+'s 领取, 充值 -> 购买钻石's first tile
-  免费). Everything resets at 0:00 phone time. What a page shows
+  免费); 星友圈's 圈子建设 (ten builds a day: one free, nine for 1800 diamonds, each behind a
+  prompt); and in 梦幻星域 (main page, right): 生产管理 (领取 and 生产 of every 木材厂, 采石厂 and
+  水滴工厂), 猫神圈 (the gift box, 送礼物 once a run, 杂货铺: six kittens for 星域币, a free tile
+  and 星域币 for 3000 diamonds; 培育室: 带我走, then a kitten for each empty floor), the tree
+  (its coin bubble, then 生命树: the tasks' 领取 and fifteen orders, see below), 排行榜's 双人榜
+  (five visits with a like) and 一键生产. Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
@@ -387,9 +392,36 @@ debugging on in the phone's 开发者选项.
   day's gifts had been taken by hand while the pages were looked at: the script bought the
   three tiles left (5,800 diamonds, to the diamond) and read everything else as taken; an
   untaken medal, a free spin by the script and the welfare buttons before they are taken
-  were not seen by it yet on the phone; `cloudphone/tests/daily_pages_test.py` gives it the
-  pages saved before the gifts were taken (57 readings and ways home, on the Mac and under
-  the phone's Python: without a device the picture search divides by 1 on Linux, so the
+  were not seen by it yet on the phone. 梦幻星域 (added the same day): its map opens at the
+  same view each time (the tree, the cat statue), whatever view it was left at; clouds drift
+  over it and hide a bubble for seconds, and the gift banners that cross the top of the main
+  page hide its labels the same way: one look that misses a bubble or a label says nothing
+  (`map_spot`, `open_from_main` wait; the first dry run gave up on three steps for it). A
+  限时礼包 banner comes up on the map now and then: a tap beside it (its 购买 costs 点券, and
+  the shop dialog's 购买 picture matches it at 0.93). 生命树's order: 今日提交 N次 is read by
+  `read_tree_count` against sixteen masks (the header's colour changes with the order's
+  multiple, so the strip gets a threshold of its own; a fixed one read a 3 as nearly an 8),
+  the coins by `read_bag_count` on the strip enlarged (the digits are four fifths of the
+  bag's). The first eight orders carry a multiple (6倍 to 8倍, at random, not falling) and
+  are taken above 500 coins, else refreshed: free once, then 5 diamonds more a time up to 50
+  (26 refreshes, 1025 diamonds on the first day); from the eighth on the orders are plain.
+  The row still offers 提交 after the fifteenth: the count is what ends the step. After a 提交
+  or a refresh the row is read again only once its pixels changed (`tree_next`): an order
+  still drawn would be judged, and paid for, in the new one's place. An order without a
+  multiple is never refreshed, also not when its 提交 brings nothing. 培育室's 确定 is tapped
+  only under 需要成长值 (the kitten dialog's own words). 生产管理: a
+  factory's 生产 and 领取 pictures are also inside 一键生产 and 一键领取并生产 (0.99, 0.94): they
+  count only under a factory's title; the red X on a tile ends its production and the arrows
+  on a timer hurry it for diamonds. 排行榜 opens on 单人榜 every time; our own pair's 参观
+  shows the partner's side of the map and takes a like too. Seen on jx 2026-12-25: all of it
+  by hand first, then one real run of the six steps (six minutes, all done): nine factories
+  started and a product taken, 送礼物 tapped, a grown cat taken and a kitten placed, six
+  tasks' 领取 taken; 圈子建设 (10/10), the shop's tiles, the fifteen orders and the five likes
+  were read as done: the script's own builds, purchases, 提交, refreshes and likes were not
+  seen on the phone yet. The first tap on 生产管理 right after the map opened was not taken,
+  both times (the second, 12 s later, was): why is not known. `cloudphone/tests/daily_pages_test.py` gives it the
+  pages saved before the gifts were taken (87 readings and ways home on the Mac, 110 with the
+  pages left on the phone, under the phone's Python: without a device the picture search divides by 1 on Linux, so the
   test puts a stand-in with `ref_sft` 2 in the device's place). Every drag is made only on the page it is meant for: once (2026-12-24
   13:28) the list was not on the screen after 立即前往 (the game had reloaded its main scene: the
   phone's network dropped twice in those minutes, adb with it, and the game's log shows the
