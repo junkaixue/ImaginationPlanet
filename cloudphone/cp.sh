@@ -346,6 +346,12 @@ case "$CMD" in
       *) prev="$(echo "$st" | sed -n 's/.*"running": "\([^"]*\)".*/\1/p')" ;;   # (an older supervisor)
     esac
     if [ -n "$prev" ]; then echo "stopping $prev for the test"; fi
+    # (a script that is not restarted, as a dry run or the day's routine, is not in state.json:
+    # it is stopped for the test and not started again, by this or by anything but the user)
+    once="$(echo "$st" | sed -n 's/.*"running": "\([^"]*\)".*/\1/p')"
+    if [ -z "$prev" ] && [ -n "$once" ]; then
+      echo "stopping $once for the test (it is not started again afterwards: start it by hand)"
+    fi
     if [ -n "$st" ]; then
       out="$(api POST /stop || true)"                     # (it also waits for a stop under way)
       case "$out" in

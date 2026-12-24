@@ -25,7 +25,10 @@ e.g. fortress_fight's "errors keep coming") is started again after RESTART_WAIT 
 MAX_RESTARTS times an hour; one that finishes (exit 0) is not, nor a dry run (its "restart":
 false in scripts.json, the default for args with --dry). The running script is remembered in
 state.json: a supervisor started again (cp.sh restart, or after a reboot by the panel app)
-starts it again.
+starts it again. A script that is not restarted is not remembered either: a dry run, and one
+that is to run once when the user starts it (the day's routine, which spends diamonds), is
+started by the user and by nothing else, so a supervisor started again, an update or cp.sh try
+does not bring it back.
 """
 import calendar
 import filecmp
@@ -440,7 +443,9 @@ class Supervisor:
                     f.write(str(self.proc.pid))
                 log(f"started {sid} (pid {self.proc.pid})")
                 if remember:
-                    self.save_state(sid)
+                    # (what a supervisor started again, an update and cp.sh try bring back: never
+                    # a script that is not restarted, and not the one that ran before it)
+                    self.save_state(sid if self.restartable(script) else None)
                 threading.Thread(target=self.watch, args=(self.proc, self.gen), daemon=True).start()
         return "ok"
 
@@ -1180,6 +1185,12 @@ class Supervisor:
                 log("this Linux's adb does not reach the phone: the new supervisor.py is not started now "
                     "(the next update tries again); this one goes on")
             if ok:
+                with self.lock:
+                    once = (self.script["id"] if self.proc is not None and self.proc.poll() is None
+                            and self.script is not None and not self.restartable(self.script) else None)
+                if once:
+                    log(f"{once} is stopped for the new supervisor.py and is not started again by it "
+                        f"(a script that is not restarted): start it by hand")
                 self.stop(remember=False)
                 stopped = True
                 log("supervisor.py changed: starting it again")
@@ -1191,10 +1202,15 @@ class Supervisor:
         with self.lock:
             running = self.proc is not None and self.script is not None and not self.stopping
             sid = self.script["id"] if running else None
+            once = running and not self.restartable(self.script)
         again = False
         resume = None
         if stopped:                         # (stopped for the hand-over)
             resume = self.saved_running()
+        elif running and once:              # (a script that is not restarted runs on as it is: nothing
+            if restart or self.code_changed:    # starts it but the user)
+                log(f"{sid} runs on, on the code it was started with: a script that is not restarted is not "
+                    f"started again for an update")
         elif running:                       # (it runs on: started again when the update changed
             again = restart or self.code_changed    # something for it, as by an update without a
             resume = sid if again else None         # new supervisor.py; not for a check that only
@@ -1334,6 +1350,16 @@ def main():
             # cp.sh sh) then find it instead of forking one that would keep their proot waiting
             connect_adb()
         resume = SUP.saved_running()
+        try:
+            script = SUP.find(resume) if resume else None
+        except Exception:                   # (a scripts list that cannot be read: start() says so, and tries again)
+            script = None
+        if script is not None and not SUP.restartable(script):
+            # (remembered by a supervisor older than this rule: see start)
+            log(f"{resume} ran when the last supervisor ended: a script that is not restarted is not started "
+                f"again (start it by hand)")
+            SUP.save_state(None)
+            resume = None
         if resume:
             log(f"resuming {resume}")
             SUP.start_retrying(resume)

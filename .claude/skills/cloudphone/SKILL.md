@@ -91,7 +91,7 @@ debugging on in the phone's 开发者选项.
 2. `cp.sh code`, then a test run: `cp.sh try fortress_fight.py -oxz 41032 --dry --debug-shots`.
    `try` stops the supervisor's script first (two scripts must never drive the game), runs
    the command in the foreground (`TRY_TIMEOUT`, default 600 s) and starts the stopped script
-   again afterwards. Never run a script with `cp.sh sh` while the supervisor runs one. A dry run
+   again afterwards (not one that is not restarted: a dry run, the day's routine). Never run a script with `cp.sh sh` while the supervisor runs one. A dry run
    still repairs fleets for real (修理舰队); it stops before the final 袭击.
 3. Look at the screen: `cp.sh peek [scale]` → JPEG path; read it. Debug shots the script saved:
    `cp.sh pull app/pics/mac/zone/debug/NAME.png`. List them with `cp.sh sh "ls app/pics/mac/zone/debug | tail"`.
@@ -310,7 +310,9 @@ debugging on in the phone's 开发者选项.
   2026-11-30). Numbers are read by digit pictures, not OCR; a score that is not read is kept as
   `debug/ar_unread_*.png` and taught with `arena_fight.py --learn FACE NUMBER FILE`. A list with
   a score that cannot be told is never refreshed away. Pages: `pics/mac/zone/pages/arena/`.
-- Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight):
+- Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
+  started by the user from the panel and by nothing else: no schedule, no timed start, the
+  entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
   ten steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,challenge,mine,zone,arena`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
@@ -396,6 +398,17 @@ debugging on in the phone's 开发者选项.
   do not decide by it there.
 - After a phone reboot the supervisor is gone: 浮窗 → 启动服务 starts it through the app's own
   adb client (LocalAdb.java); it resumes the script that was running (state.json).
+- A script that is not restarted (`"restart": false`, or `--dry` in its args) is not remembered
+  in state.json either, so nothing brings it back but the user: not a supervisor started again
+  (reboot, `cp.sh restart`, an update's hand-over, which stops it), not an update without a new
+  supervisor.py (it runs on, on the code it was started with), not `cp.sh try` (which stops it
+  and says so). /status shows it as `running` with `wanted` null. Until 2026-12-24 such a
+  script was resumed from its start: with the day's routine that is a run nobody asked for,
+  on the next day even, with its diamonds. The rule's test needs no game:
+  `cloudphone/tests/supervisor_test.py` runs the Supervisor class in a temporary home on other
+  ports (start, reexec with a file that does not load and with a hand-over that fails, main's
+  startup on an old state.json); it passed on the Mac and under the phone's Python, and fails
+  in five places on the supervisor from before.
 - Debug shots accumulate in `/ip/app/pics/mac/zone/debug`; clear with `cp.sh sh "rm app/pics/mac/zone/debug/*"`.
 - 账号在其他设备登录 (the account was logged in on another device; the user plays there, dice or
   fleets): a dialog over the dimmed zone map. Template matching does not see the dimming, so the
