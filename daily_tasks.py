@@ -33,8 +33,12 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             user's rule), in 打死他's way: the list is refreshed until he is on it, for free when
             that is offered, else for 50 diamonds (--arena-refreshes at most in a run, and
             ARENA_FRUITLESS in a row without him: the list offers the players near our own
-            place, so he comes up for the first, not for the 13th). No ticket is bought; the
-            counter of the challenge list ("N/10") says when none is left.
+            place, so he comes up for the first, not for the 13th). As the first and ahead of
+            the second by more than --arena-lead points (130, the user's number) he is not
+            looked for: whoever is on the list is fought, each row once (a row that was lost
+            may keep its 挑战), and the list is refreshed only when it holds nobody to fight
+            any more. No ticket is bought; the counter of the challenge list ("N/10") says when
+            none is left.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -120,6 +124,10 @@ GACHA_WAIT = 30             # ... and the gacha's
 BLANK_TAPS = 5              # taps on an empty spot to close a page of gifts
 BANNER_WAIT = 8             # seconds a gift banner is given to pass (two lanes cross the top of the lottery page)
 ARENA_REFRESHES = 60        # refreshes of the challenge list for 50 diamonds at most in one run
+ARENA_LEAD = 130            # (the user's number) as the first and ahead of the second by more than this, the
+                            # second is not looked for: anybody on the list is fought, no refresh to find him
+ARENA_ROW_SAME = 20         # logical px between two looks' rows of the challenge list that are the same row
+                            # (ArenaFight.challenge_rows tells a list's rows apart by as much)
 ARENA_TICKETS = 10          # free tickets a day (每日0点重置至10张)
 ARENA_BAD_ROUNDS = 3        # rounds in a row that came to nothing before the arena is left for this run
 ARENA_FRUITLESS = 20        # refreshes for diamonds in a row that did not bring the one to fight: the arena is
@@ -201,8 +209,11 @@ def second_span(rank, top):
 
 
 class DailyTasks(ArenaFight):
-    def __init__(self, dry_run=False, steps=STEPS, arena_refreshes=ARENA_REFRESHES):
+    def __init__(self, dry_run=False, steps=STEPS, arena_refreshes=ARENA_REFRESHES, arena_lead=ARENA_LEAD):
         self.steps = tuple(steps)
+        self.arena_lead = arena_lead
+        self.ahead = None               # as the first: our points over the second's at the last look (None: not the first)
+        self.fought_rows = []           # where on the list (y) the rows fought since its last refresh are
         self.state = load_state()
         self.tickets = None             # the arena's tickets as the counter read last (None: not read)
         self.tickets_out = False        # the counter read 0, or the ticket prompt came
@@ -214,7 +225,8 @@ class DailyTasks(ArenaFight):
     def announce(self):
         done = ", ".join(k + ("" if v is True else " (tapped only)") for k, v in self.state["done"].items() if v) or "nothing"
         log(f"DailyTasks ready: {', '.join(self.steps)}; the day {self.state['day']} (kept as done: {done}; "
-            f"arena fights {self.state['arena_fights']}); at most {self.max_refreshes} arena refreshes for diamonds"
+            f"arena fights {self.state['arena_fights']}); at most {self.max_refreshes} arena refreshes for diamonds, "
+            f"anybody is fought from a lead of more than {self.arena_lead} points on"
             f"{', dry run' if self.dry_run else ''} (code={_code_version()})")
 
     # ------------------------------------------------------------------ stop / debug / state
@@ -1207,10 +1219,47 @@ class DailyTasks(ArenaFight):
 
     # ------------------------------------------------------------------ 星际竞技场
     def due(self, rank, score, top):
+        # (round() asks for the targets right after this, of the same look at the page)
+        self.ahead = score - top[1] if rank == 1 else None
         return True, "the day's free tickets"
 
+    def anybody(self):
+        """The user's rule: as the first with more than arena_lead points over the second, he is
+        not looked for; whoever is on the list is fought."""
+        return self.ahead is not None and self.ahead > self.arena_lead
+
     def targets(self, rank, top):
+        """The podium's second; while anybody is fought, every row: fight_targets then refreshes
+        only a list without a row left to fight, not to find him."""
+        if self.anybody():
+            return 0, None, (f"anybody (the first, {self.ahead} points ahead of the second: more than "
+                             f"{self.arena_lead}, he is not looked for)")
         return second_span(rank, top)
+
+    def challenge_rows(self):
+        """ArenaFight.challenge_rows. While anybody is fought: without the rows fought since the
+        list was refreshed last (each row once: what a lost row looks like is not known, no
+        fight was lost on either phone yet; with its 挑战 left it would be the list's best row
+        again, ticket after ticket), and a score that shows no digit reads "?" (any row will
+        do; for the second such a row holds the round up, as it may be his)."""
+        rows = super().challenge_rows()
+        if rows is None or not self.anybody():
+            return rows
+        return [(x, y, d or "?") for x, y, d in rows
+                if all(abs(y - done) >= ARENA_ROW_SAME for done in self.fought_rows)]
+
+    def fight(self, x, y, score):
+        result = super().fight(x, y, score)
+        if result in ("win", "over"):
+            self.fought_rows.append(y)
+        return result
+
+    def refresh(self, paid_left=0):
+        paid = self.paid_refreshes
+        how = super().refresh(paid_left)
+        if how or self.paid_refreshes != paid:      # (paid for, even when the new list was not seen in time)
+            self.fought_rows = []
+        return how
 
     def read_tickets(self):
         """The tickets left, read from the challenge list's counter; None when it is not read."""
@@ -1270,7 +1319,7 @@ class DailyTasks(ArenaFight):
             bad += 1
             none_left = self.no_paid_refresh or self.paid_refreshes >= self.max_refreshes
             if came == "blocked" and none_left:
-                log(f"星际竞技场: the second is not on the list and the run's {self.max_refreshes} refreshes for "
+                log(f"星际竞技场: nobody to fight is on the list and the run's {self.max_refreshes} refreshes for "
                     f"diamonds are made ({self.paid_refreshes}); the rest of the tickets is left")
                 return False
             if bad >= ARENA_BAD_ROUNDS:
@@ -1338,7 +1387,8 @@ def main(args):
     device = AdbDevice(args.adb)
     use_device(device)                      # before DailyTasks: it keeps pyautogui.screenshot
     time.sleep(args.delay)
-    tasks = DailyTasks(dry_run=args.dry, steps=args.only or STEPS, arena_refreshes=args.arena_refreshes)
+    tasks = DailyTasks(dry_run=args.dry, steps=args.only or STEPS, arena_refreshes=args.arena_refreshes,
+                       arena_lead=args.arena_lead)
     try:
         status = tasks.run()
     finally:
@@ -1368,6 +1418,9 @@ if __name__ == "__main__":
     parser.add_argument("--arena-refreshes", type=int, default=ARENA_REFRESHES, metavar="N",
                         help=f"refreshes of the arena's challenge list for 50 diamonds at most in this run "
                              f"(default {ARENA_REFRESHES}; 0: only the free ones)")
+    parser.add_argument("--arena-lead", type=int, default=ARENA_LEAD, metavar="N",
+                        help=f"as the arena's first with more than N points over the second, anybody on the "
+                             f"challenge list is fought and the second is not looked for (default {ARENA_LEAD})")
     parser.add_argument("--debug-shots", action="store_true", help="save pages to pics/<platform>/zone/debug/")
     args = parser.parse_args()
     if not args.adb:

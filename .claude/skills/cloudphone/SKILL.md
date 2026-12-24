@@ -324,7 +324,12 @@ debugging on in the phone's 开发者选项.
   again; with no ticket and no purchase left 扫荡 opens nothing: that is "done"), 梦幻矿星 (one
   tap on a 每日福利 without 已领取 hands out every layer's bricks; 快速挖掘 costs dice: never),
   禁区寻宝 (the middle button 跃迁 once; it reads 选择祝福 afterwards; 返回); then the arena's ten
-  free tickets against the podium's second. Everything resets at 0:00 phone time. What a page shows
+  free tickets against the podium's second; as the first with more than 130 points over him
+  (`--arena-lead`, the user's number: "如果超过第二名130分，直接随意打不刷新") anybody on the list is
+  fought instead, the best first, each row once (`fought_rows`: no fight was lost on either
+  phone yet, so whether a lost row keeps its 挑战 is not known) and a row with no digit read
+  too, and the list is refreshed only when it holds nobody to fight any more (the lead is read
+  anew every two fights). Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
