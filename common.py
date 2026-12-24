@@ -392,6 +392,30 @@ single_find_map = {
     "ZDtTabGacha": get_image_path("zone/dt_tab_gacha.png"),     # "扭蛋机" on its tab while 盲盒机 is open
     "ZDtGachaTitle": get_image_path("zone/dt_gacha_title.png"), # "超级扭蛋": the tab 扭蛋机
     "ZDtGacha50": get_image_path("zone/dt_gacha50.png"),        # "扭50次" (扭10次 reads alike: the rightmost)
+    "ZDtAdvChallenge": get_image_path("zone/dt_adv_challenge.png"),# "星际挑战" on its row of the 星际冒险 list
+    "ZDtAdvMine": get_image_path("zone/dt_adv_mine.png"),       # "梦幻矿星" on its row
+    "ZDtAdvZone": get_image_path("zone/dt_adv_zone.png"),       # "禁区寻宝" on its row
+    "ZDtChTitleCandy": get_image_path("zone/dt_ch_title_candy.png"),# "糖果挑战": the open tab of 星际挑战
+    "ZDtChTitleGame": get_image_path("zone/dt_ch_title_game.png"),# "电玩挑战": ...
+    "ZDtChTitleMicro": get_image_path("zone/dt_ch_title_micro.png"),# "微观挑战": ...
+    "ZDtChTitleBeast": get_image_path("zone/dt_ch_title_beast.png"),# "异兽挑战": ...
+    "ZDtChTabCandy": get_image_path("zone/dt_ch_tab_candy.png"),# "糖果挑战" on its card of the tabs' strip (open or not)
+    "ZDtChTabGame": get_image_path("zone/dt_ch_tab_game.png"),  # "电玩挑战" on its card
+    "ZDtChTabMicro": get_image_path("zone/dt_ch_tab_micro.png"),# "微观挑战" on its card
+    "ZDtChTabBeast": get_image_path("zone/dt_ch_tab_beast.png"),# "异兽挑战" on its card
+    "ZDtChSweep": get_image_path("zone/dt_ch_sweep.png"),       # "扫荡" of a tab (the button under the last difficulty)
+    "ZDtChQuick": get_image_path("zone/dt_ch_quick.png"),       # "快速扫荡": how many tickets to sweep with
+    "ZDtChLimit": get_image_path("zone/dt_ch_limit.png"),       # "每日限购" of the tickets' 购买确认 (its title and 购买 are the dice dialog's too)
+    "ZDtChMax": get_image_path("zone/dt_ch_max.png"),           # "最大" of both dialogs (grey once it is the number)
+    "ZDtChBuy": get_image_path("zone/dt_ch_buy.png"),           # "购买" of that 购买确认
+    "ZDtChGo": get_image_path("zone/dt_ch_go.png"),             # "扫荡" of 快速扫荡
+    "ZDtMineTitle": get_image_path("zone/dt_mine_title.png"),   # "梦幻矿星": its page
+    "ZDtMineDaily": get_image_path("zone/dt_mine_daily.png"),   # "每日福利" under a layer's brick
+    "ZDtMineGot": get_image_path("zone/dt_mine_got.png"),       # "已领取" on a brick
+    "ZDtMineClose": get_image_path("zone/dt_mine_close.png"),   # the X of 梦幻矿星 (pink: wb_close scores 0.64)
+    "ZDtZoneTitle": get_image_path("zone/dt_zone_title.png"),   # "禁区寻宝": its page
+    "ZDtZoneBless": get_image_path("zone/dt_zone_bless.png"),   # "选择祝福" on the middle button: the day's 跃迁 is made
+    "ZDtZoneBack": get_image_path("zone/dt_zone_back.png"),     # "返回" of 禁区寻宝
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

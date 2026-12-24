@@ -311,13 +311,18 @@ debugging on in the phone's 开发者选项.
   `debug/ar_unread_*.png` and taught with `arena_fight.py --learn FACE NUMBER FILE`. A list with
   a score that cannot be told is never refreshed away. Pages: `pics/mac/zone/pages/arena/`.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight):
-  seven steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,arena`):
+  ten steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,challenge,mine,zone,arena`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
   (thumbs: three likes a board a day, they are gone with the third; the pink button beside a
-  thumb sends a gift); 抽奖 (普通盲盒 抽十次 once, 扭蛋机 扭50次 once); the arena's ten free
-  tickets against the podium's second. Everything resets at 0:00 phone time. What a page shows
+  thumb sends a gift); 抽奖 (普通盲盒 抽十次 once, 扭蛋机 扭50次 once); three rows of the 星际冒险
+  list: 星际挑战 (four tabs on a strip that scrolls; on each 扫荡 -> 快速扫荡 最大 扫荡, then with no
+  ticket 扫荡 -> 购买确认 (每日限购 3/3) 最大 购买, 600 diamonds for 9 tickets, then 最大 扫荡
+  again; with no ticket and no purchase left 扫荡 opens nothing: that is "done"), 梦幻矿星 (one
+  tap on a 每日福利 without 已领取 hands out every layer's bricks; 快速挖掘 costs dice: never),
+  禁区寻宝 (the middle button 跃迁 once; it reads 选择祝福 afterwards; 返回); then the arena's ten
+  free tickets against the podium's second. Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
@@ -333,8 +338,26 @@ debugging on in the phone's 开发者选项.
   held nobody above 1428 points while the second had 1739, so `ARENA_FRUITLESS` (20) refreshes
   for diamonds in a row without him end the step, the tickets left; the user then took jx to the
   top by hand. The list's counter ("N/10") is read with the arena's own digit pictures, its
-  slash as a 7 (`tickets_read`). Not seen on the phone yet: a fight made by this script, the
-  counter below 10, a fresh day's whole run. Pages: `pics/mac/zone/pages/daily/`.
+  slash as a 7 (`tickets_read`). The challenges' 购买确认 is the dice dialog's
+  twin (`ZWbBuyConfirm` 0.999 and `ZWbBuy` 0.993 on it): its 购买 is tapped only with 每日限购
+  on it and the challenge page's own tab labels under it, once a tab in a run. The challenge
+  page has no close button: a tap on the dark area under it leaves it, a tap beside a dialog
+  closes the dialog (both only on what is known: under a popup that is not, a prompt's 取消 or
+  nothing). 最大 is grey once the number is the most there is and purple before (its picture
+  matches both: told by colour, `most`), and a dialog is not confirmed before it is grey. 扫荡
+  that opens nothing means "no ticket, no purchase left" only on the second tap in a row. The
+  mine's bricks read all taken or none (one tap takes all): a mixed reading is a banner on a
+  已领取 and is never tapped. 禁区寻宝's middle button gets one tap a run, whatever it reads
+  afterwards (a second one would open the blessings, which are the user's). Every drag is made only on the page it is meant for: once (2026-12-24
+  13:28) the list was not on the screen after 立即前往 (the game had reloaded its main scene: the
+  phone's network dropped twice in those minutes, adb with it, and the game's log shows the
+  main scene loaded anew each time), and six drags meant for the list moved the main page's
+  board. Seen on jx 2026-12-24: three tabs swept and bought by the script (each 2 sweeps and 1
+  purchase; the four tabs took 2 min 45 s, the diamonds went down by exactly 1,800), the
+  arena's counter at 0 (no refresh made). Not seen on the phone yet: a fight made by this
+  script, a 每日福利 that is not taken, the 跃迁 button (tapped as "the yellow button in the
+  middle that does not read 选择祝福", the page kept as `kept_*_dt_zone_jump.png` to cut its
+  picture from), a fresh day's whole run. Pages: `pics/mac/zone/pages/daily/`.
 - World boss (战斗 group, `boss_fight.py --adb` = world_boss.py): the boss is there 11:00-13:00
   and 19:00-21:00 phone time only (the phone's clock is the Mac's PST + 16 h), so its pages can
   be seen and tested only then; the pages are saved in `pics/mac/zone/pages/worldboss/`. Main

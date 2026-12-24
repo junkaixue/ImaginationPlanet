@@ -20,6 +20,15 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
     box     抽奖 (main page, left) -> 盲盒机: 普通盲盒, 抽十次 once -> the ten gifts (炫耀 shares
             them: closed by a tap beside it).
     gacha   its tab 扭蛋机: 扭50次 once -> the gifts on the dimmed page (a tap closes them).
+    challenge  星际玩法 -> the 星际冒险 list -> 星际挑战: four tabs (糖果, 电玩, 微观, 异兽挑战; their
+            strip scrolls). On each (the user's rule): 扫荡 -> 快速扫荡: 最大, 扫荡 (the day's free
+            tickets) -> 恭喜获得; 扫荡 again, with no ticket left -> 购买确认 (每日限购 3/3): 最大,
+            购买 (9 tickets for 600 diamonds) -> 恭喜获得; 扫荡 once more: 最大, 扫荡. With no
+            ticket and no purchase left a tap on 扫荡 opens nothing: the tab is done.
+    mine    the list's 梦幻矿星: one tap on a 每日福利 that does not read 已领取 hands out all the
+            layers' bricks (快速挖掘 costs dice: never tapped).
+    zone    the list's 禁区寻宝: the middle button, 跃迁, once; it reads 选择祝福 afterwards, which
+            is left to the user; 返回.
     arena   星际玩法 -> 星际竞技场: the day's ten free tickets against the podium's second (the
             user's rule), in 打死他's way: the list is refreshed until he is on it, for free when
             that is offered, else for 50 diamonds (--arena-refreshes at most in a run, and
@@ -34,7 +43,10 @@ day in daily_tasks.json, beside this script (so is the count of the arena's figh
 ticket counter is not read). The day is the game's: it turns at 0:00 Beijing time.
 
 Nothing is bought but the two rows of 星际礼遇 (20 and 100 diamonds; a prompt that does not read
-exactly its price is cancelled) and the arena's refreshes.
+exactly its price is cancelled), the challenges' tickets (最大 of a day's limit, once a tab) and
+the arena's refreshes. The challenges' 购买确认 has the title and the 购买 of the dialog that sells
+dice (the same pictures match both): its 购买 is tapped only with 每日限购 on it and the
+challenge page's own tabs under it. Dice are never bought.
 """
 import argparse
 import json
@@ -73,6 +85,17 @@ DT = {
     "box_blank": (248.0, 790.0),        # an empty spot of the ten gifts' page,
     "gacha_blank": (440.0, 730.0),      # of the gacha's gifts
     "tickets": (-66.0, 50.0, 3.0, 74.0),    # the ticket counter ("10/10"), from the middle of the challenge list's X
+    "go_dx": 68.0, "go_dy": 59.0,       # "立即前往" of a row of the 星际冒险 list, from the row's title
+    "go_max_y": 775.0,                  # ... is in sight above this height
+    "list_drag": (248.0, 700.0, 248.0, 400.0),      # one drag of that list (two rows)
+    "strip_drag": (420.0, 712.0, 150.0, 712.0),     # ... of the challenge tabs' strip: the later tabs come in
+    "ch_card_dy": -25.0,                # a challenge tab's card, from the middle of its label
+    "ch_blank": (248.0, 640.0),         # beside a dialog of the challenge page: closes it (nothing there without one)
+    "ch_outside": (248.0, 830.0),       # the dark area under the challenge page: closes the page
+    "mine_tile_dy": -35.0,              # a layer's brick, from the middle of its 每日福利
+    "mine_tag": (30.0, 20.0, 70.0),     # its 已领取: within this of the label's x, this far above it (from, to)
+    "zone_mid_dx": 177.0, "zone_mid_dy": -4.0,      # 禁区寻宝's middle button, from the middle of its 返回
+    "zone_mid_box": (-98.0, -20.0, 98.0, 20.0),     # ... its face, around that
 }
 LABEL_TH = 0.9              # a main page label, a tab, a title, a button's words
 PRICE_TH = 0.93             # a row's price (20, 100): the 30 of the other currency scores 0.81 on the 20
@@ -102,13 +125,26 @@ ARENA_BAD_ROUNDS = 3        # rounds in a row that came to nothing before the ar
 ARENA_FRUITLESS = 20        # refreshes for diamonds in a row that did not bring the one to fight: the arena is
                             # left for this run (from the 13th place the list held nobody above 1428 points in
                             # six refreshes, the second had 1739: he is offered to those near him only)
+ADV_DRAGS = 8               # drags of the 星际冒险 list for a row
+ADV_DOWN = 3                # ... those for a row that is not in sight go down the list first, this many, then back up
+CH_TABS = (("Candy", "糖果挑战"), ("Game", "电玩挑战"), ("Micro", "微观挑战"), ("Beast", "异兽挑战"))
+CH_ROUNDS = 5               # taps on a tab's 扫荡: the free tickets, the purchase, the bought ones, the look
+                            # that opens nothing, one to spare
+CH_DIALOG_WAIT = 4          # seconds 扫荡 is given to open 快速扫荡 or 购买确认
+CH_QUIET_TAPS = 2           # taps on 扫荡 in a row that opened neither: the tab is done (one may have been lost)
+CH_SETTLE = 0.8             # seconds a dialog gets to come to rest before its buttons are looked for (it slides in)
+MOST_SPREAD = 40            # 最大 is still to be tapped while its face is purple (its colours 78 and more apart);
+                            # grey (0 apart) once the number is the most there is
+MINE_LOOKS = 6              # looks at 梦幻矿星 for one plain reading of its bricks
+ZONE_WAIT = 90              # seconds 禁区寻宝 is given to read 选择祝福 after 跃迁 (one tap: the user's rule)
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
-STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "arena")
+STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena")
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "daily_tasks.json")
 KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept without --debug-shots (the newest)
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
-KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab")
+KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
+        "mine_odd", "zone_jump", "zone_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -314,11 +350,31 @@ class DailyTasks(ArenaFight):
         if self.gacha_dimmed(gs):
             self.click(*DT["gacha_blank"], 1.5, "close the gacha's gifts", force=True)
             return True
-        for key, what in (("ZDtRankBack", "← (leave the board)"), ("ZDtBack", "← (leave the page)")):
+        on_challenge = self.challenge_open(gs)
+        if on_challenge and self.seen("ZDtChQuick", "ZDtChLimit", gs=gs, th=LABEL_TH):
+            self.click(*DT["ch_blank"], 1.5, "close the dialog (星际挑战)", force=True)
+            return True
+        if on_challenge and self.challenge_plain(gs):
+            # (only with nothing on the page: under a popup that is not known the fixed spot
+            # could be one of its buttons; 取消 and X of such a one are looked for further down)
+            self.click(*DT["ch_outside"], 2.0, "leave 星际挑战 (a tap under the page)", force=True)
+            return True
+        back = self.at("ZDtZoneBack", gs)
+        if back is not None and self.visible("ZDtZoneTitle", gs, LABEL_TH):
+            self.click(back.x, back.y, 2.0, "返回 (禁区寻宝)", force=True)
+            return True
+        for key, what in (("ZDtMineClose", "X (梦幻矿星)"), ("ZDtRankBack", "← (leave the board)"),
+                          ("ZDtBack", "← (leave the page)")):
             c = self.at(key, gs)
             if c is not None:
                 self.click(c.x, c.y, 2.0, what, force=True)
                 return True
+        if on_challenge:
+            c = self.at("ZArBuyCancel", gs, MATCH_TH)   # (a prompt on the challenge page: 取消, never its other button)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "取消 (a prompt on 星际挑战)", force=True)
+                return True
+            return False
         return super().step_home(gs)
 
     def use_button(self, gs):
@@ -437,6 +493,17 @@ class DailyTasks(ArenaFight):
             return False
         return self.open_tab(tab, title, what)
 
+    def title_shown(self, title):
+        """The page with the title `title` is still the one on screen: looked for as long as a
+        gift banner takes to pass over it."""
+        end = time.monotonic() + BANNER_WAIT
+        while True:
+            if self.visible(title, self.look()[1], LABEL_TH):
+                return True
+            if time.monotonic() >= end or self.stop_requested:
+                return False
+            pause(0.7)
+
     def take_reward(self, what):
         """恭喜获得 comes after the tap on `what`: closed by a tap under its 点击任意处继续. False
         when it did not come."""
@@ -480,6 +547,12 @@ class DailyTasks(ArenaFight):
                         break
                     if drags >= TV_DRAGS:
                         break
+                    if not self.visible("ZDtTvTitle", gs, LABEL_TH):    # (a drag only on the page it is meant for)
+                        if self.title_shown("ZDtTvTitle"):
+                            continue
+                        log("星球TV: its page is not on the screen any more")
+                        self.save_debug("tab")
+                        return False
                     before = gs[int(top * self.sft):int(bottom * self.sft)].copy()
                     x1, y1, x2, y2 = DT["tv_drag"]
                     dx = DT["drag_columns"][drags % len(DT["drag_columns"])]
@@ -541,6 +614,12 @@ class DailyTasks(ArenaFight):
             if c is None:
                 if drags >= SIGN_DRAGS:
                     break
+                if not self.visible("ZDtSignTitle", gs, LABEL_TH):      # (a drag only on the page it is meant for)
+                    if self.title_shown("ZDtSignTitle"):
+                        continue
+                    log("每日签到: its page is not on the screen any more")
+                    self.save_debug("tab")
+                    return False
                 x1, y1, x2, y2 = DT["sign_drag"]    # (the month's later days are further down)
                 dx = DT["drag_columns"][drags % len(DT["drag_columns"])]
                 drag(*self.to_real(x1 + dx, y1), *self.to_real(x2 + dx, y2))
@@ -786,6 +865,346 @@ class DailyTasks(ArenaFight):
         log("扭蛋: 扭50次 made")
         return True
 
+    # ------------------------------------------------------------------ 星际冒险's rows
+    def open_adventure(self, row, what, *shown):
+        """Main page -> 星际玩法 -> the 星际冒险 list -> the 立即前往 of the row whose title is the
+        picture `row`; True when one of the pictures `shown` is seen. The list is dragged for a
+        row that is not in sight: on down while the row is in sight and its button is not yet,
+        else ADV_DOWN times down and then back up (the list was at its top each time it was
+        opened on the phone; should it keep its place, the row may be above)."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.press("ZWbPlay", "星际玩法", appears="ZWbTitle"):
+            log("The 星际冒险 list did not open")
+            return False
+        taps = drags = blind = away = 0
+        while taps < 3 and not self.stop_requested:
+            gs = self.look()[1]
+            if any(self.visible(k, gs, LABEL_TH) for k in shown):
+                return True
+            if not self.list_plain(gs):
+                # not the list (any more), or something lies on it: nothing is tapped or dragged
+                # on a page that is not known (a drag meant for the list moved the main page's
+                # board once, 2026-12-24); a gift banner on the title passes
+                away += 1
+                if away > BANNER_WAIT:
+                    break
+                pause(1.0)
+                continue
+            away = 0
+            c = self.at(row, gs)
+            if c is not None and c.y + DT["go_dy"] <= DT["go_max_y"]:
+                self.click(c.x + DT["go_dx"], c.y + DT["go_dy"], 1.5, f"{what} 立即前往", force=True)
+                taps += 1
+                end = time.monotonic() + PAGE_WAIT
+                while time.monotonic() < end:
+                    if any(self.visible(k, self.look()[1], LABEL_TH) for k in shown):
+                        return True
+                    pause(0.5)
+                log(f"{what} 立即前往: its page is not seen (tap {taps})")
+                self.save_debug("adventure")
+                continue
+            if drags >= ADV_DRAGS:
+                break
+            x1, y1, x2, y2 = DT["list_drag"]
+            if c is None:
+                blind += 1
+                if blind > ADV_DOWN:        # (not further down: back up the list)
+                    y1, y2 = y2, y1
+            drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+            drags += 1
+            self.wait_still()
+        log(f"{what}: its row of the 星际冒险 list did not lead to its page")
+        self.save_debug("adventure")
+        return False
+
+    def open_arena(self):
+        """ArenaFight.open_arena. The arena's row is the list's first: when it is not in sight
+        on the open list (a step before left the list further down and the game kept the
+        place), the list is dragged back up first."""
+        if self.press("ZWbPlay", "星际玩法", appears="ZWbTitle"):
+            for _ in range(ADV_DOWN + 1):
+                gs = self.look()[1]
+                if not self.list_plain(gs) or self.at("ZArBanner", gs, MATCH_TH) is not None:
+                    break
+                x1, y1, x2, y2 = DT["list_drag"]
+                drag(*self.to_real(x1, y2), *self.to_real(x2, y1))
+                self.wait_still()
+        return super().open_arena()
+
+    def list_plain(self, gs):
+        """The 星际冒险 list is on the capture with nothing on it: its title, as bright as its
+        picture."""
+        title = self.at("ZWbTitle", gs, MATCH_TH)
+        return title is not None and self.brightness("ZWbTitle", gs, title) >= BRIGHT
+
+    # ------------------------------------------------------------------ 星际挑战
+    def challenge_open(self, gs):
+        """The 星际挑战 page is on the capture, with or without a dialog on it: a tab's label (a
+        picture is found whatever the dimming)."""
+        return any(self.visible(f"ZDtChTab{key}", gs, LABEL_TH) for key, _ in CH_TABS)
+
+    def challenge_plain(self, gs):
+        """The 星际挑战 page with nothing on it: a tab's label as bright as its picture."""
+        for key, _ in CH_TABS:
+            c = self.at(f"ZDtChTab{key}", gs)
+            if c is not None:
+                return self.brightness(f"ZDtChTab{key}", gs, c) >= BRIGHT
+        return False
+
+    def close_dialog(self):
+        """Whatever lies on the 星际挑战 page is closed without taking it: 快速扫荡 and 购买确认 by
+        a tap beside them, a prompt by its 取消. True when the page is plain again."""
+        for _ in range(3):
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+            elif self.challenge_plain(gs) or not self.challenge_open(gs):
+                return self.challenge_open(gs)
+            elif self.seen("ZDtChQuick", "ZDtChLimit", gs=gs, th=LABEL_TH):
+                self.click(*DT["ch_blank"], 1.5, "close the dialog (星际挑战)", force=True)
+            else:
+                c = self.at("ZArBuyCancel", gs, MATCH_TH)
+                if c is None:
+                    return False
+                self.click(c.x, c.y, 1.5, "取消 (a prompt on 星际挑战)", force=True)
+        return self.challenge_plain(self.look()[1])
+
+    def most(self, title):
+        """最大 of the dialog whose title is the picture `title`: tapped until its face is grey
+        (the number is the most there is). The capture then, or None when that did not come or
+        the dialog is gone."""
+        for attempt in range(4):
+            color, gs = self.look()
+            c = self.at("ZDtChMax", gs)
+            if c is None or not self.visible(title, gs, LABEL_TH):
+                pause(0.6)                  # (still sliding in, or a banner on it)
+                continue
+            x, y = int(c.x * self.sft), int(c.y * self.sft)
+            r, g, b = color[y - 18:y + 18, x - 28:x + 28, :3].reshape(-1, 3).mean(0)
+            if max(r, g, b) - min(r, g, b) < MOST_SPREAD:
+                return gs
+            self.click(c.x, c.y, 0.8, "最大", force=True)
+        return None
+
+    def challenge_tab(self, key, name, later):
+        """The tab `name` of the 星际挑战 page: its label is brought in by a drag of the strip
+        (`later`: it is one of the last two) and its card tapped; True when its title is seen."""
+        title, label = f"ZDtChTitle{key}", f"ZDtChTab{key}"
+        taps = drags = 0
+        while taps < 3 and not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible(title, gs, LABEL_TH):
+                return True
+            c = self.at(label, gs)
+            if c is None:
+                if drags >= 4 or not self.challenge_open(gs):   # (a drag only on the page it is meant for)
+                    break
+                x1, y1, x2, y2 = DT["strip_drag"]
+                if not later:               # (the first tabs: the strip the other way)
+                    x1, x2 = x2, x1
+                drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+                drags += 1
+                self.wait_still()
+                continue
+            self.click(c.x, c.y + DT["ch_card_dy"], 1.2, f"{name} (tab)", force=True)
+            taps += 1
+            end = time.monotonic() + BANNER_WAIT        # (a gift banner may lie on the title)
+            while time.monotonic() < end:
+                if self.visible(title, self.look()[1], LABEL_TH):
+                    return True
+                pause(0.5)
+        log(f"星际挑战: the tab {name} did not open")
+        self.save_debug("ch_odd")
+        return False
+
+    def sweep_tab(self, name):
+        """The open tab's sweeps for the day: 扫荡 with 最大 for the tickets there are; with none,
+        最大 of the day's purchases (once), then 扫荡 with 最大 again. True when the tab is done
+        (CH_QUIET_TAPS taps on 扫荡 in a row opened nothing: no ticket and no purchase is left)
+        or a dry run saw what it would do. Nothing is left open on the page."""
+        swept = bought = quiet = 0
+        done = False
+        for _ in range(CH_ROUNDS + CH_QUIET_TAPS):
+            if self.stop_requested:
+                break
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            k = self.seen("ZDtChQuick", "ZDtChLimit", gs=gs, th=LABEL_TH)   # (a dialog left open)
+            if k is None:
+                c = self.at("ZDtChSweep", gs)
+                if c is None or not self.challenge_plain(gs):
+                    log(f"{name}: 扫荡 is not seen (or something lies on the page)")
+                    self.save_debug("ch_odd")
+                    self.close_dialog()
+                    return False
+                if self.dry_run:
+                    log(f"[DRY] {name}: 扫荡 would be tapped (最大, the day's purchase, 最大 again); nothing is tapped")
+                    return True
+                if not self.click(c.x, c.y, 1.0, f"扫荡 ({name})", force=True):
+                    continue
+                k = self.wait_seen(("ZDtChQuick", "ZDtChLimit"), CH_DIALOG_WAIT)
+                if k is None:
+                    # nothing opens with no ticket and no purchase left; a tap may also have
+                    # been lost: only a second one that opens nothing either says so
+                    quiet += 1
+                    if quiet >= CH_QUIET_TAPS:
+                        done = True
+                        break
+                    continue
+            elif self.dry_run:
+                log(f"[DRY] {name}: a dialog is open (an earlier run left it): closed, nothing is swept or bought")
+                self.close_dialog()
+                return True
+            quiet = 0
+            pause(CH_SETTLE)                # (the dialog slides in: its buttons are looked for at rest)
+            gs = self.most(k)
+            if gs is None:
+                log(f"{name}: 最大 did not become the number of {'快速扫荡' if k == 'ZDtChQuick' else '购买确认'}: "
+                    f"closed, nothing is {'swept' if k == 'ZDtChQuick' else 'bought'}")
+                self.save_debug("ch_odd")
+                self.close_dialog()
+                return False
+            if k == "ZDtChQuick":
+                go = self.at("ZDtChGo", gs)
+                if go is None:
+                    log(f"{name}: 快速扫荡 shows no 扫荡")
+                    self.save_debug("ch_odd")
+                    self.close_dialog()
+                    return False
+                self.click(go.x, go.y, 1.0, f"扫荡 (最大, {name})", force=True)
+                if not self.take_reward(f"{name}: 扫荡"):
+                    self.save_debug("ch_odd")
+                    self.close_dialog()
+                    return False
+                swept += 1
+                continue
+            # 购买确认. Its title and its 购买 are the dice dialog's as well: bought only with 每日限购
+            # on it and the challenge page's tabs under it, and once a tab in a run
+            buy = self.at("ZDtChBuy", gs)
+            if bought or buy is None or not self.visible("ZDtChLimit", gs, LABEL_TH) or not self.challenge_open(gs):
+                log(f"{name}: 购买确认 came " + ("again after the day's purchase" if bought else
+                                               "without 每日限购, its 购买 or the challenge page under it")
+                    + ": closed, nothing is bought")
+                self.save_debug("ch_odd")
+                self.close_dialog()
+                return False
+            log(f"{name}: no ticket left: buying the day's purchases (最大)")
+            self.click(buy.x, buy.y, 1.0, f"购买 (最大, {name})", force=True)
+            if not self.take_reward(f"{name}: 购买"):
+                # (no diamonds left, or a prompt that is not known: closed by its 取消, not taken)
+                self.save_debug("ch_odd")
+                self.close_dialog()
+                return False
+            bought += 1
+        self.close_dialog()
+        log(f"{name}: {swept} sweeps and {bought} purchases in this run"
+            + ("" if done or self.stop_requested else "; 扫荡 still opens a dialog"))
+        return done
+
+    def step_challenge(self):
+        titles = tuple(f"ZDtChTitle{key}" for key, _ in CH_TABS)
+        if not self.open_adventure("ZDtAdvChallenge", "星际挑战", *titles):
+            return False
+        ok = True
+        for i, (key, name) in enumerate(CH_TABS):
+            if self.stop_requested:
+                break
+            if not (self.challenge_tab(key, name, i >= 2) and self.sweep_tab(name)):
+                ok = False
+        return ok
+
+    # ------------------------------------------------------------------ 梦幻矿星
+    def mine_bricks(self, gs):
+        """(每日福利 labels in sight, how many of them have 已领取 on their brick); (0, 0) while
+        the page shows no label."""
+        labels = self.all_at("ZDtMineDaily", gs)
+        tags = self.all_at("ZDtMineGot", gs)
+        near, above, below = DT["mine_tag"]
+        taken = sum(any(abs(t.x - l.x) <= near and above <= l.y - t.y <= below for t in tags) for l in labels)
+        return labels, taken
+
+    def step_mine(self):
+        """One tap hands out all the layers' bricks (the user's words), so the page reads one of
+        two ways: no brick taken, or every one. A brick is tapped only on the first reading,
+        seen twice; a mixed one (a gift banner on a 已领取) is looked at again, never tapped."""
+        if not self.open_adventure("ZDtAdvMine", "梦幻矿星", "ZDtMineTitle"):
+            return False
+        tapped = False
+        untaken = 0                         # looks in a row with no 已领取 at all
+        labels, taken = [], 0
+        for _ in range(MINE_LOOKS):
+            if self.stop_requested:
+                break
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            labels, taken = self.mine_bricks(gs)
+            if labels and taken == len(labels):
+                log("梦幻矿星: every 每日福利 in sight reads 已领取" + (" (taken in this run)" if tapped else ""))
+                return True
+            untaken = untaken + 1 if labels and taken == 0 else 0
+            if untaken < 2 or tapped:       # (the page is coming in, a banner passes, or the tap's gifts do)
+                pause(1.0)
+                continue
+            if self.dry_run:
+                log(f"[DRY] 梦幻矿星: none of the {len(labels)} 每日福利 in sight reads 已领取; one would be tapped")
+                return True
+            self.click(labels[0].x, labels[0].y + DT["mine_tile_dy"], 1.5, "每日福利 (梦幻矿星)", force=True)
+            tapped = True
+            if self.wait_seen(("ZWbReward",), 4) is not None:
+                self.close_reward()
+        log("梦幻矿星: " + ("no 每日福利 is seen on the page" if not labels
+                          else f"{taken} of the {len(labels)} 每日福利 in sight read 已领取"
+                               + (" after the tap" if tapped else "; nothing is tapped on such a reading")))
+        self.save_debug("mine_odd")
+        return False
+
+    # ------------------------------------------------------------------ 禁区寻宝
+    def step_zone(self):
+        if not self.open_adventure("ZDtAdvZone", "禁区寻宝", "ZDtZoneTitle"):
+            return False
+        tapped = False
+        end = time.monotonic() + ZONE_WAIT
+        while not self.stop_requested and time.monotonic() < end:
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            back = self.at("ZDtZoneBack", gs)
+            if back is None:                # (the board is moving, or something lies on it)
+                pause(0.7)
+                continue
+            if self.visible("ZDtZoneBless", gs, LABEL_TH):
+                log("禁区寻宝: the middle button reads 选择祝福: the day's 跃迁 is made"
+                    + (" (in this run)" if tapped else ""))
+                return True
+            if tapped:                      # (one tap, whatever the button reads meanwhile: a second one
+                pause(1.0)                  # would open the choice of blessings, which is the user's)
+                continue
+            # another word on the middle button: 跃迁 on a new day. Tapped as the yellow button it
+            # is (its own picture is not cut yet: the page before the tap is kept for that)
+            x, y = back.x + DT["zone_mid_dx"], back.y + DT["zone_mid_dy"]
+            x1, y1, x2, y2 = (int((v + (x, y)[i % 2]) * self.sft) for i, v in enumerate(DT["zone_mid_box"]))
+            r, g, b = color[y1:y2, x1:x2, :3].reshape(-1, 3).mean(0)
+            if not (r > 180 and g > 150 and b < 150):       # (226, 197, 92 with 选择祝福 on it)
+                log(f"禁区寻宝: no yellow button in the middle (its colour: {r:.0f}, {g:.0f}, {b:.0f}); nothing is tapped")
+                self.save_debug("zone_odd")
+                return False
+            if self.dry_run:
+                log("[DRY] 禁区寻宝: the middle button does not read 选择祝福; it would be tapped once (跃迁)")
+                return True
+            self.save_debug("zone_jump")
+            self.click(x, y, 2.5, "跃迁 (the middle button of 禁区寻宝)", force=True)
+            tapped = True
+        log("禁区寻宝: 选择祝福 did not come" + (" after the tap on the middle button" if tapped else ""))
+        self.save_debug("zone_odd")
+        return False
+
     # ------------------------------------------------------------------ 星际竞技场
     def due(self, rank, score, top):
         return True, "the day's free tickets"
@@ -937,7 +1356,8 @@ def steps_arg(text):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="每日任务: the day's routine (星球TV, 每日签到, 星际礼遇, the boards' "
-                                                 "thumbs, 抽十次, 扭50次, the arena's free tickets)")
+                                                 "thumbs, 抽十次, 扭50次, the challenges' sweeps, 梦幻矿星, 禁区寻宝, "
+                                                 "the arena's free tickets)")
     parser.add_argument("--adb", metavar="SERIAL",
                         help="the Android device, e.g. 127.0.0.1:5555 inside the cloud phone")
     parser.add_argument("--delay", type=int, default=0, help="seconds to wait before starting")
