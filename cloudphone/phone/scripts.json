@@ -25,5 +25,9 @@
   {"group": "战斗", "id": "circle_diamond", "name": "圈Boss 钻石打(最高档)",
    "args": ["boss_fight.py", "--circle", "-d"]},
   {"group": "战斗", "id": "circle_dry", "name": "圈Boss 试跑(不挑战)",
-   "args": ["boss_fight.py", "--circle", "--dry", "--debug-shots"]}
+   "args": ["boss_fight.py", "--circle", "--dry", "--debug-shots"]},
+  {"group": "日常", "id": "daily", "name": "每日任务（TV/签到/礼遇/点赞/抽奖/竞技场）",
+   "args": ["daily_tasks.py"], "restart": false},
+  {"group": "日常", "id": "daily_dry", "name": "每日任务 试跑(只看不点)",
+   "args": ["daily_tasks.py", "--dry", "--debug-shots"]}
 ]

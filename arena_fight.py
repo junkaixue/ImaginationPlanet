@@ -320,10 +320,24 @@ class ArenaFight(WorldBoss):
         self.adb_losses = 0             # taps that may not have reached the device (WorldBoss.click)
         self.buys = self.fights = self.wins = self.rounds = self.unread = 0
         self.no_buying = False          # the ticket prompt read otherwise, or a purchase did not take
+        self.announce()
+
+    def announce(self):
         log(f"ArenaFight ready (打死他): the best ranked other is fought while we are not the first, or the "
-            f"second is less than {lead} points behind (the two best others while they are within "
-            f"{both_within} points); at most {max_buys} ticket purchases and {max_refreshes} refreshes for diamonds"
-            f"{', dry run' if dry_run else ''} (code={_code_version()})")
+            f"second is less than {self.lead} points behind (the two best others while they are within "
+            f"{self.both_within} points); at most {self.max_buys} ticket purchases and {self.max_refreshes} "
+            f"refreshes for diamonds{', dry run' if self.dry_run else ''} (code={_code_version()})")
+
+    # ------------------------------------------------------------------ whom to fight
+    def due(self, rank, score, top):
+        """(a fight is due, why) for the ranks just read (fight_due)."""
+        return fight_due(rank, score, top, self.lead)
+
+    def targets(self, rank, top):
+        """(floor, ceiling, who): the challenge rows to fight are those with a score from `floor`
+        up to `ceiling` (None: no upper end); `who` says it for the log (targets_floor)."""
+        floor, players = targets_floor(rank, top, self.both_within)
+        return floor, None, "the best ranked other" if players == 1 else "the two best ranked others"
 
     # ------------------------------------------------------------------ stop / debug
     def on_term(self, signum, frame):
@@ -675,9 +689,13 @@ class ArenaFight(WorldBoss):
         return None
 
     # ------------------------------------------------------------------ a round
-    def fight_targets(self, floor):
-        """The challenge list is open: fight its rows whose score is `floor` or more (the ones to
-        fight: targets_floor), the best first. While nobody was fought the list is refreshed
+    @staticmethod
+    def span(floor, ceiling):
+        return f"from {floor} points on" if ceiling is None else f"{floor} to {ceiling} points"
+
+    def fight_targets(self, floor, ceiling=None):
+        """The challenge list is open: fight its rows whose score is `floor` or more, and `ceiling`
+        or less when one is given (the ones to fight: targets), the best first. While nobody was fought the list is refreshed
         until one of them is on it (refresh), in one round ROUND_REFRESHES times for diamonds at
         most; after a fight no more: the ranks are read anew first (a row that was fought has no
         挑战 until a refresh). A score with a digit that is not read counts by what it can be at
@@ -695,8 +713,11 @@ class ArenaFight(WorldBoss):
                 break
             log("Challenge list: " + (", ".join(d or "?" for _, _, d in rows) or "no row with 挑战"))
             bounds = [(x, y, d) + number_bounds(d) for x, y, d in rows]
-            targets = sorted((r for r in bounds if r[3] is not None and r[3] >= floor), key=lambda r: -r[3])
-            if not targets and any(r[4] is None or r[4] >= floor for r in bounds):
+            # (lo, hi: what the score is at the least and at the most; both None: not read at all)
+            inside = lambda lo, hi: lo is not None and lo >= floor and (ceiling is None or hi <= ceiling)
+            outside = lambda lo, hi: hi is not None and (hi < floor or (ceiling is not None and lo > ceiling))
+            targets = sorted((r for r in bounds if inside(r[3], r[4])), key=lambda r: -r[3])
+            if not targets and any(not outside(r[3], r[4]) for r in bounds):
                 unread += 1
                 if unread < UNREAD_LOOKS:
                     pause(1.5)
@@ -720,7 +741,7 @@ class ArenaFight(WorldBoss):
             if how is None:
                 none_left = self.no_paid_refresh or self.paid_refreshes >= self.max_refreshes
                 spent = paid >= ROUND_REFRESHES and not none_left
-                log(f"Nobody to fight (from {floor} points on) is on the list; "
+                log(f"Nobody to fight ({self.span(floor, ceiling)}) is on the list; "
                     + (f"the list was not refreshed: {self.refresh_fail}" if self.refresh_fail
                        else f"the round's {ROUND_REFRESHES} refreshes for diamonds are made" if spent
                        else "no refresh for diamonds is left in this run: the free ones only, every ten minutes"))
@@ -744,14 +765,13 @@ class ArenaFight(WorldBoss):
             self.save_debug("standings")
             return None
         rank, score, top = read
-        due, why = fight_due(rank, score, top, self.lead)
+        due, why = self.due(rank, score, top)
         log(f"Arena: rank {rank} with {score} points; first {top[0]}, second {top[1]}, third {top[2]}: "
             f"{'a fight is due' if due else 'no fight'} ({why})")
         if not due:
             return "idle"
-        floor, players = targets_floor(rank, top, self.both_within)
-        log(f"To fight: {'the best ranked other' if players == 1 else 'the two best ranked others'}, "
-            f"rows from {floor} points on")
+        floor, ceiling, who = self.targets(rank, top)
+        log(f"To fight: {who}, rows {self.span(floor, ceiling)}")
         if self.no_buying:
             log("No ticket is bought in this run any more: the list is opened for the tickets that came back")
         if not self.press("ZArFight", "挑战 (the challenge list)", gone="ZArFight"):
@@ -763,12 +783,13 @@ class ArenaFight(WorldBoss):
             return None
         if self.dry_run:
             rows = self.challenge_rows() or []
+            would = [d for _, _, d in rows if d and number_bounds(d)[0] is not None
+                     and number_bounds(d)[0] >= floor and (ceiling is None or number_bounds(d)[1] <= ceiling)]
             log("[DRY] challenge list: " + ", ".join(d or "?" for _, _, d in rows)
-                + f"; rows from {floor} points on would be fought: "
-                + (", ".join(d for _, _, d in rows if d and number_bounds(d)[0] >= floor) or "none"))
+                + f"; rows {self.span(floor, ceiling)} would be fought: " + (", ".join(would) or "none"))
             self.save_debug("list")
             return "idle"
-        return self.fight_targets(floor)
+        return self.fight_targets(floor, ceiling)
 
     def leave(self):
         """Back to the main page from whatever of the arena is open (step_home). Only called

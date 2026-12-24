@@ -77,10 +77,11 @@ debugging on in the phone's 开发者选项.
   one (an old panel, a restart, a resume); the value in `args` is the default. The ids keep
   their `41032` as a name only: the order in use is `value` in /status. Groups follow the kinds of features in the repo: 星际探险 (fortress_fight,
   zone_explore), 跑图日常 (imaginationplanet/running, red_pack), 战斗 (boss_fight, tower_fight,
-  fight), 活动 (festival_sit, the card games, star_pick_up, black_market_finder). The panel shows
+  fight), 活动 (festival_sit, the card games, star_pick_up, black_market_finder), 日常 (daily_tasks:
+  the day's routine). The panel shows
   one group at a time; keep a group to the scripts that run on the phone. The
   supervisor appends `--adb 127.0.0.1:5555 --delay 0`, which fortress_fight.py,
-  boss_fight.py (its device flow is world_boss.py; `--circle` the 星友圈's boss), zone_explore.py and arena_fight.py accept
+  boss_fight.py (its device flow is world_boss.py; `--circle` the 星友圈's boss), zone_explore.py, arena_fight.py and daily_tasks.py accept
   today: another script needs an `--adb` option (as in fortress_fight's `__main__`) first.
 - 更新 also copies `cloudphone/phone/*` to /ip (and restarts the supervisor when
   supervisor.py changed); `setup.sh`/`run.sh` changes need `cp.sh setup` from the Mac.
@@ -309,6 +310,31 @@ debugging on in the phone's 开发者选项.
   2026-11-30). Numbers are read by digit pictures, not OCR; a score that is not read is kept as
   `debug/ar_unread_*.png` and taught with `arena_fight.py --learn FACE NUMBER FILE`. A list with
   a score that cannot be told is never refreshed away. Pages: `pics/mac/zone/pages/arena/`.
+- Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight):
+  seven steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,arena`):
+  星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
+  每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
+  then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
+  (thumbs: three likes a board a day, they are gone with the third; the pink button beside a
+  thumb sends a gift); 抽奖 (普通盲盒 抽十次 once, 扭蛋机 扭50次 once); the arena's ten free
+  tickets against the podium's second. Everything resets at 0:00 phone time. What a page shows
+  decides what is done, so a second run does nothing twice; the two draws leave no trace on
+  their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
+  goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
+  again that day and counts as not done), so a draw made by hand is not known. It spends 120 diamonds on the two rows (a prompt that does not read exactly
+  "是否花费N钻石购买礼包?" is cancelled) and 50 a refresh in the arena. Facts that cost time:
+  a 恭喜获得 closes by a tap under its 点击任意处继续, not on it; a picture is found whatever the
+  dimming, so the row in turn (and the main page with nothing on it) is told by brightness
+  (`lit`, `on_main`: a row not in turn has half); 抽十次/抽一次 and 扭50次/扭10次 are told apart
+  by place only; the gacha's gifts cover its buttons (the page under them is known by its dimmed
+  title); 排行榜's card page closes by the X the boss scripts know, a board's "←" leads straight
+  to the main page; the first tap on a board's thumb often does nothing. The arena's challenge
+  list offers the players ranked near us: from the 13th place (jx, 2026-12-24) six refreshes
+  held nobody above 1428 points while the second had 1739, so `ARENA_FRUITLESS` (20) refreshes
+  for diamonds in a row without him end the step, the tickets left; the user then took jx to the
+  top by hand. The list's counter ("N/10") is read with the arena's own digit pictures, its
+  slash as a 7 (`tickets_read`). Not seen on the phone yet: a fight made by this script, the
+  counter below 10, a fresh day's whole run. Pages: `pics/mac/zone/pages/daily/`.
 - World boss (战斗 group, `boss_fight.py --adb` = world_boss.py): the boss is there 11:00-13:00
   and 19:00-21:00 phone time only (the phone's clock is the Mac's PST + 16 h), so its pages can
   be seen and tested only then; the pages are saved in `pics/mac/zone/pages/worldboss/`. Main

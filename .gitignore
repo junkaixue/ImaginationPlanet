@@ -26,3 +26,4 @@ cloudphone/app/.build/
 cloudphone/.serial
 cloudphone/.serial.*
 fortress_gear.json
+daily_tasks.json

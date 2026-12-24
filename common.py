@@ -353,6 +353,45 @@ single_find_map = {
     "ZArWin": get_image_path("zone/ar_win.png"),                    # "战斗胜利"
     "ZArDigitsRank": get_image_path("zone/ar_digits_rank.png"),     # digit sheet: the white numbers of the arena page
     "ZArDigitsList": get_image_path("zone/ar_digits_list.png"),     # digit sheet: the scores of the challenge list
+    # the day's routine (daily_tasks.py): the activity page, the boards, the lottery
+    "ZDtActivity": get_image_path("zone/dt_activity.png"),      # "星球活动" label, main page left column
+    "ZDtRank": get_image_path("zone/dt_rank.png"),              # "排行榜" label, main page left column
+    "ZDtDraw": get_image_path("zone/dt_draw.png"),              # "抽奖" label, main page left column (累充抽奖 on the right reads alike)
+    "ZDtBack": get_image_path("zone/dt_back.png"),              # the "←" at the bottom left of the activity page and of the lottery page
+    "ZDtTvTitle": get_image_path("zone/dt_tv_title.png"),       # "星球小TV": the activity page's tab 星球TV
+    "ZDtTabTv": get_image_path("zone/dt_tab_tv.png"),           # "星球TV" on its tab while another one is open
+    "ZDtTabSign": get_image_path("zone/dt_tab_sign.png"),       # "每日签到" on its tab while another one is open
+    "ZDtTabGift": get_image_path("zone/dt_tab_gift.png"),       # "星际礼遇" on its tab while another one is open
+    "ZDtFreeGet": get_image_path("zone/dt_free_get.png"),       # "免费领取" of a TV gift
+    "ZDtTvPrize": get_image_path("zone/dt_tv_prize.png"),       # "领取" of 观赏大奖 (0.87 on its 已领取)
+    "ZDtTvPrizeDone": get_image_path("zone/dt_tv_prize_done.png"),# "已领取" of 观赏大奖
+    "ZDtSkipAd": get_image_path("zone/dt_skip_ad.png"),         # "跳过广告": a 广告券 instead of the video?
+    "ZDtUse": get_image_path("zone/dt_use.png"),                # "使用" of 跳过广告
+    "ZDtSignTitle": get_image_path("zone/dt_sign_title.png"),   # "每日签到福利": the tab 每日签到
+    "ZDtSign": get_image_path("zone/dt_sign.png"),              # the green "签到" of a day
+    "ZDtGiftTitle": get_image_path("zone/dt_gift_title.png"),   # "星际礼遇": the tab of that name
+    "ZDtGiftFree": get_image_path("zone/dt_gift_free.png"),     # "免费" of a row (the row in turn: as bright as this)
+    "ZDtGiftBuy": get_image_path("zone/dt_gift_buy.png"),       # "购买" of a row
+    "ZDtGiftPrice20": get_image_path("zone/dt_gift_price20.png"),# a row's price: 20 diamonds
+    "ZDtGiftPrice100": get_image_path("zone/dt_gift_price100.png"),# a row's price: 100 diamonds
+    "ZDtGiftPrompt20": get_image_path("zone/dt_gift_prompt20.png"),# "是否花费20钻石购买礼包?"
+    "ZDtGiftPrompt100": get_image_path("zone/dt_gift_prompt100.png"),# "是否花费100钻石购买礼包?"
+    "ZDtRankTitle": get_image_path("zone/dt_rank_title.png"),   # "排行榜": the four boards' cards
+    "ZDtRankWealth": get_image_path("zone/dt_rank_wealth.png"), # "财富周榜" on its card
+    "ZDtBoardWealth": get_image_path("zone/dt_board_wealth.png"),# "财富周榜" on a board's tab while another one is open
+    "ZDtBoardWealthOn": get_image_path("zone/dt_board_wealth_on.png"),# ... while it is the open one
+    "ZDtBoardPop": get_image_path("zone/dt_board_pop.png"),     # "人气周榜" on a board's tab while another one is open
+    "ZDtBoardPopOn": get_image_path("zone/dt_board_pop_on.png"),# ... while it is the open one
+    "ZDtThumb": get_image_path("zone/dt_thumb.png"),            # a thumb (a like) on a board
+    "ZDtRankBack": get_image_path("zone/dt_rank_back.png"),     # the "←" of a board (bottom left)
+    "ZDtBoxTitle": get_image_path("zone/dt_box_title.png"),     # "星际盲盒": the lottery page's tab 盲盒机
+    "ZDtBoxNormal": get_image_path("zone/dt_box_normal.png"),   # "普通盲盒" on its tile
+    "ZDtDraw10": get_image_path("zone/dt_draw10.png"),          # "抽十次" (抽一次 reads alike: the right one)
+    "ZDtBoxShare": get_image_path("zone/dt_box_share.png"),     # "炫耀": the ten gifts are out
+    "ZDtTabBox": get_image_path("zone/dt_tab_box.png"),         # "盲盒机" on its tab while 扭蛋机 is open
+    "ZDtTabGacha": get_image_path("zone/dt_tab_gacha.png"),     # "扭蛋机" on its tab while 盲盒机 is open
+    "ZDtGachaTitle": get_image_path("zone/dt_gacha_title.png"), # "超级扭蛋": the tab 扭蛋机
+    "ZDtGacha50": get_image_path("zone/dt_gacha50.png"),        # "扭50次" (扭10次 reads alike: the rightmost)
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),
