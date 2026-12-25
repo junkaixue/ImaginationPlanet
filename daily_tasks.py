@@ -78,6 +78,10 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
     friend  the list button (main page, top right) -> 好友 -> 朋友圈: the third friend's avatar
             -> 送礼 -> 互动礼物: 派飞警 (1 diamond) and 防护罩 (3), each: its tile, 赠送, 赠送确认's
             赠送. One of each a day: 今日限兑 under a gift reads 0/10 until then.
+    chat    the chat line (main page, under 人口) -> the chat. The red packets that are not taken
+            yet stand as tiles on a strip at its right: a tile -> the packet's 领取 -> 恭喜获得 ->
+            its list -> ←. Then 谢谢 into the chat (one diamond), typed on the phone's keyboard.
+            The day's first visit shows 社区规范: 我已知晓 (ten diamonds).
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -109,7 +113,7 @@ import numpy as np
 from adb_device import AdbLost
 import arena_fight
 from arena_fight import ArenaFight, targets_floor
-from click import drag
+from click import current_device, drag
 from common import find_all_with_path, get_center_with_path, single_find_map
 from log_helper import log
 from world_boss import PAGE_WAIT
@@ -147,6 +151,7 @@ DT = {
     "label_min_x": 350.0,               # the right column's labels of the main page
     "medal_dx": (71.0, 140.0, 209.0, 278.0, 347.0),     # the five medals of the arena's 每日挑战, from the
     "medal_dy": 4.0, "medal_slack": 10.0,               # middle of that label; a 已领取 within this of one is its own
+    "item_x": (162.0, -4.0),            # the X of 道具详情, from the middle of its title
     "shop_icon_dy": -25.0,              # the arena's shop button, from the middle of its 商城
     "shop_cols": (111.0, 247.0, 383.0),     # the bars (免费, a price) of a shop row's three tiles
     "shop_row_dy": 163.0, "shop_row_pitch": 172.5,      # a section's first row of bars under the middle of its
@@ -197,6 +202,16 @@ DT = {
                                         # patch): green for diamonds (74, 217, 124)
     "fg_x": (154.0, -5.0),              # that dialog's X, from the middle of its title
     "fg_blank": (248.0, 50.0),          # above the gift panel, and above a friend's page: closes them
+    "chat_line_dx": 93.0,               # the main page's chat line, from the bubble at its left
+    "chat_tile": (11.0, 130.0),         # the first red packet tile on the chat's right, from the middle of 社区规范
+    "chat_tile_sides": (-17.5, 18.0, 2.0, 5.0),     # ... its side margins (from its middle; half the patch),
+    "chat_tile_rows": (-16.0, 0.0, 16.0),           # read at these heights of the tile,
+    "chat_tile_strip": ((-23.0, 0.0), (0.0, -32.0)),    # and the strip it stands on, beside and above it
+    "chat_know_x": (178.0, -506.0),     # the X of the 社区规范 dialog, from the middle of its 我已知晓
+    "red_blank": (248.0, 800.0),        # under a red packet: closes it, nothing taken
+    "ime_keys": ((356.0, 773.0), (141.0, 701.0), (356.0, 629.0)),   # 9 (WXYZ), 4 (GHI), 3 (DEF) of the phone's
+                                        # nine-key keyboard (搜狗), which is the system's and lies where it lies
+    "ime_bar": (535.0, 585.0),          # ... and the heights its candidates lie between
 }
 LABEL_TH = 0.9              # a main page label, a tab, a title, a button's words
 PRICE_TH = 0.93             # a row's price (20, 100): the 30 of the other currency scores 0.81 on the 20
@@ -242,7 +257,8 @@ MOST_SPREAD = 40            # 最大 is still to be tapped while its face is pur
                             # grey (0 apart) once the number is the most there is
 MINE_LOOKS = 6              # looks at 梦幻矿星 for one plain reading of its bricks
 ZONE_WAIT = 90              # seconds 禁区寻宝 is given to read 选择祝福 after 跃迁 (one tap: the user's rule)
-MEDAL_ROUNDS = 2            # times a medal's place is tapped at most in one run (a tap may be lost)
+MEDAL_ROUNDS = 3            # taps on a medal's place at most in one run (one takes all that are earned; a tap
+                            # may be lost)
 MEDAL_WAIT = 40             # seconds the step has for its looks at the arena page (a banner on it passes)
 SHOP_TH = 0.9               # a shop tile's bar (免费, a price): 0.95 on a dimmed one once the list was dragged
                             # (the tile reads 已领取), another price 0.90 at the most; what is paid is read on
@@ -287,16 +303,22 @@ TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9,
 # with the right row, 0.86 at the most with another)
 VISITS = 5                  # pairs of 双人榜 visited and liked (the user's number)
 FRIEND_GIFTS = (("Police", "派飞警"), ("Shield", "防护罩"))  # the gifts the third friend gets, one of each a day
+CHAT_PACKS = 12             # red packets taken at most in one run
+CHAT_SETTLE = 2.0           # seconds the chat is given after it opened before its strip of packets is read,
+CHAT_QUIET = 3              # and looks without a tile, 1.5 s apart, that say there is none (left)
+KEY_BACK, KEY_DEL = 4, 67   # Android's back and delete keys (AdbDevice.key): they do not depend on the keyboard
 FG_WAIT = 8                 # seconds a gift's counter is given to be read on the plain panel, and to leave 0/10
                             # after the one 赠送 a run may send for it
 LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
                             # the like is given (193, 192, 189); the thumb itself is white in both
 MAP_WAIT = 14               # seconds a bubble of the 梦幻星域 map is looked for (a cloud drifts over it)
+REALM_SETTLE = 2.0          # seconds the map is given after it opened: the first tap on 生产管理 right after
+                            # was not taken four times out of four on jx (the one 12 s later was)
 COIN_WAIT = 8               # ... the tree's coins, which are gone for the day once taken
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend")
+         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -319,7 +341,7 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
-        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd")
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -605,6 +627,27 @@ class DailyTasks(ArenaFight):
         if c is not None and self.brightness("ZDtBuildTitle", gs, c) >= BRIGHT:
             self.click(*DT["build_blank"], 1.5, "close 建设星友圈 (a tap beside it)", force=True)
             return True
+        if self.item_close(gs):             # (道具详情 on the arena page)
+            return True
+        # the chat: its keyboard by the phone's back key, a red packet by a tap under it (its list by
+        # the boards' ←, further down), 社区规范 by its X, the chat itself by its ←
+        if self.visible("ZDtImeDone", gs, MATCH_TH) and self.visible("ZDtChatRules", gs, LABEL_TH):
+            self.key(KEY_BACK, "back (puts the keyboard away, nothing is sent)")
+            pause(1.0)
+            return True
+        if self.visible("ZDtRedTake", gs, LABEL_TH) and self.visible("ZDtChatRules", gs, LABEL_TH):
+            # (领取 of a red packet, with the chat under it: other pages have a 领取 of their own)
+            self.click(*DT["red_blank"], 1.5, "close the red packet (a tap under it)", force=True)
+            return True
+        c = self.at("ZDtChatKnow", gs)
+        if c is not None:
+            self.click(c.x + DT["chat_know_x"][0], c.y + DT["chat_know_x"][1], 1.5, "X (社区规范)", force=True)
+            return True
+        if self.chat_plain(gs):
+            c = self.at("ZDtChatBack", gs)
+            if c is not None:
+                self.click(c.x, c.y, 2.0, "← (the chat)", force=True)
+                return True
         # 好友's 送礼: 赠送确认 by its X, the gift panel and the friend's page by a tap above them (the list of
         # friends: by the X the boss scripts know, further down); the list button's menu by a tap beside it
         if self.visible("ZDtFgConfirm", gs, LABEL_TH):
@@ -1684,21 +1727,33 @@ class DailyTasks(ArenaFight):
         mine = lambda s: any(abs(g.x - s.x) <= DT["medal_slack"] and abs(g.y - s.y) <= DT["medal_slack"] for g in got)
         return spots, [s for s in spots if not mine(s)]
 
+    def item_close(self, gs):
+        """道具详情 (what a tap on a medal that is taken already opens) is on the capture: closed
+        by its X. True when it was there."""
+        title = self.at("ZDtItemTitle", gs)
+        if title is None:
+            return False
+        self.click(title.x + DT["item_x"][0], title.y + DT["item_x"][1], 1.5, "X (道具详情)", force=True)
+        return True
+
     def step_medal(self):
         """每日挑战 on the arena page: a medal for every two of the day's fights, five in all, at
         fixed places beside the label (the user's rule: tap the places, done when all five read
-        已领取). A place that does not read 已领取 is tapped, MEDAL_ROUNDS times at the most; what
-        a medal looks like before it is taken, and what a tap on one that is not earned yet
-        opens, was not seen."""
+        已领取). One tap takes every medal that is earned (jx, 2026-12-26: the first tap took all
+        five), and a tap on one that is taken opens 道具详情: so one place is tapped a look, the
+        first that does not read 已领取, MEDAL_ROUNDS times at the most, and the places are read
+        anew after each."""
         if not self.arena_page("每日挑战"):
             return False
-        taps = rounds = 0
+        taps = 0
         spots = left = None
         end = time.monotonic() + MEDAL_WAIT
         while not self.stop_requested and time.monotonic() < end:
             gs = self.look()[1]
             if self.visible("ZWbReward", gs):
                 self.close_reward()
+                continue
+            if self.item_close(gs):
                 continue
             if not self.arena_plain(gs):
                 pause(1.0)
@@ -1712,19 +1767,15 @@ class DailyTasks(ArenaFight):
                 log("每日挑战: the five medals read 已领取" + (f" ({taps} taps in this run)" if taps else ""))
                 return True
             if self.dry_run:
-                log(f"[DRY] 每日挑战: {len(left)} of the five medals do not read 已领取; their places would be tapped")
+                log(f"[DRY] 每日挑战: {len(left)} of the five medals do not read 已领取; the first of them would be tapped")
                 return True
-            if rounds >= MEDAL_ROUNDS:
+            if taps >= MEDAL_ROUNDS:
                 break
-            rounds += 1
-            for s in left:
-                if not self.arena_plain(self.look()[1]):
-                    break                   # (something opened that is not a gift: not tapped through)
-                if not self.click(s.x, s.y, 1.0, "a medal of 每日挑战", force=True):
-                    continue
+            if self.click(left[0].x, left[0].y, 1.0, "a medal of 每日挑战", force=True):
                 taps += 1
                 if self.wait_seen(("ZWbReward",), 3) is not None:
                     self.close_reward()
+                pause(0.8)                  # (the stamps come a moment after the gift)
         log("每日挑战: " + ("its medals are not seen on the arena page" if spots is None
                           else f"{len(left)} of the five medals do not read 已领取 after {taps} taps "
                                f"(fewer than ten fights today, or a page lies on the arena's)"))
@@ -2342,6 +2393,7 @@ class DailyTasks(ArenaFight):
             log(f"{what}: the 梦幻星域 map did not open")
             self.save_debug("realm_odd")
             return False
+        pause(REALM_SETTLE)                 # (its buttons are drawn before they take a tap)
         return True
 
     def map_spot(self, key, wait=MAP_WAIT):
@@ -2531,7 +2583,7 @@ class DailyTasks(ArenaFight):
                 pause(1.0)
                 continue
             if self.visible("ZDtCatBoxDone", gs, LABEL_TH):
-                log("猫神圈: the day's gift box is taken (明天再来)")
+                log("猫神圈: the day's gift box is taken (明天再来)" + (", in this run" if look else ", before this run"))
                 return True
             c = self.at("ZDtCatBox", gs)
             if c is None:
@@ -3175,6 +3227,210 @@ class DailyTasks(ArenaFight):
         else:
             for key, name in FRIEND_GIFTS:
                 ok &= self.fg_give(key, name)
+        return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ the chat's red packets
+    def chat_plain(self, gs):
+        """The chat page with nothing on it: its 社区规范 button, as bright as its picture."""
+        c = self.at("ZDtChatRules", gs)
+        return c is not None and self.brightness("ZDtChatRules", gs, c) >= BRIGHT
+
+    def red_tile(self, color, gs):
+        """The first tile of the strip at the chat's right, where the red packets that are not
+        taken yet stand (the sender's face on a purple tile; the strip is gone with the last),
+        or None. The face differs with the sender and the picture with the kind of packet, so
+        a tile is told by colour: its two sides purple (172, 98, 241) from top to bottom, and
+        the strip it stands on (65, 36, 122) beside and above it; the chat without a strip is
+        (30, 23, 70) there, and a message or a face that scrolls through has no strip around."""
+        rules = self.at("ZDtChatRules", gs)
+        if rules is None:
+            return None
+        x, y = rules.x + DT["chat_tile"][0], rules.y + DT["chat_tile"][1]
+
+        def mean(cx, cy, hw, hh):
+            patch = color[max(0, int((cy - hh) * self.sft)):max(0, int((cy + hh) * self.sft)),
+                          max(0, int((cx - hw) * self.sft)):max(0, int((cx + hw) * self.sft)), :3]
+            return patch.reshape(-1, 3).mean(0) if patch.size else None
+
+        left, right, hw, hh = DT["chat_tile_sides"]
+        for dx in (left, right):
+            for dy in DT["chat_tile_rows"]:
+                c = mean(x + dx, y + dy, hw, hh)
+                if c is None or not (c[0] > 130 and c[2] > 200 and c[1] < 150):
+                    return None
+        for dx, dy in DT["chat_tile_strip"]:
+            c = mean(x + dx, y + dy, 1.5, 4.0)
+            if c is None or not (45 <= c[0] <= 110 and c[1] <= 70 and 95 <= c[2] <= 160):
+                return None
+        return Point(x, y)
+
+    def take_packet(self, tile):
+        """The red packet behind `tile`: its 领取, the 恭喜获得, then back from its list by the ←.
+        "taken" when its gift came; "spent" when its list was seen without one (all handed out
+        before, or the day's share is full: nothing more comes of it); None when neither the
+        packet nor its list was seen (the tap was lost). The chat page is on screen again
+        afterwards, or the way home sees to it."""
+        self.click(tile.x, tile.y, 1.5, "a red packet (the chat's side strip)", force=True)
+        took = listed = False
+        if self.wait_seen(("ZDtRedTake", "ZDtRedFrom"), 6) == "ZDtRedTake":
+            pause(0.6)                      # (the packet slides in: its 领取 is looked for at rest)
+            c = None
+            for _ in range(4):
+                c = self.at("ZDtRedTake", self.look()[1], MATCH_TH)
+                if c is not None:
+                    break
+                pause(0.5)
+            if c is not None:
+                self.click(c.x, c.y, 1.0, "领取 (a red packet)", force=True)
+                if self.wait_seen(("ZWbReward",), 6) is not None:
+                    took = self.close_reward()
+        for _ in range(6):                  # back to the chat: the list by its ←, a packet still open by a tap under it
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                took = self.close_reward() or took
+            elif self.chat_plain(gs):
+                break
+            elif self.visible("ZDtRedTake", gs, MATCH_TH) and self.visible("ZDtChatRules", gs, LABEL_TH):
+                self.click(*DT["red_blank"], 1.5, "close the red packet (a tap under it)", force=True)
+            else:
+                listed = listed or self.visible("ZDtRedFrom", gs, LABEL_TH)
+                back = self.at("ZDtRankBack", gs)
+                if back is not None and self.brightness("ZDtRankBack", gs, back) >= BRIGHT:
+                    self.click(back.x, back.y, 2.0, "← (the red packet's list)", force=True)
+                else:
+                    pause(1.0)
+        return "taken" if took else "spent" if listed else None
+
+    def key(self, code, what):
+        """One of the phone's own keys (KEY_BACK, KEY_DEL); False when it may not have gone out."""
+        def send():
+            current_device().key(code)
+            self.invalidate_shot()
+            pause(0.3)
+        return self.touch(send, 0.3, what)
+
+    def keyboard_away(self):
+        """The phone's keyboard, open over the chat with a line that is not to be sent: the
+        line emptied and the keyboard closed with the phone's own keys, which lie nowhere on
+        the screen (the keyboard may not be the one whose key places this script knows). True
+        when the chat is plain again."""
+        for _ in range(12):
+            self.key(KEY_DEL, "delete (the input line)")
+        for _ in range(3):
+            gs = self.look()[1]
+            if self.chat_plain(gs) and not self.visible("ZDtImeDone", gs, MATCH_TH):
+                return True
+            self.key(KEY_BACK, "back (puts the keyboard away)")
+            pause(1.0)
+        gs = self.look()[1]
+        return self.chat_plain(gs) and not self.visible("ZDtImeDone", gs, MATCH_TH)
+
+    def say_thanks(self):
+        """谢谢 into the chat (one diamond; the user's rule: after the red packets), typed on the
+        phone's own keyboard: `input text` writes Latin letters only. The input line opens the
+        keyboard; 9-4-3-9-4-3 is xie-xie on its nine keys, 谢谢 is then among the candidates;
+        完成 sends the line at once. Without that candidate, or with another text in the line,
+        nothing is sent: the line is emptied and the keyboard put away."""
+        c = self.at("ZDtChatInput", self.look()[1])
+        if c is None:
+            return False
+        self.click(c.x, c.y, 1.5, "the chat's input line", force=True)
+        if self.wait_seen(("ZDtImeDone",), 5) is None:
+            log("聊天: the keyboard did not open; no 谢谢 is sent")
+            return False
+        for i in range(2):
+            for x, y in DT["ime_keys"]:
+                self.click(x, y, 0.35, "a key (xie)", force=True)
+        pause(0.8)
+        top, bottom = DT["ime_bar"]
+        cand = next((p for p in self.all_at("ZDtImeXiexie", self.look()[1]) if top <= p.y <= bottom), None)
+        sent = False
+        if cand is not None:
+            self.click(cand.x, cand.y, 0.8, "谢谢 (the keyboard's candidate)", force=True)
+            gs = self.look()[1]
+            done = self.at("ZDtImeDone", gs, MATCH_TH)
+            if done is not None and self.visible("ZDtImeTyped", gs, LABEL_TH):
+                self.click(done.x, done.y, 2.0, "完成 (sends 谢谢)", force=True)
+                sent = True
+        if not sent:
+            log("聊天: 谢谢 was not among the keyboard's candidates (another keyboard, or another mode of it?): nothing is sent")
+            self.save_debug("chat_odd")
+            self.keyboard_away()
+        return sent
+
+    def step_chat(self):
+        """The main page's chat line (under 人口) -> the chat: the red packets on the strip at its
+        right, each: its tile, 领取, the gift, back from its list (the user's rule); then 谢谢,
+        once, when a packet was taken. The day's first visit shows 社区规范 first: 我已知晓 hands
+        out ten diamonds."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        opened = False
+        for attempt in range(3):
+            gs = self.look()[1]
+            if self.visible("ZDtChatRules", gs, LABEL_TH):
+                opened = True
+                break
+            c = self.at("ZDtMainChat", gs)
+            if c is None or not self.on_main(gs):
+                pause(1.0)
+                continue
+            self.click(c.x + DT["chat_line_dx"], c.y, 1.5, "the chat line", force=True)
+            if self.wait_seen(("ZDtChatRules",), PAGE_WAIT) is not None:
+                opened = True
+                break
+        if not opened:
+            log("聊天: the chat did not open")
+            self.save_debug("chat_odd")
+            return False
+        pause(CHAT_SETTLE)                  # (the strip of packets comes a moment after the page)
+        taken = spent = lost = quiet = away = 0
+        for _ in range(CHAT_PACKS * 5):
+            if (self.stop_requested or taken + spent >= CHAT_PACKS or quiet >= CHAT_QUIET or away > BANNER_WAIT
+                    or spent >= 2 or lost >= 3):
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            know = self.at("ZDtChatKnow", gs)
+            if know is not None:            # 社区规范, the day's first visit (its button counts a second down first)
+                if self.dry_run:
+                    self.click(know.x + DT["chat_know_x"][0], know.y + DT["chat_know_x"][1], 1.5, "X (社区规范)", force=True)
+                else:
+                    self.click(know.x, know.y, 1.5, "我已知晓 (社区规范)", force=True)
+                continue
+            if not self.chat_plain(gs):
+                away += 1
+                pause(1.0)
+                continue
+            away = 0
+            tile = self.red_tile(color, gs)
+            if tile is None:
+                quiet += 1
+                pause(1.5)
+                continue
+            quiet = 0
+            if self.dry_run:
+                log("[DRY] 聊天: a red packet stands on the strip; it and those after it would be taken, then 谢谢 sent")
+                break
+            came = self.take_packet(tile)
+            taken += came == "taken"
+            spent = spent + 1 if came == "spent" else 0     # (in a row: the same packet again and again)
+            lost += came is None
+            pause(1.0)                      # (the strip drops the tile a moment after the chat is back)
+        # done: no tile is left, or what is left hands out nothing more (two in a row opened their list at
+        # once: spent, or the day's share is full); not done: a tile that could not be opened, a page away
+        ok = quiet >= CHAT_QUIET or spent >= 2 or self.dry_run
+        if not self.dry_run:
+            log(f"聊天: {taken} red packets taken"
+                + ("; what is left on the strip hands out nothing more" if spent >= 2 else "")
+                + ("" if ok else "; a packet on the strip could not be opened"))
+            if taken and self.chat_plain(self.look()[1]):
+                log("聊天: 谢谢 " + ("sent (1 diamond)" if self.say_thanks() else "not sent"))
+        if not ok:
+            self.save_debug("chat_odd")
         return ok and not self.stop_requested
 
     # ------------------------------------------------------------------ the run

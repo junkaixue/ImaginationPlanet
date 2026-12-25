@@ -313,8 +313,9 @@ debugging on in the phone's 开发者选项.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
   started by the user from the panel and by nothing else: no schedule, no timed start, the
   entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
-  twenty-one steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,
-  challenge,mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce,friend`):
+  twenty-two steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,
+  challenge,mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce,friend,
+  chat`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
@@ -344,7 +345,8 @@ debugging on in the phone's 开发者选项.
   (its coin bubble, then 生命树: the tasks' 领取 and fifteen orders, see below), 排行榜's 双人榜
   (five visits with a like) and 一键生产; last, a gift for a friend (the main page's list
   button -> 好友 -> the third friend's avatar -> 送礼: one 派飞警 and one 防护罩 a day, 4
-  diamonds). Everything resets at 0:00 phone time. What a page shows
+  diamonds), and the chat's red packets (the tiles on the strip at the chat's right, each
+  领取, then one 谢谢 for a diamond). Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
@@ -433,12 +435,26 @@ debugging on in the phone's 开发者选项.
   list button's menu lies on the main page's right column, lightens the page instead of
   dimming it and is not closed by the button: a tap beside it (the page's bottom edge)
   closes it; `on_main` is false under it. Seen on jx 2026-12-25: both gifts by hand, then
-  the step's real run read them as given; the script's own 赠送 was not seen yet. The chat
-  (the line under 人口 on the main page; four channels, a message costs 1 diamond) was looked
-  at for its red packets and had none: nothing of it is in the script. Text is typed there
-  through the phone's own keyboard (搜狗, nine keys): `input text` writes Latin letters
-  only; 谢谢 is 9-4-3-9-4-3 and a tap on that candidate (the second one that day), and 完成
-  sends the line at once. `cloudphone/tests/daily_pages_test.py` gives it the
+  the step's real run read them as given. The chat (the line under 人口 on the main page;
+  four channels, a message costs 1 diamond): red packets that are not taken stand as purple
+  tiles on a strip at its right, the sender's face on each; a tile is told by the colour of
+  its sides (`red_tile`), since face and picture change. A tile -> the packet with 领取 ->
+  恭喜获得 -> its list, left by the boards' ←; a packet closes untaken by a tap under it.
+  The day's first visit shows 社区规范 (我已知晓: ten diamonds). Text is typed there through
+  the phone's own keyboard (搜狗, nine keys): `input text` writes Latin letters only; 谢谢 is
+  9-4-3-9-4-3 and a tap on that candidate (the second one on both days), and 完成 sends the
+  line at once; the arrow at the keyboard's right puts it away with nothing sent (seen by
+  hand); the script puts it away with the phone's back key and empties the line with its
+  delete key (`AdbDevice.key`), since it gets there when the keyboard is not the one it
+  knows: that path was not seen on the phone yet. A packet that opens its list at once
+  hands out nothing (spent, or the day's share is full): two in a row end the step as done.
+  The first
+  whole run of the routine (jx, 2026-12-26: 21 steps, 29 minutes) did everything but the
+  medals: one tap on a medal takes all that are earned, and the script's next tap, on one
+  that was taken by then, opened 道具详情, which it did not know (fixed: one tap a look,
+  `item_close`; run again from that popup). The arena cost nothing (207 points ahead from
+  the start: anybody was fought, ten wins, no refresh); 生命树 took 47 refreshes (about 2075
+  diamonds). The chat step then took the two packets that were left and sent its 谢谢. `cloudphone/tests/daily_pages_test.py` gives it the
   pages saved before the gifts were taken (87 readings and ways home on the Mac, 110 with the
   pages left on the phone, under the phone's Python: without a device the picture search divides by 1 on Linux, so the
   test puts a stand-in with `ref_sft` 2 in the device's place). Every drag is made only on the page it is meant for: once (2026-12-24

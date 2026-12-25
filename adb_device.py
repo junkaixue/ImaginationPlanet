@@ -635,6 +635,11 @@ class AdbDevice:
         self._input(pre + f"input swipe {dx} {dy} {dx} {dy} {int(hold_ms)}",
                     cancel=f"input motionevent {self.lift} {dx} {dy}" if self.motion else None)
 
+    def key(self, code):
+        """One key event (`input keyevent`): 4 is the back key, 67 the delete key. Where the
+        keys of the phone's keyboard lie depends on the keyboard; these do not."""
+        self._input(f"input keyevent {int(code)}")
+
     def clear_view(self):
         """Hide the windows of a panel app that is not see-through for HIDE_MS when one is
         showing: something the script waits for may lie under the bubble. True when a HIDE went

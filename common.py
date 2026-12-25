@@ -418,6 +418,7 @@ single_find_map = {
     "ZDtZoneBack": get_image_path("zone/dt_zone_back.png"),     # "返回" of 禁区寻宝
     "ZDtMedalTitle": get_image_path("zone/dt_medal_title.png"), # "每日挑战" on the arena page: its five medals lie right of it
     "ZDtMedalGot": get_image_path("zone/dt_medal_got.png"),     # "已领取" on one of those medals
+    "ZDtItemTitle": get_image_path("zone/dt_item_title.png"),   # "道具详情": what a tap on a medal that is taken opens (its X: right of the title)
     "ZDtArenaShop": get_image_path("zone/dt_arena_shop.png"),   # "商城" under the arena page's shop button
     "ZDtShopClose": get_image_path("zone/dt_shop_close.png"),   # the X of the shop (pink: the other X pictures score 0.77 at the most)
     "ZDtShopOnArena": get_image_path("zone/dt_shop_on_arena.png"),# "竞技场" on the shop's tab while it is the open one (yellow)
@@ -536,6 +537,16 @@ single_find_map = {
     "ZDtFgOk": get_image_path("zone/dt_fg_ok.png"),             # "赠送" on that dialog's button
     "ZDtFgAskPolice": get_image_path("zone/dt_fg_ask_police.png"),# "派飞警" under the gift on that dialog: what is about to be given
     "ZDtFgAskShield": get_image_path("zone/dt_fg_ask_shield.png"),# "防护罩", the same
+    "ZDtMainChat": get_image_path("zone/dt_main_chat.png"),     # the bubble at the left of the main page's chat line (under 人口): the chat opens by a tap on the line
+    "ZDtChatRules": get_image_path("zone/dt_chat_rules.png"),   # "社区规范" on its button at the chat's right: the chat page
+    "ZDtChatKnow": get_image_path("zone/dt_chat_know.png"),     # "我已知晓" of the 社区规范 dialog that comes on the day's first visit (10 diamonds for reading)
+    "ZDtChatInput": get_image_path("zone/dt_chat_input.png"),   # "点击输入" in the chat's input line
+    "ZDtChatBack": get_image_path("zone/dt_chat_back.png"),     # the chat's ← (dt_back scores 0.77 on it)
+    "ZDtRedTake": get_image_path("zone/dt_red_take.png"),       # "领取" on a red packet (its list afterwards: its ← is the boards', dt_rank_back)
+    "ZDtRedFrom": get_image_path("zone/dt_red_from.png"),       # "发出的红包" on a red packet's list
+    "ZDtImeXiexie": get_image_path("zone/dt_ime_xiexie.png"),   # "谢谢" among the candidates of the phone's keyboard (搜狗, nine keys) after 9-4-3-9-4-3
+    "ZDtImeDone": get_image_path("zone/dt_ime_done.png"),       # "完成" beside the keyboard's input line: it sends the line at once
+    "ZDtImeTyped": get_image_path("zone/dt_ime_typed.png"),     # "谢谢" at the start of that input line
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

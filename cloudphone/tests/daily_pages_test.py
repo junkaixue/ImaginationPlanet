@@ -1,5 +1,5 @@
 """What daily_tasks.py's steps from medal on (medal, shop, star, welfare, circle, factory, cat, tree,
-visit, produce, friend) make of their pages, without a device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
+visit, produce, friend, chat) make of their pages, without a device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
 its readings and its next tap on the way home are compared with what the page shows. The pages
 were saved on jx before their gifts were taken: this is where the script meets a 免费 or a 领取
 that is still offered (on the phone it only ran after they had been taken by hand).
@@ -36,14 +36,14 @@ class Screen(dt.DailyTasks):
         self.dry_run = self.stop_requested = self.dry_blocked = False
         self.inside = True
         self.adb_losses = 0
-        self.taps = []
+        self.taps, self.keys = [], []
         self.color = self.gray = None
 
     def show(self, name):
         bgr = cv2.imread(os.path.join(PAGES, f"{name}.png"))
         assert bgr is not None, f"no page {name}.png in {PAGES}"
         self.color, self.gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        self.taps = []
+        self.taps, self.keys = [], []
         return self.gray
 
     def invalidate_shot(self):
@@ -54,6 +54,10 @@ class Screen(dt.DailyTasks):
 
     def click(self, x, y, delay=1.0, what="", force=False):
         self.taps.append((x, y, what))
+        return True
+
+    def key(self, code, what):
+        self.keys.append(code)
         return True
 
     def save_debug(self, name):
@@ -332,8 +336,51 @@ for page, mine, other in (("friend_confirm", "Police", "Shield"), ("friend_confi
               (near([s.fg_confirmed(s.color, gs, mine)], 248, 506), s.fg_confirmed(s.color, gs, other), s.fg_plain(gs)), (True, None, False))
 check("the gift panel is no 赠送确认", s.fg_confirmed(s.color, s.show("friend_gifts"), "Police"), None)
 
+# ---- 道具详情 on the arena page (a tap on a medal that is taken)
+gs = s.show("arena_item")
+spots5, left5 = s.medals(gs)
+check("道具详情: seen; the arena page under it is not plain; its medals all read 已领取 through the dimming",
+      (s.at("ZDtItemTitle", gs) is not None, s.arena_plain(gs), left5), (True, False, []))
+
+# ---- the chat and its red packets
+gs = s.show("chat")
+check("the chat with red packets: plain, the first tile of the strip at its place",
+      (s.chat_plain(gs), near([s.red_tile(s.color, gs)], 468, 470)), (True, True))
+for page, want in (("chat_two", True), ("chat_none", False)):
+    if have(page):
+        gs = s.show(page)
+        check(f"{page}: a tile on the strip", s.red_tile(s.color, gs) is not None, want)
+gs = s.show("chat_packet")
+check("a red packet: 领取 found; the chat under it is not plain", (near([s.at("ZDtRedTake", gs)], 248, 603), s.chat_plain(gs)), (True, False))
+if have("chat_list"):
+    gs = s.show("chat_list")
+    check("a red packet's list: 发出的红包, and the boards' ←", (s.visible("ZDtRedFrom", gs, dt.LABEL_TH), near([s.at("ZDtRankBack", gs)], 42, 841)), (True, True))
+if have("chat_rules"):
+    check("社区规范 on the day's first visit: 我已知晓", near([s.at("ZDtChatKnow", s.show("chat_rules"))], 236, 687), True)
+gs = s.show("chat_keys")
+top, bottom = dt.DT["ime_bar"]
+check("the keyboard after 9-4-3-9-4-3: 谢谢 among the candidates, 完成 beside the line, nothing typed yet",
+      (spots([p for p in s.all_at("ZDtImeXiexie", gs) if top <= p.y <= bottom]), s.at("ZDtImeDone", gs, dt.MATCH_TH) is not None,
+       s.visible("ZDtImeTyped", gs, dt.LABEL_TH)), ([(143, 559)], True, False))
+if have("chat_typed"):
+    gs = s.show("chat_typed")
+    check("the keyboard with 谢谢 in the line", (s.visible("ZDtImeTyped", gs, dt.LABEL_TH), s.at("ZDtImeDone", gs, dt.MATCH_TH) is not None), (True, True))
+
+gs = s.show("chat_keys")
+s.step_home(gs)
+check("way home from the open keyboard: the phone's back key, no tap (never 完成, no key place of the keyboard)",
+      (s.keys, s.taps), ([dt.KEY_BACK], []))
+gs = s.show("tree")
+check("another page's 领取 (生命树's) is no red packet: the way home does not tap under it",
+      [t for t in (s.step_home(gs), s.taps)[1] if (round(t[0]), round(t[1])) == (248, 800)], [])
+
 # ---- the way home from these pages
-for page, want, what in (("friend_menu", (300, 880), "beside the list button's menu (the button does not close it)"),
+for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
+                         ("chat", (33, 805), "the chat's ←"),
+                         ("chat_packet", (248, 800), "under the red packet (never its 领取)"),
+                         ("chat_rules", (414, 181), "the X of 社区规范"),
+                         ("chat_list", (42, 841), "the red packet list's ←"),
+                         ("friend_menu", (300, 880), "beside the list button's menu (the button does not close it)"),
                          ("friend_confirm", (402, 347), "the X of 赠送确认 (never its 赠送)"),
                          ("friend_gifts", (248, 50), "above the gift panel"),
                          ("friend_page", (248, 50), "above the friend's page"),
