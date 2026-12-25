@@ -1,5 +1,5 @@
 """What daily_tasks.py's steps from medal on (medal, shop, star, welfare, circle, factory, cat, tree,
-visit, produce) make of their pages, without a device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
+visit, produce, friend) make of their pages, without a device: each saved page of pics/mac/zone/pages/daily/ is given to the script as the screen, and
 its readings and its next tap on the way home are compared with what the page shows. The pages
 were saved on jx before their gifts were taken: this is where the script meets a 免费 or a 领取
 that is still offered (on the phone it only ran after they had been taken by hand).
@@ -307,8 +307,38 @@ for page, want in (("visit", True), ("visit_liked", False)):
         check(f"{page}: 点赞 found; its thumb is orange (still to give): {want}",
               (like is not None, s.yellow(s.color, dt.Point(like.x, like.y + dt.DT["like_dy"]), dt.LIKE_FACE)), (True, want))
 
+# ---- 好友's 送礼
+gs = s.show("friend_list")
+title = s.at("ZDtFrTitle", gs)
+check("朋友圈: found, the third friend's avatar at its place",
+      title is not None and (round(title.x + dt.DT["fr_third"][0]), round(title.y + dt.DT["fr_third"][1])) == (80, 385), True)
+gs = s.show("friend_gifts")
+check("the gift panel: plain, on 互动礼物; 派飞警 and 防护罩 of the row for diamonds, neither given today",
+      (s.fg_plain(gs), s.visible("ZDtFgTab", gs, dt.LABEL_TH),
+       [spots([c])[0] + (state,) for c, state in (s.fg_gift(gs, "Police"), s.fg_gift(gs, "Shield"))]),
+      (True, True, [(68, 583, "fresh"), (424, 583, "fresh")]))
+for page, want in (("friend_gifts_one", ["given", "fresh"]), ("friend_gifts_done", ["given", "given"])):
+    if have(page):
+        gs = s.show(page)
+        check(f"{page}: what 今日限兑 says for 派飞警, 防护罩", [s.fg_gift(gs, k)[1] for k in ("Police", "Shield")], want)
+gs = s.show("friend_menu")
+check("the list button's menu on the main page: not the plain main page", s.on_main(gs), False)
+if have("main_page"):
+    check("the main page without the menu: plain", s.on_main(s.show("main_page")), True)
+for page, mine, other in (("friend_confirm", "Police", "Shield"), ("friend_confirm_shield", "Shield", "Police")):
+    if page == "friend_confirm" or have(page):
+        gs = s.show(page)
+        check(f"{page}: 赠送确认 passes for its own gift, in diamonds, and not for the other; the panel under it is not plain",
+              (near([s.fg_confirmed(s.color, gs, mine)], 248, 506), s.fg_confirmed(s.color, gs, other), s.fg_plain(gs)), (True, None, False))
+check("the gift panel is no 赠送确认", s.fg_confirmed(s.color, s.show("friend_gifts"), "Police"), None)
+
 # ---- the way home from these pages
-for page, want, what in (("circle_prompt", (144, 552), "取消 of the build's prompt (never 确定)"),
+for page, want, what in (("friend_menu", (300, 880), "beside the list button's menu (the button does not close it)"),
+                         ("friend_confirm", (402, 347), "the X of 赠送确认 (never its 赠送)"),
+                         ("friend_gifts", (248, 50), "above the gift panel"),
+                         ("friend_page", (248, 50), "above the friend's page"),
+                         ("friend_list", (441, 140), "朋友圈's X"),
+                         ("circle_prompt", (144, 552), "取消 of the build's prompt (never 确定)"),
                          ("circle_build", (248, 720), "beside 建设星友圈"),
                          ("realm_offer", (248, 730), "beside the 限时礼包 banner (never its 购买)"),
                          ("realm_map", (448, 825), "返回领地"),

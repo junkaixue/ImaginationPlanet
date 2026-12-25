@@ -522,6 +522,20 @@ single_find_map = {
     "ZDtRbVisit": get_image_path("zone/dt_rb_visit.png"),       # "参观" of a row (0.92 on the podium's three)
     "ZDtVisitHome": get_image_path("zone/dt_visit_home.png"),   # "回家" of a map that is being visited
     "ZDtVisitLike": get_image_path("zone/dt_visit_like.png"),   # "点赞" under the thumb there (orange; grey once the like is given: told by colour)
+    "ZDtMainList": get_image_path("zone/dt_main_list.png"),     # the list button at the top right of the main page: its side menu
+    "ZDtMenuFriend": get_image_path("zone/dt_menu_friend.png"), # "好友" in that menu
+    "ZDtFrTitle": get_image_path("zone/dt_fr_title.png"),       # "朋友圈": the list of friends (its X is the 星际冒险 list's: wb_close)
+    "ZDtFrSend": get_image_path("zone/dt_fr_send.png"),         # "送礼" on a friend's page
+    "ZDtFgTab": get_image_path("zone/dt_fg_tab.png"),           # "互动礼物" on the gift panel while it is the open tab
+    "ZDtFgGive": get_image_path("zone/dt_fg_give.png"),         # "赠送" at the bottom right of the gift panel
+    "ZDtFgPolice": get_image_path("zone/dt_fg_police.png"),     # "派飞警" under its gift (twice: the row for diamonds, and under it the row for 点券)
+    "ZDtFgShield": get_image_path("zone/dt_fg_shield.png"),     # "防护罩", the same
+    "ZDtFgNone": get_image_path("zone/dt_fg_none.png"),         # "兑 0/10" of 今日限兑 0/10 under a gift: none given today (1/10 is under 0.85)
+    "ZDtFgLimit": get_image_path("zone/dt_fg_limit.png"),       # "今日限" of the same line: the counter is in sight, whatever it counts
+    "ZDtFgConfirm": get_image_path("zone/dt_fg_confirm.png"),   # "赠送确认": the dialog after 赠送
+    "ZDtFgOk": get_image_path("zone/dt_fg_ok.png"),             # "赠送" on that dialog's button
+    "ZDtFgAskPolice": get_image_path("zone/dt_fg_ask_police.png"),# "派飞警" under the gift on that dialog: what is about to be given
+    "ZDtFgAskShield": get_image_path("zone/dt_fg_ask_shield.png"),# "防护罩", the same
 
     # Restart Game
     "DingHao": get_image_path("dinghao.png"),

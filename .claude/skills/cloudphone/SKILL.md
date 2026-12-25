@@ -313,8 +313,8 @@ debugging on in the phone's 开发者选项.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
   started by the user from the panel and by nothing else: no schedule, no timed start, the
   entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
-  twenty steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,challenge,
-  mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce`):
+  twenty-one steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,
+  challenge,mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce,friend`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜
@@ -342,7 +342,9 @@ debugging on in the phone's 开发者选项.
   水滴工厂), 猫神圈 (the gift box, 送礼物 once a run, 杂货铺: six kittens for 星域币, a free tile
   and 星域币 for 3000 diamonds; 培育室: 带我走, then a kitten for each empty floor), the tree
   (its coin bubble, then 生命树: the tasks' 领取 and fifteen orders, see below), 排行榜's 双人榜
-  (five visits with a like) and 一键生产. Everything resets at 0:00 phone time. What a page shows
+  (five visits with a like) and 一键生产; last, a gift for a friend (the main page's list
+  button -> 好友 -> the third friend's avatar -> 送礼: one 派飞警 and one 防护罩 a day, 4
+  diamonds). Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap
   goes out, true once the gifts were seen; a draw that was tapped and not seen is never tapped
@@ -419,7 +421,24 @@ debugging on in the phone's 开发者选项.
   tasks' 领取 taken; 圈子建设 (10/10), the shop's tiles, the fifteen orders and the five likes
   were read as done: the script's own builds, purchases, 提交, refreshes and likes were not
   seen on the phone yet. The first tap on 生产管理 right after the map opened was not taken,
-  both times (the second, 12 s later, was): why is not known. `cloudphone/tests/daily_pages_test.py` gives it the
+  both times (the second, 12 s later, was): why is not known. 好友's 送礼: the panel has two
+  rows with the same gifts, the upper for diamonds, the lower for 点券; a gift is tapped by
+  its name in the upper row, and 赠送确认 is confirmed only when it names that gift and the
+  icon on its button is green (`fg_confirmed`): a tap on the tile that is lost leaves the
+  gift selected before. 今日限兑 0/10 under a gift is what says none was given today (1/10
+  scores under 0.85 on its picture); "given" is read only with the line's first words in
+  sight (`ZDtFgLimit`): a counter that is not read is no "given". 赠送确认's 赠送 goes out once
+  a call, and the counter is then waited for: a second tap would be a second gift. The panel
+  and the friend's page close by a tap above them, 朋友圈 by the X the boss scripts know. The
+  list button's menu lies on the main page's right column, lightens the page instead of
+  dimming it and is not closed by the button: a tap beside it (the page's bottom edge)
+  closes it; `on_main` is false under it. Seen on jx 2026-12-25: both gifts by hand, then
+  the step's real run read them as given; the script's own 赠送 was not seen yet. The chat
+  (the line under 人口 on the main page; four channels, a message costs 1 diamond) was looked
+  at for its red packets and had none: nothing of it is in the script. Text is typed there
+  through the phone's own keyboard (搜狗, nine keys): `input text` writes Latin letters
+  only; 谢谢 is 9-4-3-9-4-3 and a tap on that candidate (the second one that day), and 完成
+  sends the line at once. `cloudphone/tests/daily_pages_test.py` gives it the
   pages saved before the gifts were taken (87 readings and ways home on the Mac, 110 with the
   pages left on the phone, under the phone's Python: without a device the picture search divides by 1 on Linux, so the
   test puts a stand-in with `ref_sft` 2 in the device's place). Every drag is made only on the page it is meant for: once (2026-12-24

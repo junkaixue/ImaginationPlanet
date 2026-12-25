@@ -75,6 +75,9 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             pairs, one after the other, each map's 点赞 (bottom right), then 回家.
     produce 梦幻星域 -> 生产管理 -> 一键生产 -> 一键领取并生产. A 限时礼包 banner comes up on the map
             now and then: closed by a tap beside it. 返回领地 leads back to the main page.
+    friend  the list button (main page, top right) -> 好友 -> 朋友圈: the third friend's avatar
+            -> 送礼 -> 互动礼物: 派飞警 (1 diamond) and 防护罩 (3), each: its tile, 赠送, 赠送确认's
+            赠送. One of each a day: 今日限兑 under a gift reads 0/10 until then.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -183,6 +186,17 @@ DT = {
     "rb_podium_dy": 330.0,              # the podium's 参观 lie less than this under the board's title, the list's more
     "rb_visit_dy": -16.0,               # a 参观 button, from the middle of its word
     "like_dy": -25.0,                   # the thumb, from the middle of 点赞
+    "menu_friend_dy": -25.0,            # the side menu's 好友 button, from the middle of its label
+    "menu_blank": (300.0, 880.0),       # beside that menu, at the main page's bottom edge (nothing there): closes it
+    "fr_third": (-160.0, 245.0),        # the third friend's avatar, from the middle of 朋友圈 (the user's rule: this
+                                        # place, whoever stands there)
+    "fg_tile_dy": -30.0,                # a gift of the panel, from the middle of its name
+    "fg_none": (19.0, 38.0, 8.0),       # 今日限兑's "兑 0/10" under a gift: this far from its name, within this
+    "fg_limit": (-13.5, 38.0, 8.0),     # ... and the line's first words, 今日限: the counter is in sight
+    "fg_gem": (-31.0, 19.0, 6.0),       # the currency on 赠送确认's button, from the middle of its 赠送 (and half the
+                                        # patch): green for diamonds (74, 217, 124)
+    "fg_x": (154.0, -5.0),              # that dialog's X, from the middle of its title
+    "fg_blank": (248.0, 50.0),          # above the gift panel, and above a friend's page: closes them
 }
 LABEL_TH = 0.9              # a main page label, a tab, a title, a button's words
 PRICE_TH = 0.93             # a row's price (20, 100): the 30 of the other currency scores 0.81 on the 20
@@ -272,6 +286,9 @@ TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9,
 # the rest has to lie where the row's does; the digits' overlap decides: 0.97 at the least on 46 pages of jx
 # with the right row, 0.86 at the most with another)
 VISITS = 5                  # pairs of 双人榜 visited and liked (the user's number)
+FRIEND_GIFTS = (("Police", "派飞警"), ("Shield", "防护罩"))  # the gifts the third friend gets, one of each a day
+FG_WAIT = 8                 # seconds a gift's counter is given to be read on the plain panel, and to leave 0/10
+                            # after the one 赠送 a run may send for it
 LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
                             # the like is given (193, 192, 189); the thumb itself is white in both
 MAP_WAIT = 14               # seconds a bubble of the 梦幻星域 map is looked for (a cloud drifts over it)
@@ -279,7 +296,7 @@ COIN_WAIT = 8               # ... the tree's coins, which are gone for the day o
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce")
+         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -302,7 +319,7 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
-        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd")
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -517,7 +534,8 @@ class DailyTasks(ArenaFight):
         play = self.at("ZWbPlay", gs, MATCH_TH)
         label = self.main_label("ZDtActivity", gs)
         return (play is not None and label is not None and self.brightness("ZWbPlay", gs, play) >= BRIGHT
-                and not self.visible("ZWbTitle", gs) and not self.visible("ZAutoThrowing", gs))
+                and not self.visible("ZWbTitle", gs) and not self.visible("ZAutoThrowing", gs)
+                and not self.visible("ZDtMenuFriend", gs, LABEL_TH))     # (the list button's menu lies on the right column)
 
     def main_label(self, key, gs, right=False):
         """A label of the main page's left column (`right`: of its right one), or None."""
@@ -586,6 +604,26 @@ class DailyTasks(ArenaFight):
         c = self.at("ZDtBuildTitle", gs)
         if c is not None and self.brightness("ZDtBuildTitle", gs, c) >= BRIGHT:
             self.click(*DT["build_blank"], 1.5, "close 建设星友圈 (a tap beside it)", force=True)
+            return True
+        # 好友's 送礼: 赠送确认 by its X, the gift panel and the friend's page by a tap above them (the list of
+        # friends: by the X the boss scripts know, further down); the list button's menu by a tap beside it
+        if self.visible("ZDtFgConfirm", gs, LABEL_TH):
+            self.fg_cancel(gs)
+            return True
+        if self.fg_plain(gs):
+            self.click(*DT["fg_blank"], 1.5, "close the gift panel (a tap above it)", force=True)
+            return True
+        if self.visible("ZDtFgGive", gs, LABEL_TH):         # (something lies on the panel: a prompt's 取消)
+            c = self.at("ZArBuyCancel", gs, MATCH_TH)
+            if c is not None:
+                self.click(c.x, c.y, 1.5, "取消 (a prompt on the gift panel)", force=True)
+                return True
+        if self.visible("ZDtMenuFriend", gs, LABEL_TH):     # (the list button does not close it: a tap beside it does)
+            self.click(*DT["menu_blank"], 1.5, "close the list button's menu (a tap beside it)", force=True)
+            return True
+        c = self.at("ZDtFrSend", gs)
+        if c is not None and self.brightness("ZDtFrSend", gs, c) >= BRIGHT:
+            self.click(*DT["fg_blank"], 1.5, "close the friend's page (a tap above it)", force=True)
             return True
         # 梦幻星域 and what opens from its map
         if self.visible("ZDtRealmOffer", gs, LABEL_TH):
@@ -2985,6 +3023,159 @@ class DailyTasks(ArenaFight):
         if not self.dry_run:
             log(f"排行榜: {liked} pairs liked in this run, {already} were liked already")
         return k >= VISITS and liked + already + pending >= VISITS and home
+
+    # ------------------------------------------------------------------ 好友: 送礼
+    def fg_plain(self, gs):
+        """The gift panel of a friend's page with nothing on it: its 赠送, as bright as its picture."""
+        c = self.at("ZDtFgGive", gs)
+        return c is not None and self.brightness("ZDtFgGive", gs, c) >= BRIGHT
+
+    def fg_gift(self, gs, key):
+        """(the name of the gift `key` on the panel's row for diamonds, what 今日限兑 under it
+        says): "fresh" for 0/10 (none given today), "given" for a counter that is in sight and is
+        not 0/10, None when the counter is not read (a banner on it): no reading is no "given".
+        (None, None) when the name is not in sight. The row for 点券 under it carries the same
+        names: the upper one counts."""
+        names = self.all_at(f"ZDtFg{key}", gs)
+        if not names:
+            return None, None
+        c = min(names, key=lambda p: p.y)
+        under = lambda pic, at: any(abs(n.x - c.x - at[0]) <= at[2] and abs(n.y - c.y - at[1]) <= at[2]
+                                    for n in self.all_at(pic, gs))
+        if under("ZDtFgNone", DT["fg_none"]):
+            return c, "fresh"
+        return c, "given" if under("ZDtFgLimit", DT["fg_limit"]) else None
+
+    def fg_read(self, key, want=None):
+        """fg_gift on the plain panel, looked for up to FG_WAIT seconds: until the counter is
+        read (`want`: until it reads that). (None, None) when a prompt came instead (its 取消 is
+        tapped: no diamonds left?), or the time ran out without a reading."""
+        end = time.monotonic() + FG_WAIT
+        c = state = None
+        while not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            if self.fg_plain(gs):
+                c, state = self.fg_gift(gs, key)
+                if state is not None and want in (None, state):
+                    return c, state
+            elif not self.visible("ZDtFgConfirm", gs, LABEL_TH):
+                cancel = self.at("ZArBuyCancel", gs, MATCH_TH)
+                if cancel is not None:
+                    log("送礼: a prompt came (no diamonds left?): 取消")
+                    self.click(cancel.x, cancel.y, 1.5, "取消 (a prompt on the gift panel)", force=True)
+                    return None, None
+            if time.monotonic() >= end:
+                break
+            pause(0.7)
+        return (c, state) if want is None else (None, None)
+
+    def fg_confirmed(self, color, gs, key):
+        """赠送 of 赠送确认 on the capture, when the dialog is the one for the gift `key` and asks
+        for diamonds (the same gift costs 点券 in the row below); None for any other."""
+        ok = self.at("ZDtFgOk", gs)
+        if ok is None or not self.visible("ZDtFgConfirm", gs, LABEL_TH) or not self.visible(f"ZDtFgAsk{key}", gs, LABEL_TH):
+            return None
+        dx, dy, half = DT["fg_gem"]
+        x, y, h = int((ok.x + dx) * self.sft), int((ok.y + dy) * self.sft), int(half * self.sft)
+        r, g, b = color[max(0, y - h):y + h, max(0, x - h):x + h, :3].reshape(-1, 3).mean(0)
+        return ok if g - r > 60 and g - b > 40 else None
+
+    def fg_cancel(self, gs):
+        """赠送确认 is open: closed by its X, nothing given."""
+        title = self.at("ZDtFgConfirm", gs)
+        if title is not None:
+            self.click(title.x + DT["fg_x"][0], title.y + DT["fg_x"][1], 1.5, "X (赠送确认)", force=True)
+
+    def fg_give(self, key, name):
+        """One of the gift `key` for the friend whose panel is open: its tile, 赠送, then 赠送确认's
+        赠送 when that dialog names the gift and its price is in diamonds. That last tap goes out
+        once a call at the most, whatever the counter shows afterwards: a second one would be a
+        second gift. True when the gift was given (今日限兑 under it left 0/10), now or before."""
+        sent = False
+        for attempt in range(3):
+            if self.stop_requested:
+                return False
+            gs = self.look()[1]
+            if self.visible("ZDtFgConfirm", gs, LABEL_TH):      # (left open: not this try's)
+                self.fg_cancel(gs)
+                continue
+            c, state = self.fg_read(key)
+            if state is None:
+                continue
+            if state == "given":
+                log(f"送礼: {name} was given today already (今日限兑 is not 0/10)")
+                return True
+            if self.dry_run:
+                log(f"[DRY] 送礼: {name} would be given once")
+                return True
+            self.click(c.x, c.y + DT["fg_tile_dy"], 0.8, f"{name} (its gift)", force=True)
+            give = self.at("ZDtFgGive", self.look()[1])
+            if give is None:
+                continue
+            self.click(give.x, give.y, 1.0, "赠送", force=True)
+            if self.wait_seen(("ZDtFgConfirm",), 4) is None:
+                continue
+            pause(0.5)
+            color, gs = self.look()
+            ok = self.fg_confirmed(color, gs, key)
+            if ok is None:
+                log(f"送礼: 赠送确认 is not the one for {name} at a price in diamonds: closed, nothing is given")
+                self.save_debug("friend_odd")
+                self.fg_cancel(gs)
+                continue
+            self.click(ok.x, ok.y, 1.5, f"赠送 ({name})", force=True)
+            sent = True
+            break
+        if sent and self.fg_read(key, "given")[1] == "given":
+            log(f"送礼: {name} given")
+            return True
+        log(f"送礼: {name}: " + ("赠送 was tapped once and 今日限兑 was not seen to leave 0/10; it is not tapped again"
+                               if sent else "not given (its counter was not read, or 赠送确认 did not come as it should)"))
+        self.save_debug("friend_odd")
+        return False
+
+    def step_friend(self):
+        """The main page's list button (top right) -> 好友 -> 朋友圈: the third friend's avatar (a
+        fixed place: the user's rule) -> 送礼 -> 互动礼物: one 派飞警 and one 防护罩 a day, from the
+        row for diamonds (1 and 3). A gift whose 今日限兑 is not 0/10 any more was given today."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        stages = (("ZDtMainList", "the list button", 0.0, 0.0, "ZDtMenuFriend"),
+                  ("ZDtMenuFriend", "好友", 0.0, DT["menu_friend_dy"], "ZDtFrTitle"),
+                  ("ZDtFrTitle", "the third friend", DT["fr_third"][0], DT["fr_third"][1], "ZDtFrSend"),
+                  ("ZDtFrSend", "送礼", 0.0, 0.0, "ZDtFgGive"))
+        for key, what, dx, dy, shown in stages:
+            opened = False
+            for attempt in range(3):
+                gs = self.look()[1]
+                if self.visible(shown, gs, LABEL_TH):
+                    opened = True
+                    break
+                c = self.at(key, gs)
+                if c is None or self.brightness(key, gs, c) < BRIGHT:
+                    pause(1.0)
+                    continue
+                self.click(c.x + dx, c.y + dy, 1.5, what, force=True)
+                if self.wait_seen((shown,), 6) is not None:
+                    opened = True
+                    break
+            if not opened:
+                log(f"送礼: {what} did not lead on (the way: list button, 好友, the third friend, 送礼)")
+                self.save_debug("friend_odd")
+                return False
+        ok = True
+        if not self.visible("ZDtFgTab", self.look()[1], LABEL_TH):
+            log("送礼: the gift panel is not on its tab 互动礼物: nothing is given")
+            self.save_debug("friend_odd")
+            ok = False
+        else:
+            for key, name in FRIEND_GIFTS:
+                ok &= self.fg_give(key, name)
+        return ok and not self.stop_requested
 
     # ------------------------------------------------------------------ the run
     def one_step(self, name):
