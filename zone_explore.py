@@ -1082,6 +1082,12 @@ class ZoneExplore:
             self.click(c.x + ELSEWHERE_OK[0], c.y + ELSEWHERE_OK[1], 3, "确定 (账号在其他设备登录)")
         return False
 
+    def main_screen(self, gs):
+        """The game's main screen is on the capture `gs`: 星际探险 in its bottom corner, or 星际玩法
+        in the other one. 星际探险 carries a lock while its season is closed and does not match
+        then (0.77; jx 2026-12-26: a restart of the game waited 100 s for it on the plain page)."""
+        return self.visible("ZStarExplore", gs) or self.visible("ZWbPlay", gs)
+
     def pass_login(self):
         """The game was started anew: pass the pages before its main screen (LOGIN_PAGES). True
         when one of them was met and the main screen shows in the end; False when none is on the
@@ -1115,12 +1121,12 @@ class ZoneExplore:
                         return False
                     time.sleep(1)               # (after 确定: the game's first page is still to come)
                     continue
-                if self.visible("ZStarExplore", gs):
+                if self.main_screen(gs):
                     # (the event banner comes a moment after the main screen: a second look)
                     time.sleep(1.5)
                     self.invalidate_shot()
                     gs = self.shot()[1]
-                    if self.visible("ZStarExplore", gs) and not any(
+                    if self.main_screen(gs) and not any(
                             self.visible(key, gs, th) for key, th, _, _ in LOGIN_PAGES):
                         log("Login passed: on the game's main screen")
                         return True

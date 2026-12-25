@@ -26,6 +26,8 @@
    "args": ["boss_fight.py", "--circle", "-d"]},
   {"group": "战斗", "id": "circle_dry", "name": "圈Boss 试跑(不挑战)",
    "args": ["boss_fight.py", "--circle", "--dry", "--debug-shots"]},
+  {"group": "日常", "id": "restart_game", "name": "重启游戏",
+   "args": ["restart_game.py"], "restart": false},
   {"group": "日常", "id": "daily", "name": "每日任务（TV/签到/礼遇/点赞/抽奖/竞技场）",
    "args": ["daily_tasks.py"], "restart": false},
   {"group": "日常", "id": "daily_dry", "name": "每日任务 试跑(只看不点)",

@@ -31,6 +31,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -85,6 +86,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * whenever the panel app starts): they made the list long. A script is a dry run by /scripts'
  * "dry", or, from a supervisor that does not send the field, by 试跑 in its name. The running
  * script shows in any case; a group with nothing to show has no button.
+ *
+ * 定时 opens the panel's second page, the supervisor's timed slots (/schedule): each a time of day
+ * by Beijing's clock and tasks, scripts of the list, that run one after the other at that time.
+ * A slot is switched on and off by its box, changed (改) and removed (删, tapped twice). The
+ * editor: the time by buttons (no keyboard here), the tasks in the order they run, each with
+ * ↑ ↓ to move it and ✕ to take it out, and under them the list's scripts, by group, a tap on one
+ * adds it at the end. The page scrolls: it can be longer than the screen. The panel opens again
+ * on the page it was closed on, a slot in the editor as it was: a script that works closes the
+ * panel for its looks (see above), which is not the user's doing; 返回 leads back to the list.
  */
 public class OverlayService extends Service {
     static final String ACTION_PANEL = "com.ip.panel.PANEL", ACTION_STOP = "com.ip.panel.STOP";
@@ -113,6 +123,17 @@ public class OverlayService extends Service {
                                                                           // ("" for none), its value, "1" for a
                                                                           // dry run else ""], file order
     private boolean showDry;                // 显示试跑 is ticked: the dry runs are listed too
+    private static final int MAX_TASKS = 8;     // (supervisor.py's SCHEDULE_TASKS)
+    private static final String OLD_SERVICE = "服务还是旧版本，没有定时：回去点「更新」";
+    private LinearLayout mainBox, schedBox, slotList, schedRow, editBox, pickedBox, editGroups, editScripts;
+    private ScrollView schedScroll;         // the 定时 page, shown in place of mainBox
+    private TextView schedTitle, schedMsg, editTime;
+    private JSONArray slots = new JSONArray();  // /schedule's slots
+    private String schedNow = "";           // Beijing's clock as the supervisor read it
+    private boolean editing;                // the editor is open
+    private int editId = -1, editMinutes;   // the slot in the editor (-1: a new one), its time in minutes after 0:00
+    private final List<String> picked = new ArrayList<>();     // its tasks (script ids) in the order they run
+    private String editGroup;               // the group whose scripts the editor lists
     private static final int FLEETS = 5;
     private static final String[] SIZES = {"大", "中", "中", "小", "小"};  // the order's places
     private LinearLayout orderBox;          // the fleet order of the picked script (kind "fleets")
@@ -473,11 +494,14 @@ public class OverlayService extends Service {
         panel.addView(title);
         status = text(0xFFB8F5C8, 12);
         panel.addView(status);
+        mainBox = new LinearLayout(this);   // the list's page; 定时 shows schedScroll in its place
+        mainBox.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(mainBox);
 
         groupScroll = new HorizontalScrollView(this);
         groupRow = new LinearLayout(this);
         groupScroll.addView(groupRow);
-        panel.addView(groupScroll);
+        mainBox.addView(groupScroll);
         list = new RadioGroup(this);
         list.setOnCheckedChangeListener((g, id) -> {
             View v = g.findViewById(id);
@@ -486,7 +510,7 @@ public class OverlayService extends Service {
                 showInput();
             }
         });
-        panel.addView(list);
+        mainBox.addView(list);
 
         orderBox = new LinearLayout(this);
         orderBox.setOrientation(LinearLayout.VERTICAL);
@@ -505,19 +529,21 @@ public class OverlayService extends Service {
         })), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f));
         orderBox.addView(pick);
         orderBox.setVisibility(View.GONE);
-        panel.addView(orderBox);
+        mainBox.addView(orderBox);
 
-        LinearLayout row = new LinearLayout(this);
-        row.addView(button("开始", v -> startSelected()));
-        row.addView(button("停止", v -> action("/stop", 300000)));
-        row.addView(button("更新", v -> action("/update", 2100000)));    // (two downloads, checkout, a graceful stop, the game)
-        panel.addView(row);
+        LinearLayout row = new LinearLayout(this);      // (four in the panel's width: each a quarter)
+        LinearLayout.LayoutParams quarter = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(button("开始", v -> startSelected()), quarter);
+        row.addView(button("停止", v -> action("/stop", 300000)), quarter);
+        row.addView(button("更新", v -> action("/update", 2100000)), quarter);   // (two downloads, checkout, a graceful stop, the game)
+        row.addView(button("定时", v -> showSchedule(true)), quarter);
+        mainBox.addView(row);
 
         message = text(0xFFFFD27F, 12);     // the last action's answer: stays until the next action
-        panel.addView(message);
+        mainBox.addView(message);
         logView = text(0xFFCCCCCC, 10);
         logView.setMaxLines(6);
-        panel.addView(logView);
+        mainBox.addView(logView);
 
         LinearLayout row2 = new LinearLayout(this);
         startSupervisor = button("启动服务", v -> startSupervisor());
@@ -536,7 +562,8 @@ public class OverlayService extends Service {
             render(groupShown);             // (also while the list is being read anew: what is shown follows the box)
         });
         row2.addView(dryBox);
-        panel.addView(row2);
+        mainBox.addView(row2);
+        buildSchedule();
 
         panelLp = new WindowManager.LayoutParams(dp(300), WindowManager.LayoutParams.WRAP_CONTENT, overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
@@ -552,12 +579,323 @@ public class OverlayService extends Service {
         }
         panelLp.x = dp(8);
         panelLp.y = Math.max(0, bubbleLp.y - dp(40));
+        // (it opens on the page it was closed on, the editor as it was: while a script works the
+        // panel is closed for the script's looks every dozen seconds, not by the user)
+        if (schedScroll.getVisibility() == View.VISIBLE && !editing) {
+            loadSchedule();
+        }
         wm.addView(panel, panelLp);
         panelShown = true;
         panelOpenedAt = SystemClock.elapsedRealtime();
         jumpToRunning = true;
         loadScripts();
         refreshStatus();
+    }
+
+    // ------------------------------------------------------------------ 定时
+    private void buildSchedule() {
+        schedBox = new LinearLayout(this);
+        schedBox.setOrientation(LinearLayout.VERTICAL);
+        schedTitle = text(Color.WHITE, 14);
+        schedBox.addView(schedTitle);
+        TextView hint = text(0xFFB0B0C8, 11);
+        hint.setText("到点后按顺序一个一个跑，前一个结束才跑下一个；全部跑完，回到之前在跑的脚本。"
+                + "一直跑不停的脚本（要塞、搜宝箱）放最后。");
+        schedBox.addView(hint);
+        slotList = new LinearLayout(this);
+        slotList.setOrientation(LinearLayout.VERTICAL);
+        schedBox.addView(slotList);
+
+        editBox = new LinearLayout(this);
+        editBox.setOrientation(LinearLayout.VERTICAL);
+        editTime = text(0xFFFFE9A8, 18);
+        editBox.addView(editTime);
+        LinearLayout clock = new LinearLayout(this);
+        String[] labels = {"时-", "时+", "分-5", "分-1", "分+1", "分+5"};
+        int[] steps = {-60, 60, -5, -1, 1, 5};
+        for (int i = 0; i < labels.length; i++) {
+            int step = steps[i];
+            clock.addView(small(button(labels[i], v -> {
+                editMinutes = ((editMinutes + step) % 1440 + 1440) % 1440;
+                renderSchedule();
+            })), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        editBox.addView(clock);
+        TextView order = text(Color.WHITE, 12);
+        order.setText("任务：从上到下依次跑，↑ ↓ 调顺序，✕ 去掉");
+        editBox.addView(order);
+        pickedBox = new LinearLayout(this);
+        pickedBox.setOrientation(LinearLayout.VERTICAL);
+        editBox.addView(pickedBox);
+        TextView add = text(0xFFB0B0C8, 12);
+        add.setText("点下面的脚本，加到最后：");
+        editBox.addView(add);
+        HorizontalScrollView gs = new HorizontalScrollView(this);
+        editGroups = new LinearLayout(this);
+        gs.addView(editGroups);
+        editBox.addView(gs);
+        editScripts = new LinearLayout(this);
+        editScripts.setOrientation(LinearLayout.VERTICAL);
+        editBox.addView(editScripts);
+        LinearLayout done = new LinearLayout(this);
+        done.addView(button("保存", v -> saveSlot()));
+        done.addView(button("取消", v -> {
+            editing = false;
+            schedMsg.setText("");
+            renderSchedule();
+        }));
+        editBox.addView(done);
+        schedBox.addView(editBox);
+
+        schedMsg = text(0xFFFFD27F, 12);
+        schedBox.addView(schedMsg);
+        schedRow = new LinearLayout(this);
+        schedRow.addView(button("添加时段", v -> edit(null)));
+        schedRow.addView(button("返回", v -> showSchedule(false)));
+        schedBox.addView(schedRow);
+        schedScroll = new ScrollView(this);
+        schedScroll.addView(schedBox);
+        schedScroll.setVisibility(View.GONE);
+        panel.addView(schedScroll);
+    }
+
+    /** The 定时 page in place of the list (`on`), or the list again. */
+    private void showSchedule(boolean on) {
+        mainBox.setVisibility(on ? View.GONE : View.VISIBLE);
+        schedScroll.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) {
+            return;
+        }
+        editing = false;
+        schedMsg.setText("");
+        renderSchedule();
+        loadSchedule();
+        if (!loaded) {
+            loadScripts();                  // (the editor lists the scripts)
+        }
+    }
+
+    private void loadSchedule() {
+        poller.execute(() -> {
+            try {
+                JSONObject r = new JSONObject(Api.get("/schedule"));
+                onUi(() -> takeSchedule(r, null));
+            } catch (Exception e) {
+                onUi(() -> schedMsg.setText("定时读不到: " + e.getMessage()));
+            }
+        });
+    }
+
+    /** A /schedule answer: the slots as they are now; `result`: what a change answered. */
+    private void takeSchedule(JSONObject r, String result) {
+        boolean has = r != null && r.optJSONArray("slots") != null;     // (a supervisor older than this: {"error"})
+        if (has) {
+            slots = r.optJSONArray("slots");
+            schedNow = r.optString("now", "");
+        }
+        if ("ok".equals(result)) {
+            editing = false;
+        }
+        schedMsg.setText(!has && r != null ? OLD_SERVICE : result == null ? "" : "ok".equals(result) ? "已保存" : result);
+        renderSchedule();
+    }
+
+    /** A change to the slots; the answer carries them as they are afterwards. */
+    private void schedulePost(String path) {
+        schedMsg.setText("请稍候…");
+        actions.execute(() -> {
+            JSONObject r = null;
+            String msg;
+            try {
+                r = new JSONObject(Api.post(path, 10000));
+                msg = r.optString("result", "出错: " + r.optString("error"));
+            } catch (Exception e) {
+                msg = "出错: " + e.getMessage();
+            }
+            JSONObject reply = r;
+            String m = msg;
+            onUi(() -> takeSchedule(reply, m));
+        });
+    }
+
+    private static String joined(JSONArray a, String between) {
+        StringBuilder t = new StringBuilder();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            t.append(i == 0 ? "" : between).append(a.optString(i));
+        }
+        return t.toString();
+    }
+
+    private LinearLayout.LayoutParams narrow() {
+        return new LinearLayout.LayoutParams(dp(38), LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    /** The slots, each with its box (on / off), 改 and 删; or the editor. */
+    private void renderSchedule() {
+        schedTitle.setText("定时（北京时间" + (schedNow.isEmpty() ? "" : "，现在 " + schedNow) + "）");
+        slotList.setVisibility(editing ? View.GONE : View.VISIBLE);
+        schedRow.setVisibility(editing ? View.GONE : View.VISIBLE);
+        editBox.setVisibility(editing ? View.VISIBLE : View.GONE);
+        if (editing) {
+            renderEditor();
+            return;
+        }
+        slotList.removeAllViews();
+        if (slots.length() == 0) {
+            TextView none = text(0xFFCCCCCC, 12);
+            none.setText("还没有定时。点「添加时段」。");
+            slotList.addView(none);
+        }
+        for (int i = 0; i < slots.length(); i++) {
+            JSONObject s = slots.optJSONObject(i);
+            if (s == null) {
+                continue;
+            }
+            int id = s.optInt("id");
+            boolean on = s.optBoolean("on");
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            CheckBox box = new CheckBox(this);
+            box.setChecked(on);
+            box.setOnCheckedChangeListener((b, c) -> schedulePost("/schedule?op=on&id=" + id + "&on=" + (c ? "1" : "0")));
+            r.addView(box);
+            TextView t = text(on ? Color.WHITE : 0xFF8A8AA0, 13);
+            t.setText(s.optString("time") + "  " + joined(s.optJSONArray("names"), " → "));
+            r.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            r.addView(small(button("改", v -> edit(s))), narrow());
+            Button del = small(button("删", null));
+            del.setOnClickListener(v -> {       // (twice: a slot is not lost to one stray tap)
+                if ("确认".contentEquals(del.getText())) {
+                    schedulePost("/schedule?op=delete&id=" + id);
+                } else {
+                    del.setText("确认");
+                }
+            });
+            r.addView(del, narrow());
+            slotList.addView(r);
+        }
+    }
+
+    /** The editor on slot `s`, or on a new one (null: 00:05, no task yet). */
+    private void edit(JSONObject s) {
+        editing = true;
+        editId = s == null ? -1 : s.optInt("id", -1);
+        editMinutes = 5;
+        picked.clear();
+        if (s != null) {
+            String[] hm = s.optString("time").split(":");
+            try {
+                editMinutes = Integer.parseInt(hm[0]) * 60 + Integer.parseInt(hm[1]);
+            } catch (RuntimeException e) {
+                editMinutes = 5;
+            }
+            JSONArray ts = s.optJSONArray("tasks");
+            for (int i = 0; ts != null && i < ts.length(); i++) {
+                picked.add(ts.optString(i));
+            }
+        }
+        schedMsg.setText("");
+        renderSchedule();
+    }
+
+    private void renderEditor() {
+        editTime.setText(String.format("时间 %02d:%02d（北京时间）", editMinutes / 60, editMinutes % 60));
+        pickedBox.removeAllViews();
+        if (picked.isEmpty()) {
+            TextView none = text(0xFFCCCCCC, 12);
+            none.setText("还没选任务");
+            pickedBox.addView(none);
+        }
+        for (int i = 0; i < picked.size(); i++) {
+            int at = i;
+            String[] it = entry(picked.get(i));
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = text(Color.WHITE, 13);
+            t.setText((i + 1) + ". " + (it == null ? picked.get(i) : it[1]));
+            r.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            r.addView(small(button("↑", v -> moveTask(at, -1))), narrow());
+            r.addView(small(button("↓", v -> moveTask(at, 1))), narrow());
+            r.addView(small(button("✕", v -> {
+                picked.remove(at);
+                renderEditor();
+            })), narrow());
+            pickedBox.addView(r);
+        }
+        if (editGroup == null || !hasListed(editGroup)) {
+            editGroup = null;
+            for (String g : groups.keySet()) {
+                if (hasListed(g)) {
+                    editGroup = g;
+                    break;
+                }
+            }
+        }
+        editGroups.removeAllViews();
+        for (String g : groups.keySet()) {
+            if (!hasListed(g)) {
+                continue;
+            }
+            Button b = button(g, v -> {
+                editGroup = g;
+                renderEditor();
+            });
+            b.setAlpha(g.equals(editGroup) ? 1f : 0.55f);
+            editGroups.addView(b);
+        }
+        editScripts.removeAllViews();
+        List<String[]> items = editGroup == null ? null : groups.get(editGroup);
+        for (int j = 0; items != null && j < items.size(); j++) {
+            String[] it = items.get(j);
+            if (!listed(it)) {
+                continue;
+            }
+            boolean in = picked.contains(it[0]);
+            TextView t = text(in ? 0xFF8A8AA0 : 0xFFB8F5C8, 13);
+            t.setText((in ? "✓ " : "＋ ") + it[1]);
+            t.setPadding(dp(4), dp(7), dp(4), dp(7));
+            t.setOnClickListener(v -> {
+                if (picked.contains(it[0])) {
+                    schedMsg.setText("已经在任务里了");
+                } else if (picked.size() >= MAX_TASKS) {
+                    schedMsg.setText("一个时段最多 " + MAX_TASKS + " 个任务");
+                } else {
+                    picked.add(it[0]);
+                    schedMsg.setText("");
+                }
+                renderEditor();
+            });
+            editScripts.addView(t);
+        }
+    }
+
+    /** The task at `at` one place up (-1) or down (1) in the order. */
+    private void moveTask(int at, int by) {
+        int to = at + by;
+        if (at >= 0 && at < picked.size() && to >= 0 && to < picked.size()) {
+            String task = picked.get(at);
+            picked.set(at, picked.get(to));
+            picked.set(to, task);
+        }
+        renderEditor();
+    }
+
+    private void saveSlot() {
+        if (picked.isEmpty()) {
+            schedMsg.setText("至少选一个任务");
+            return;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (String id : picked) {
+            ids.append(ids.length() == 0 ? "" : ",").append(id);
+        }
+        try {
+            schedulePost("/schedule?op=save" + (editId >= 0 ? "&id=" + editId : "")
+                    + "&time=" + Api.enc(String.format("%02d:%02d", editMinutes / 60, editMinutes % 60))
+                    + "&tasks=" + Api.enc(ids.toString()));
+        } catch (Exception e) {
+            schedMsg.setText("出错: " + e.getMessage());
+        }
     }
 
     // ------------------------------------------------------------------ supervisor
@@ -575,6 +913,9 @@ public class OverlayService extends Service {
                                 : groups.isEmpty() ? null : groups.keySet().iterator().next();
                     }
                     render(g);
+                    if (editing) {
+                        renderEditor();     // (its names and groups come from this list)
+                    }
                 });
             } catch (Exception e) {
                 onUi(() -> {
@@ -811,9 +1152,12 @@ public class OverlayService extends Service {
                     String line = t.optString(i);
                     tail.append(line.length() > 22 && line.startsWith("[") ? line.substring(12) : line).append('\n');
                 }
+                JSONObject slot = st.optJSONObject("slot");     // (a timed slot's tasks are running)
                 String text = (run != null ? (st.optBoolean("stopping") ? "停止中（等手上这一步做完）: " : "运行中: ")
                         + st.optString("name") + (st.isNull("value") ? "" : " [" + st.optString("value") + "]") : "未运行"
                         + (st.isNull("last_exit") ? "" : " (上次退出 " + st.optInt("last_exit") + ")"))
+                        + (slot == null ? "" : "\n定时 " + slot.optString("time") + "：第 " + slot.optInt("task") + "/"
+                                + slot.optInt("of") + " 个任务" + (slot.isNull("back") ? "" : "，跑完回到之前的脚本"))
                         + "\n代码: " + st.optString("code")
                         + (st.isNull("updating") ? "" : "\n更新中：" + st.optString("updating"));
                 onUi(() -> {

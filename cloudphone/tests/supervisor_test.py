@@ -1,5 +1,6 @@
 """The supervisor's rule for scripts that are not restarted (a dry run, the day's routine: started
-by the user and by nothing else), tested on a home folder of its own: no game, no adb, other
+by the user and by nothing else) and its timed slots (schedule.json: tasks one after the other,
+what ran before comes back), tested on a home folder of its own: no game, no adb, other
 ports, so it can run beside a supervisor at work.
 
     on the Mac     myenv/bin/python cloudphone/tests/supervisor_test.py cloudphone/phone/supervisor.py
@@ -35,9 +36,13 @@ def make_home():
     os.makedirs(f"{home}/app")
     open(f"{home}/app/loop.py", "w").write(
         "import signal, sys, time\nsignal.signal(signal.SIGTERM, lambda *a: sys.exit(143))\ntime.sleep(600)\n")
+    open(f"{home}/app/quick.py", "w").write("import time\ntime.sleep(1.5)\n")
     json.dump([{"group": "t", "id": "loop", "name": "loop", "args": ["loop.py"]},
+               {"group": "t", "id": "loop2", "name": "loop two", "args": ["loop.py"]},
                {"group": "t", "id": "once", "name": "once", "args": ["loop.py"], "restart": False},
-               {"group": "t", "id": "dry", "name": "dry", "args": ["loop.py", "--dry"]}],
+               {"group": "t", "id": "dry", "name": "dry", "args": ["loop.py", "--dry"]},
+               {"group": "t", "id": "q1", "name": "quick one", "args": ["quick.py"], "restart": False},
+               {"group": "t", "id": "q2", "name": "quick two", "args": ["quick.py"]}],
               open(f"{home}/scripts.json", "w"))
     return home
 
@@ -92,12 +97,161 @@ try:
     SUP.start("once"); SUP.stop()
     check("stop ends it", pid() is None and SUP.saved_running() is None)
     SUP.stop()
+
+    # 5. timed slots
+    BJ = 8 * 3600
+    hhmm = lambda ago=0: time.strftime("%H:%M", time.gmtime(time.time() - ago + BJ))
+    sched = lambda: json.load(open(f"{home}/schedule.json"))
+    running = lambda: SUP.status()["running"]
+    def until(cond, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            if cond():
+                return True
+            time.sleep(0.2)
+        return cond()
+    def due_now(tasks, ago=0):
+        """A slot at the minute `ago` s back that was not dealt with: its id."""
+        assert SUP.schedule_edit("save", None, hhmm(ago), tasks) == "ok"
+        data = sched()
+        data["slots"][-1]["fired"] = 0
+        json.dump(data, open(f"{home}/schedule.json", "w"))
+        return data["slots"][-1]["id"]
+    def clear():
+        SUP.stop()
+        for x in sched()["slots"]:
+            SUP.schedule_edit("delete", x["id"])
+
+    check("a time of day is read (0:05, 23:59; not 24:00, 7:5, text)",
+          [SUP.clock(t) for t in ("0:05", "23:59", "24:00", "7:5", "noon", None)] == [300, 86340, None, None, None, None])
+    noon = 1798214400 - 1798214400 % 86400 + 4 * 3600      # 12:00 in Beijing of some day
+    check("the newest time a slot was due: today's once it has come, else yesterday's",
+          SUP.newest(12 * 3600, noon) == noon and SUP.newest(12 * 3600, noon - 1) == noon - 86400
+          and SUP.newest(300, noon) == noon - 12 * 3600 + 300 and SUP.newest(23 * 3600, noon) == noon - 13 * 3600)
+    check("a slot is refused without a time, without tasks, with a script that is not in the list",
+          SUP.schedule_edit("save", None, "25:00", "q1") != "ok" and SUP.schedule_edit("save", None, "0:05", "") != "ok"
+          and SUP.schedule_edit("save", None, "0:05", "q1,nope") != "ok" and not os.path.exists(f"{home}/schedule.json"))
+    check("a slot is saved (0:05 as 00:05), listed with its tasks' names, switched off and on, changed, deleted",
+          SUP.schedule_edit("save", None, "0:05", "q1,loop") == "ok"
+          and [(x["time"], x["tasks"], x["names"], x["on"]) for x in SUP.schedule_view()["slots"]]
+          == [("00:05", ["q1", "loop"], ["quick one", "loop"], True)]
+          and SUP.schedule_edit("on", 1, on="0") == "ok" and SUP.schedule_view()["slots"][0]["on"] is False
+          and SUP.schedule_edit("save", 1, "13:30", "q2", "1") == "ok"
+          and [(x["id"], x["time"], x["tasks"], x["on"]) for x in SUP.schedule_view()["slots"]] == [(1, "13:30", ["q2"], True)]
+          and SUP.schedule_edit("delete", 9) != "ok" and SUP.schedule_edit("delete", 1) == "ok"
+          and SUP.schedule_view()["slots"] == [])
+    SUP.schedule_edit("save", None, hhmm(60), "q1")
+    SUP.schedule_tick()
+    check("a slot saved after its time of today has passed does not run today", running() is None and SUP.chain is None)
+    clear()
+
+    SUP.start("loop")
+    due_now("q1,q2")
+    SUP.schedule_tick()
+    check("a slot that is due stops the script that restarts and starts its first task",
+          running() == "q1" and SUP.status()["slot"] == {"time": hhmm(), "task": 1, "of": 2, "back": "loop"}
+          and json.load(open(f"{home}/state.json")) == {"running": "loop"})
+    check("... then its second, with what comes back kept beside it in state.json",
+          until(lambda: running() == "q2") and json.load(open(f"{home}/state.json")) == {"running": "q2", "back": "loop"})
+    check("... and after the last one the script that ran before is back",
+          until(lambda: running() == "loop" and SUP.chain is None) and SUP.saved_running() == "loop"
+          and SUP.saved_back() is None and SUP.status()["slot"] is None)
+    before = pid()
+    SUP.schedule_tick()
+    check("a slot runs once for its time", pid() == before)
+    clear()
+
+    SUP.start("once")
+    due_now("q1")
+    before = pid()
+    SUP.schedule_tick()
+    check("a slot waits for a script that is not restarted", pid() == before and running() == "once" and SUP.chain is None)
+    SUP.stop()
+    SUP.schedule_tick()
+    check("... and runs once that has ended; with nothing before it, nothing comes back",
+          running() == "q1" and until(lambda: running() is None and SUP.chain is None) and SUP.saved_running() is None)
+    clear()
+
+    SUP.start("loop")
+    due_now("once,q1")
+    SUP.schedule_tick()
+    check("(a slot's task that does not end by itself runs)", running() == "once" and SUP.chain is not None)
+    SUP.stop()
+    time.sleep(2.5)
+    check("停止 gives the slot up: no next task, nothing brought back",
+          running() is None and SUP.chain is None and SUP.saved_running() is None)
+    clear()
+
+    SUP.start("loop")
+    due_now("once,q1")
+    SUP.schedule_tick()
+    SUP.start("dry")
+    time.sleep(2.5)
+    check("a start by hand gives the slot up", running() == "dry" and SUP.chain is None)
+    clear()
+
+    SUP.start("loop")
+    due_now("q1")
+    data = sched()
+    data["slots"][-1]["tasks"] = ["gone", "q1"]
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    SUP.schedule_tick()
+    check("a task that is not in the list any more is left out", running() == "q1"
+          and until(lambda: running() == "loop" and SUP.chain is None))
+    clear()
+
+    one = due_now("q1", ago=3 * 3600)
+    SUP.schedule_tick()
+    check("a slot that is due for longer than the window is left out for the day",
+          running() is None and SUP.chain is None and [x["fired"] for x in sched()["slots"] if x["id"] == one][0] > 0)
+    clear()
+
+    SUP.start("loop")
+    due_now("q1")
+    due_now("q2")
+    SUP.schedule_tick()
+    check("two slots that are due run one after the other, and the script before them comes back once",
+          running() in ("q1", "q2") and until(lambda: running() == "loop" and SUP.chain is None)
+          and all(x["fired"] > 0 for x in sched()["slots"]))
+    clear()
+
+    SUP.start("loop")
+    due_now("loop2")
+    SUP.schedule_tick()
+    check("a slot whose last task never ends: that task takes over, with what it stopped kept behind it",
+          running() == "loop2" and json.load(open(f"{home}/state.json")) == {"running": "loop2", "back": "loop"})
+    due_now("q1")
+    SUP.schedule_tick()
+    check("... and the next slot does not wait for it: it stops it", running() == "q1" and SUP.status()["slot"]["back"] == "loop2")
+    check("... and brings it back, the first script still behind it",
+          until(lambda: running() == "loop2") and json.load(open(f"{home}/state.json")) == {"running": "loop2", "back": "loop"}
+          and SUP.chain is not None and SUP.chain["backs"] == ["loop"] and SUP.status()["slot"] is None)
+    clear()
+
+    SUP.start("loop")
+    due_now("once")
+    SUP.schedule_tick()
+    before = pid()
+    check("a slot's task is not replaced by an automatic start of the script the slot stopped (state.json names that one)",
+          running() == "once" and SUP.saved_running() == "loop" and SUP.start("loop", manual=False) != "ok"
+          and pid() == before and SUP.chain is not None)
+    clear()
+
+    SUP.start("q2")
+    with SUP.lock:                          # (a slot that began as q2 was ending by itself, before its first task started)
+        SUP.chain = {"slot": 9, "time": "00:00", "tasks": ["q1"], "next": 0, "backs": ["q2"], "sid": None, "gen": None}
+    check("a script that ends by itself beside a slot does not move the slot on, and is not brought back",
+          until(lambda: running() is None) and (time.sleep(1) or True) and SUP.chain is not None and SUP.chain["next"] == 0
+          and SUP.chain["backs"] == [] and running() is None)
+    with SUP.lock:
+        SUP.chain = None
+    clear()
 finally:
     SUP.stop()
 
-# 5. a supervisor started again (main: its startup) on what an older supervisor left in state.json
-def serve(state, port):
-    json.dump({"running": state}, open(f"{home}/state.json", "w"))
+# 6. a supervisor started again (main: its startup) on what an older supervisor left in state.json
+def serve(state, port, back=None, want=None):
+    json.dump({"running": state, "back": back} if back else {"running": state}, open(f"{home}/state.json", "w"))
     out = open(f"{home}/serve.log", "w")
     p = subprocess.Popen([sys.executable, "-u", os.path.abspath(__file__), SRC, "serve", home, str(port)],
                          stdout=out, stderr=subprocess.STDOUT)
@@ -106,7 +260,7 @@ def serve(state, port):
         time.sleep(0.5)
         try:
             status = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=3).read())
-            if state != "loop" or status["running"]:
+            if (status["running"] == want) if want else (state != "loop" or status["running"]):
                 break
         except Exception:
             pass
@@ -127,6 +281,9 @@ check("a supervisor started again does not start a remembered script that is not
       status.get("running") is None and status.get("wanted") is None and "is not started" in text and "resuming" not in text)
 status, text = serve("loop", 18766)
 check("a supervisor started again resumes a script that restarts", status.get("running") == "loop" and "resuming loop" in text)
+status, text = serve("q2", 18768, back="loop", want="loop")
+check("a supervisor started again while a slot's task ran resumes the task, then what ran before the slot",
+      status.get("running") == "loop" and status.get("wanted") == "loop" and "resuming q2" in text and "loop comes back" in text)
 status, text = serve(None, 18767)
 check("a supervisor started again with nothing remembered starts nothing", status.get("running") is None and "resuming" not in text)
 subprocess.run(["pkill", "-f", f"{home}/app/loop.py"], capture_output=True)

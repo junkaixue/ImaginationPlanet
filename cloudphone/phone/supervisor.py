@@ -12,6 +12,10 @@ cloudphone/cp.sh on the Mac) over http://127.0.0.1:8765 (this phone only).
     POST /start?id=ID     stop what runs, bring the game to the front, start ID
          [&value=VALUE]   with that input; without one, the value it was started with last
     POST /stop            stop what runs
+    GET  /schedule        the timed slots: {"now": Beijing's clock, "window": minutes a slot may
+                          be late, "slots": [{"id", "time", "tasks", "names", "on"}]}
+    POST /schedule        ?op=save[&id=N]&time=HH:MM&tasks=ID,ID[&on=0|1] (no id: a new slot),
+                          ?op=on&id=N&on=0|1, ?op=delete&id=N; answers {"result"} and the slots
     POST /update          fetch the newest code from GitHub (a git checkout in /ip/app), copy its
                           cloudphone/phone files to /ip, start the running script again on it,
                           the supervisor itself when its code changed, and install a changed
@@ -29,6 +33,10 @@ starts it again. A script that is not restarted is not remembered either: a dry 
 that is to run once when the user starts it (the day's routine, which spends diamonds), is
 started by the user and by nothing else, so a supervisor started again, an update or cp.sh try
 does not bring it back.
+
+Timed slots (schedule.json, set in the panel's 定时 page): at a slot's time by Beijing's clock its
+scripts run one after the other, and what ran before comes back afterwards (see the schedule
+section of Supervisor).
 """
 import calendar
 import filecmp
@@ -78,6 +86,20 @@ INPUTS = f"{HOME}/inputs.json"      # {key: value}: what the scripts that take a
 SCRIPTS = f"{HOME}/scripts.json"
 ACCOUNT = f"{HOME}/account"         # one word: this phone's game account (cp.sh -a NAME setup); its
                                     # list is scripts.NAME.json. No file: the default list, SCRIPTS
+SCHEDULE = f"{HOME}/schedule.json"  # the timed slots, set from the panel (定时) or cp.sh schedule: {"next": the next
+                                    # slot's id, "slots": [{"id", "time": "HH:MM" by Beijing's clock, "tasks":
+                                    # [script ids, run one after the other], "on", "fired": the epoch of the
+                                    # slot's newest time that was dealt with (run, or missed)}]}
+SCHEDULE_POLL = 20                  # seconds between two looks at the clock
+SCHEDULE_WINDOW = 2 * 3600          # a slot whose time passed while it could not run (another slot's tasks, a
+                                    # script that is not restarted at work, the service down) still runs within
+                                    # so long; after that it is left out for the day
+SCHEDULE_SLOTS, SCHEDULE_TASKS = 12, 8      # slots at most, and tasks in one
+CHAIN_IDLE = 1800                   # a slot whose tasks are not done but of which nothing has run for so long
+                                    # is given up (it must not keep the later slots waiting for good). More
+                                    # than start_retrying's waits together: a task that is being brought back
+                                    # after a crash is not given up meanwhile
+BEIJING = 8 * 3600                  # the game's clock: UTC+8, whatever zone the phone is set to
 SUPERVISOR_PID = f"{HOME}/supervisor.pid"
 SCRIPT_PID = f"{HOME}/script.pid"   # the running script's process group, for a supervisor started again
 PORT = 8765
@@ -203,6 +225,16 @@ class Supervisor:
         self.logfile = None
         self.last_exit = None
         self.value = None           # the input the running (or last) script was started with
+        # a timed slot at work: {"slot": its id, "time", "tasks", "next": the index of the task that follows,
+        # "backs": the scripts to come back to after its last task, the nearest first (the script the slot
+        # stopped; behind it the one an earlier slot stopped for that one, see schedule_tick), "sid", "gen":
+        # the task that runs now}. It stays while its last task runs: what it stopped comes back when that
+        # ends. Also, with no slot and no tasks: a script and what comes back after it (a supervisor
+        # started again while a slot's task ran; a script brought back that an earlier slot's stood behind)
+        self.chain = None
+        self.chain_idle = None      # monotonic time since which a chain has had nothing running
+        self.sched_lock = threading.Lock()      # schedule.json: read, change, write
+        self.ready = threading.Event()          # startup is over: the schedule may start scripts
 
     # ------------------------------------------------------------------ scripts
     @staticmethod
@@ -375,12 +407,15 @@ class Supervisor:
             log(f"could not check the game: {e}")
 
     # ------------------------------------------------------------------ run / stop
-    def start(self, sid, remember=True, manual=True, resume=False, value=None):
+    def start(self, sid, remember=True, manual=True, resume=False, value=None, chained=False):
         """`manual`: asked for by the user (the panel, cp.sh), else an automatic start, which
         gives way when state.json no longer names `sid`. `resume`: only bring it back, do not
         start it again when it runs (another automatic start got there first). `value`: the
         input to start it with (see input_of); refused, with nothing stopped, when it is not
-        one the script takes."""
+        one the script takes. `chained`: a task of the timed slot at work (chain_next; an
+        update that starts that task again): it gives way when the slot was given up
+        meanwhile. A start by hand that is not such a task gives the slot up: the user's
+        script is not replaced by the slot's next task."""
         with self.term_lock:                # (with reexec's last step: the refusal is on record
             if self.restarting:             # before `restarting` ends, or the start goes ahead)
                 if not manual:
@@ -404,6 +439,16 @@ class Supervisor:
                     if (self.proc is not None and self.proc.poll() is None and self.script is not None
                             and self.script["id"] == sid and not self.stopping):
                         return "ok"         # (it runs already)
+            with self.lock:
+                if chained and self.chain is None:
+                    return "stopped meanwhile"      # (the slot was given up while this start waited)
+                if not manual and not chained and self.chain is not None and self.chain.get("sid") != sid:
+                    # (a script being brought back after a crash, while a slot runs a task that state.json
+                    # does not name: the slot's task is not replaced; what the slot stopped comes back
+                    # after its last task)
+                    return "a timed slot is at work"
+                if manual and not chained:
+                    self.drop_chain(f"{sid} was started by hand")
             self.stop(remember=False)
             self.ensure_game()              # (outside self.lock: status and stop stay quick)
             with self.lock:
@@ -411,7 +456,8 @@ class Supervisor:
                     refuse = self.restarting
                     if refuse and not manual:
                         self.refused = sid
-                if refuse or self.stop_count != stops or (not manual and self.saved_running() != sid):
+                if (refuse or self.stop_count != stops or (not manual and self.saved_running() != sid)
+                        or (chained and self.chain is None)):
                     return "stopped meanwhile"
                 # the input: the one given, else the one kept now (read here, not before the wait
                 # for the old script: another start may have set it meanwhile). Kept before the
@@ -442,7 +488,19 @@ class Supervisor:
                 with open(SCRIPT_PID, "w") as f:
                     f.write(str(self.proc.pid))
                 log(f"started {sid} (pid {self.proc.pid})")
-                if remember:
+                chain = self.chain
+                if chain is not None:
+                    if chained or chain.get("sid") == sid:      # (the slot's task, also when started again)
+                        chain["sid"], chain["gen"] = sid, self.gen
+                    else:                   # (an automatic start of another script got in between)
+                        self.drop_chain(f"{sid} was started beside its tasks")
+                        chain = None
+                if remember and chain is not None:
+                    # (a slot's task: a supervisor started again brings back the task, when it is one
+                    # that restarts, and after it what ran before the slot; else that at once)
+                    names = ([sid] if self.restartable(script) else []) + chain["backs"] + [None, None]
+                    self.save_state(names[0], names[1])
+                elif remember:
                     # (what a supervisor started again, an update and cp.sh try bring back: never
                     # a script that is not restarted, and not the one that ran before it)
                     self.save_state(sid if self.restartable(script) else None)
@@ -460,6 +518,7 @@ class Supervisor:
             sid = self.script["id"] if self.script else None
             if remember:
                 self.stop_count += 1
+                self.drop_chain("stopped by hand")
                 self.save_state(None)
         try:
             if proc is not None and proc.poll() is None:
@@ -512,17 +571,25 @@ class Supervisor:
                 return              # replaced or stopped on purpose
             self.last_exit, self.proc = code, None
             sid = self.script["id"]
-            if code == 0 or not self.restartable(self.script):
+            over = code == 0 or not self.restartable(self.script)
+            if over:
                 log(f"{sid} ended (exit {code}); not started again")
+            else:
+                now = time.time()
+                self.restarts = [t for t in self.restarts if now - t < 3600]
+                over = len(self.restarts) >= MAX_RESTARTS
+                if over:
+                    log(f"{sid} failed (exit {code}); {MAX_RESTARTS} restarts this hour already: left stopped")
+                else:
+                    self.restarts.append(now)
+            if over and (self.chain is None or self.chain.get("gen") != gen):
+                if self.chain is not None:  # (not the slot's task: the script before it, which ended by itself
+                    self.chain["backs"] = [b for b in self.chain["backs"] if b != sid]  # as the slot began)
                 self.save_state(None)
                 return
-            now = time.time()
-            self.restarts = [t for t in self.restarts if now - t < 3600]
-            if len(self.restarts) >= MAX_RESTARTS:
-                log(f"{sid} failed (exit {code}); {MAX_RESTARTS} restarts this hour already: left stopped")
-                self.save_state(None)
-                return
-            self.restarts.append(now)
+        if over:
+            self.chain_next()       # (a timed slot's task: its next one, or what ran before the slot)
+            return
         log(f"{sid} failed (exit {code}); starting it again in {RESTART_WAIT} s")
         time.sleep(RESTART_WAIT)
         with self.lock:
@@ -547,6 +614,259 @@ class Supervisor:
                 if self.saved_running() != sid:
                     return          # stopped or replaced by hand meanwhile
         log(f"giving up starting {sid}")
+
+    # ------------------------------------------------------------------ schedule
+    # Timed slots (SCHEDULE): at a slot's time by Beijing's clock its tasks, scripts of the list,
+    # run one after the other, each started when the one before it has ended by itself (exit 0,
+    # or given up after its restarts). A script that never ends (the fortress, the box search)
+    # is a slot's last task: it takes over. What ran before the slot (state.json's script, one
+    # that restarts) is stopped for it, as by a start by hand, and started again after the last
+    # task. A script that is not restarted (the day's routine, a dry run) is not cut off: the
+    # slot waits for it, as it waits for another slot's tasks. A slot's last task that restarts
+    # (it may run for good) is not waited for: the next slot stops it and brings it back
+    # afterwards, and behind it what the slot before had stopped. 停止 and a start by hand give
+    # the slot up. One slot at a time; nothing of this runs while an update is under way.
+    # A task's exit status does not count: the next task runs whatever it was (the day's routine
+    # ends with 1 when one step was not done); a task that must not run on what the one before it
+    # left says so itself (the routine does not run on a game that was not started anew today).
+    @staticmethod
+    def clock(text):
+        """The seconds after 0:00 of a time of day "H:MM" or "HH:MM", or None."""
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", (text or "").strip())
+        if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+            return None
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60
+
+    @staticmethod
+    def newest(at, now):
+        """The newest moment up to `now` (epoch) at which Beijing's clock read `at` (seconds
+        after 0:00)."""
+        day, since = divmod(int(now) + BEIJING, 86400)
+        return (day if since >= at else day - 1) * 86400 + at - BEIJING
+
+    def read_schedule(self):
+        """SCHEDULE's content (hold sched_lock); slots that are not whole are left out."""
+        try:
+            with open(SCHEDULE, encoding="utf-8") as f:
+                data = json.load(f)
+        except OSError:
+            return {"next": 1, "slots": []}
+        except ValueError:
+            log_once(f"{SCHEDULE} cannot be read (not JSON): no slot runs until it is set anew")
+            return {"next": 1, "slots": []}
+        slots = [x for x in (data.get("slots") if isinstance(data, dict) else None) or []
+                 if isinstance(x, dict) and isinstance(x.get("id"), int) and self.clock(x.get("time")) is not None
+                 and isinstance(x.get("tasks"), list) and x["tasks"] and all(isinstance(t, str) for t in x["tasks"])]
+        nxt = data.get("next") if isinstance(data, dict) else None
+        return {"next": max([nxt if isinstance(nxt, int) else 1] + [x["id"] + 1 for x in slots]), "slots": slots}
+
+    @staticmethod
+    def write_schedule(data):
+        tmp = f"{SCHEDULE}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, SCHEDULE)           # (never a half-written file)
+
+    def schedule_view(self):
+        """What /schedule answers: the slots by their time, with the tasks' names."""
+        try:
+            names = {x["id"]: x.get("name", x["id"]) for x in self.scripts()}
+        except Exception:                   # (a list that cannot be read: the ids)
+            names = {}
+        with self.sched_lock:
+            slots = self.read_schedule()["slots"]
+        return {"now": time.strftime("%H:%M", time.gmtime(time.time() + BEIJING)),
+                "window": SCHEDULE_WINDOW // 60,
+                "slots": [{"id": x["id"], "time": x["time"], "tasks": x["tasks"], "on": bool(x.get("on")),
+                           "names": [names.get(t, f"{t}（列表里没有了）") for t in x["tasks"]]}
+                          for x in sorted(slots, key=lambda x: (self.clock(x["time"]), x["id"]))]}
+
+    def schedule_edit(self, op, slot_id=None, at=None, tasks=None, on=None):
+        """/schedule?op=save[&id=N]&time=HH:MM&tasks=a,b[&on=0|1] (no id: a new slot), op=on&id=N&on=0|1,
+        op=delete&id=N. "ok", or what is wrong (shown in the panel). A slot that was saved or
+        switched on runs from its next time on, not for a time that passed before."""
+        known = {x["id"] for x in self.scripts()}
+        with self.sched_lock:
+            data = self.read_schedule()
+            slot = None
+            if slot_id is not None:
+                slot = next((x for x in data["slots"] if str(x["id"]) == str(slot_id)), None)
+                if slot is None:
+                    return f"没有这个时段（{slot_id}）"
+            if op == "delete" and slot is not None:
+                data["slots"].remove(slot)
+            elif op == "on" and slot is not None and on in ("0", "1"):
+                slot["on"], slot["fired"] = on == "1", time.time()
+            elif op == "save":
+                seconds = self.clock(at)
+                if seconds is None:
+                    return "时间要写成 HH:MM（北京时间，00:00 到 23:59）"
+                ids = [t for t in (tasks or "").split(",") if t]
+                if not ids:
+                    return "至少选一个任务"
+                if len(ids) > SCHEDULE_TASKS:
+                    return f"一个时段最多 {SCHEDULE_TASKS} 个任务"
+                missing = [t for t in ids if t not in known]
+                if missing:
+                    return f"脚本列表里没有: {', '.join(missing)}"
+                if slot is None:
+                    if len(data["slots"]) >= SCHEDULE_SLOTS:
+                        return f"最多 {SCHEDULE_SLOTS} 个时段"
+                    slot = {"id": data["next"], "on": True}
+                    data["next"] += 1
+                    data["slots"].append(slot)
+                slot.update(time=f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}", tasks=ids, fired=time.time())
+                if on in ("0", "1"):
+                    slot["on"] = on == "1"
+            else:
+                return "op 要是 save、on（带 id 和 on=0|1）或 delete（带 id）"
+            self.write_schedule(data)
+            log(f"schedule: {op} {slot['id']}: {slot['time']} {','.join(slot['tasks'])} "
+                f"({'on' if slot.get('on') else 'off'})")
+        return "ok"
+
+    def due_slot(self, mark=False):
+        """The slot whose time has come and that was not dealt with yet (a copy; of several the
+        one due longest), or None. A slot that is due for longer than SCHEDULE_WINDOW is
+        written off for the day. `mark`: the one returned is written down as dealt with."""
+        now = time.time()
+        with self.sched_lock:
+            data = self.read_schedule()
+            best, changed = None, False
+            for slot in data["slots"]:
+                if "fired" not in slot:     # (a file written by hand: from its next time on)
+                    slot["fired"], changed = now, True
+                if not slot.get("on"):
+                    continue
+                t = self.newest(self.clock(slot["time"]), now)
+                if t <= slot["fired"]:
+                    continue
+                if now - t >= SCHEDULE_WINDOW:
+                    log(f"schedule: the slot of {slot['time']} could not run within {SCHEDULE_WINDOW // 60} min "
+                        f"of its time (the service was down, or busy): left out today")
+                    slot["fired"], changed = t, True
+                elif best is None or t < best[0]:
+                    best = (t, slot)
+            if best is not None and mark:
+                best[1]["fired"], changed = best[0], True
+            if changed:
+                self.write_schedule(data)
+            return dict(best[1], due=best[0]) if best is not None else None
+
+    def drop_chain(self, why):
+        """The slot at work is given up (hold self.lock): its tasks that are still to come do
+        not run, and what ran before it is not brought back."""
+        chain, self.chain = self.chain, None
+        if chain is not None:
+            rest = chain["tasks"][chain["next"]:]
+            log(f"schedule: the slot{' of ' + chain['time'] if chain['time'] else ''} is given up ({why})"
+                + (f"; not run: {', '.join(rest)}" if rest else "")
+                + (f"; {chain['backs'][0]} is not brought back" if chain["backs"] else ""))
+
+    def begin_slot(self, backs):
+        """The slot that is due becomes the one at work; `backs`: the scripts to come back to
+        after its tasks, the nearest first. False when none is due."""
+        slot = self.due_slot(mark=True)
+        if slot is None:
+            return False
+        with self.lock:
+            self.chain = {"slot": slot["id"], "time": slot["time"], "tasks": list(slot["tasks"]), "next": 0,
+                          "backs": list(backs), "sid": None, "gen": None}
+            self.chain_idle = None
+        log(f"schedule: the slot of {slot['time']}: {', '.join(slot['tasks'])}"
+            + (f"; {backs[0]} comes back afterwards" if backs else ""))
+        return True
+
+    def chain_next(self):
+        """The next task of the slot at work; after the last one, the slot that fell due
+        meanwhile, else the script that ran before the slot. A task that cannot be started (it
+        is not in the list any more) is left out."""
+        while True:
+            with self.lock:
+                chain, stops = self.chain, self.stop_count
+                if chain is None:
+                    return
+                sid = None
+                if chain["next"] < len(chain["tasks"]):
+                    sid = chain["tasks"][chain["next"]]
+                    chain["next"] += 1
+                else:
+                    self.chain = None
+            if sid is not None:
+                try:
+                    res = self.start(sid, chained=True)
+                except Exception as e:      # (adb hanging, a list that cannot be read)
+                    res = f"error: {e}"
+                if res == "ok":
+                    return
+                log(f"schedule: {sid} was not started: {res}")
+                continue
+            backs = chain["backs"]
+            if self.begin_slot(backs):
+                continue
+            with self.lock:
+                if self.stop_count != stops:        # (停止 meanwhile: nothing is brought back)
+                    return
+                if len(backs) > 1:                  # (behind it, what an earlier slot had stopped: see __init__)
+                    self.chain = {"slot": None, "time": None, "tasks": [], "next": 0, "backs": backs[1:],
+                                  "sid": backs[0], "gen": None}
+                    self.chain_idle = None
+                self.save_state(*(backs + [None, None])[:2])
+            if backs:
+                log(f"schedule: the slot's tasks are done; {backs[0]} comes back")
+                self.start_retrying(backs[0])
+            return
+
+    def schedule_tick(self):
+        """One look at the clock: a slot that is due begins, unless one is at work, a script
+        that is not restarted runs (it is waited for), or the service is busy with itself."""
+        with self.term_lock:
+            if self.restarting:
+                return
+        if self.updating:
+            return
+        with self.lock:
+            running = self.proc is not None and self.proc.poll() is None
+            script, stopping = (self.script if running else None), self.stopping
+            chain, backs = self.chain, None
+            if chain is not None:
+                if running or self.start_lock.locked():
+                    self.chain_idle = None
+                elif self.chain_idle is None:
+                    self.chain_idle = time.monotonic()
+                elif time.monotonic() - self.chain_idle > CHAIN_IDLE:
+                    self.drop_chain(f"none of its tasks has run for {CHAIN_IDLE // 60} min")
+                if not (running and not stopping and chain["next"] >= len(chain["tasks"])
+                        and script["id"] == chain.get("sid") and self.restartable(script)):
+                    return                  # (its tasks are not done: a slot that is due waits)
+                # its last task runs and is one that restarts, maybe one that never ends: a slot that is
+                # due stops it, as it stops any such script, and brings it back; behind it, what this
+                # slot had stopped (it comes back when the task does end by itself)
+                backs = [script["id"]] + [b for b in chain["backs"] if b != script["id"]][:1]
+        if self.start_lock.locked():
+            return                          # (a start is under way: what runs after it is what the slot stops)
+        slot = self.due_slot()
+        if slot is None:
+            return
+        if script is not None and (stopping or not self.restartable(script)):
+            log_once(f"schedule: the slot of {slot['time']} ({int(slot['due'])}) waits for {script['id']} to end")
+            return
+        if backs is None:
+            # (what comes back after the slot: the script it stops, else the one state.json names, which
+            # is between two of its restarts)
+            one = script["id"] if script is not None else self.saved_running()
+            backs = [one] if one else []
+        if self.begin_slot(backs):
+            self.chain_next()
+
+    def schedule_loop(self):
+        self.ready.wait()                   # (startup first: what state.json names is running again)
+        while True:
+            try:
+                self.schedule_tick()
+            except Exception as e:
+                log_once(f"schedule: {type(e).__name__}: {e}")
+            time.sleep(SCHEDULE_POLL)
 
     # ------------------------------------------------------------------ update
     def update(self, force=False, api=False):
@@ -1010,7 +1330,7 @@ class Supervisor:
             running = self.proc is not None and self.script is not None and not self.stopping
             sid = self.script["id"] if running else None
         if running:
-            result = self.start(sid)
+            result = self.start(sid, chained=self.chain is not None)   # (a slot's task stays that)
             msg += ", restarted" if result == "ok" else f"; {result}"
         else:
             self.code_changed = False           # (nothing runs on the old code)
@@ -1235,9 +1555,19 @@ class Supervisor:
 
     # ------------------------------------------------------------------ state
     @staticmethod
-    def save_state(sid):
+    def save_state(sid, back=None):
+        """`sid`: the script a supervisor started again resumes. `back`: the one that comes back
+        when `sid`, a timed slot's task, has ended (see start)."""
         with open(STATE, "w") as f:
-            json.dump({"running": sid}, f)
+            json.dump({"running": sid, "back": back} if back else {"running": sid}, f)
+
+    @staticmethod
+    def saved_back():
+        try:
+            with open(STATE) as f:
+                return json.load(f).get("back")
+        except (OSError, ValueError):
+            return None
 
     @staticmethod
     def saved_running():
@@ -1251,12 +1581,16 @@ class Supervisor:
         with self.lock:
             running = self.proc is not None and self.proc.poll() is None
             script, since, last_exit, logfile, value = self.script, self.since, self.last_exit, self.logfile, self.value
+            chain = dict(self.chain) if self.chain is not None and self.chain["slot"] is not None else None
         tail = self.tail(logfile, 8) if logfile and os.path.exists(logfile) else []
         return {"running": script["id"] if running else None,
                 "stopping": running and self.stopping,
                 "name": script.get("name", script["id"]) if script else None,
                 "value": value if running else None,    # (the input it runs with, if it takes one)
                 "wanted": self.saved_running(),     # (state.json: what a restart or resume brings back)
+                # (a timed slot at work: its time, which of its tasks runs, what comes back after it)
+                "slot": {"time": chain["time"], "task": chain["next"], "of": len(chain["tasks"]),
+                         "back": chain["backs"][0] if chain["backs"] else None} if chain else None,
                 "panel": self.panel_note,
                 "updating": self.updating,
                 "since": since if running else None,
@@ -1290,6 +1624,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, SUP.listing())
             if u.path == "/status":
                 return self.reply(200, SUP.status())
+            if u.path == "/schedule":
+                return self.reply(200, SUP.schedule_view())
             if u.path == "/log":
                 n = int(q.get("n", ["200"])[0])
                 path = SUP.logfile
@@ -1307,6 +1643,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"result": SUP.start(q.get("id", [""])[0], value=q.get("value", [None])[0])})
             if u.path == "/stop":
                 return self.reply(200, {"result": SUP.stop()})
+            if u.path == "/schedule":
+                one = lambda key: q.get(key, [None])[0]
+                result = SUP.schedule_edit(one("op"), one("id"), one("time"), one("tasks"), one("on"))
+                return self.reply(200, dict(SUP.schedule_view(), result=result))
             if u.path == "/update":
                 return self.reply(200, {"result": SUP.update(force=q.get("force", ["0"])[0] == "1",
                                                               api=q.get("api", ["0"])[0] == "1")})
@@ -1344,6 +1684,12 @@ def main():
     signal.signal(signal.SIGTERM, on_term)
 
     def startup():
+        try:
+            resume_saved()
+        finally:
+            SUP.ready.set()                 # (the schedule: only now, not across what is resumed here)
+
+    def resume_saved():
         with SUP.start_lock:                # (a 开始 meanwhile waits: no second script beside a leftover)
             SUP.stop_leftover()
             # the adb server lives in this long-running proot: short `run.sh` calls (peek,
@@ -1361,9 +1707,15 @@ def main():
             SUP.save_state(None)
             resume = None
         if resume:
-            log(f"resuming {resume}")
+            back = SUP.saved_back()
+            if back and back != resume:     # (a timed slot's task ran when the last supervisor ended: the
+                with SUP.lock:              # slot's other tasks are dropped, what ran before it comes back)
+                    SUP.chain = {"slot": None, "time": None, "tasks": [], "next": 0, "backs": [back],
+                                 "sid": resume, "gen": None}
+            log(f"resuming {resume}" + (f" (a timed slot's task; {back} comes back after it)" if SUP.chain else ""))
             SUP.start_retrying(resume)
     threading.Thread(target=startup, daemon=True).start()
+    threading.Thread(target=SUP.schedule_loop, daemon=True).start()
     server.serve_forever()
 
 

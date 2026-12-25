@@ -311,10 +311,14 @@ debugging on in the phone's 开发者选项.
   `debug/ar_unread_*.png` and taught with `arena_fight.py --learn FACE NUMBER FILE`. A list with
   a score that cannot be told is never refreshed away. Pages: `pics/mac/zone/pages/arena/`.
 - Daily routine (每日任务, 日常 group, jx's list only; `daily_tasks.py --adb`, built on ArenaFight;
-  started by the user from the panel and by nothing else: no schedule, no timed start, the
-  entry's `"restart": false` stays; the user's rule, "不要定时，我自己会跑"):
-  twenty-two steps, each from the main page and back (`--only tv,sign,gift,rank,box,gacha,
-  challenge,mine,zone,arena,medal,shop,star,welfare,circle,factory,cat,tree,visit,produce,friend,
+  started by the user from the panel or by a timed slot of theirs (定时, below), never by
+  anything else; the entry's `"restart": false` stays. Until 2026-12-25 the rule was "不要定时，
+  我自己会跑"; that day the user asked for the timed slots). The game must be started anew after
+  0:00 Beijing time before the day's things show (the user's word): 重启游戏 (restart_game.py)
+  is a task of its own for that, not a part of this script. The draws come first (the user's
+  order, "两种抽奖转盘先做": star, the two wheels of 超级幸运星, then box and gacha):
+  twenty-two steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
+  challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
   chat`):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
@@ -505,6 +509,34 @@ debugging on in the phone's 开发者选项.
   do not decide by it there.
 - After a phone reboot the supervisor is gone: 浮窗 → 启动服务 starts it through the app's own
   adb client (LocalAdb.java); it resumes the script that was running (state.json).
+- Timed slots (定时: the panel's second page, `cp.sh schedule`, the supervisor's `/schedule`;
+  the user's design, 2026-12-25: a feature of its own, several slots, each with its own time
+  and several tasks in an order they set). A slot is a time of day by Beijing's clock and a
+  list of script ids; at that time they run one after the other, each when the one before has
+  ended by itself. The slots are the phone's (`/ip/schedule.json`), not the repo's: an update
+  leaves them, each phone has its own, and what is set on jx says nothing about gs. The script
+  that ran before a slot (one that restarts) is stopped for it and comes back after its last
+  task; a script that is not restarted is waited for, not cut off; 停止 and a start by hand
+  give the slot up. A slot more than 2 h late (service down, busy) is left out for the day;
+  one that was just saved or switched on runs from its next time on. The supervisor knows
+  nothing of a script run by `cp.sh try` or `cp.sh sh`: a slot that falls due starts its tasks
+  beside it, so look at `cp.sh schedule` before a long test by hand. Tests:
+  `cloudphone/tests/supervisor_test.py` (its own folder and ports: runs beside a supervisor at
+  work, on the Mac and on the phone).
+- 重启游戏 (日常 group; `restart_game.py --adb`, on WorldBoss): `am force-stop`, the launcher's
+  start, `pass_login` to the main page; exit 0 there. A visit of the dice run is waited for
+  (10 min) and never cut: with one still on, nothing is done. A dice run on the main page is
+  stopped first, and the game is ended only once a look shows no run. On jx (2026-12-26) the
+  whole of it takes 23 s: the notice, 开始游戏, the banner, the main page. 星际探险 in the main
+  page's corner carries a lock while its season is closed and its picture does not match then
+  (0.77): `pass_login` knows the main page by 星际玩法 as well (`main_screen`); with 星际探险
+  alone the first restart waited out the login's 120 s on the plain main page. The slot the
+  user wants it for: `00:05 restart_game,daily`. A slot goes on to its next task whatever the one before
+  ended with (the routine ends with 1 when a single step was not done), so the routine guards
+  itself: it does not run on a game whose process began before 0:00 Beijing time of today
+  (`restart_game.before_today`, from /proc; `--any-game` for a test on such a game). Without
+  that, a routine after a restart that did not happen would make the two draws on yesterday's
+  game and keep them as today's.
 - A script that is not restarted (`"restart": false`, or `--dry` in its args) is not remembered
   in state.json either, so nothing brings it back but the user: not a supervisor started again
   (reboot, `cp.sh restart`, an update's hand-over, which stops it), not an update without a new

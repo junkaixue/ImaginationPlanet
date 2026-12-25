@@ -640,6 +640,13 @@ class AdbDevice:
         keys of the phone's keyboard lie depends on the keyboard; these do not."""
         self._input(f"input keyevent {int(code)}")
 
+    def shell(self, cmd, timeout=ADB_TIMEOUT):
+        """What a shell command on the device prints (one try), or None when adb failed: for
+        what is no touch (am, monkey, dumpsys). A command that changes something is not sent a
+        second time by a caller that got None: it may have run."""
+        out = self._call(["shell", cmd], tries=1, timeout=timeout)
+        return None if out is None else out.decode("utf-8", "replace")
+
     def clear_view(self):
         """Hide the windows of a panel app that is not see-through for HIDE_MS when one is
         showing: something the script waits for may lie under the bubble. True when a HIDE went

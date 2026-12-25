@@ -405,5 +405,31 @@ for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
         got = home_tap(s, page)
         check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 4 and abs(got[1] - want[1]) <= 4, True)
 
+# ---- the game's start (restart_game.game_started, before_today), on what jx's /proc printed
+import time
+import restart_game
+
+
+class Proc:
+    """A device whose shell prints a process's stat line and the uptime."""
+    def __init__(self, out):
+        self.out = out
+
+    def shell(self, cmd, timeout=30):
+        return self.out
+
+
+STAT = ("36265 (m.tfgame planet) S 956 956 1 0 -1 1077936448 5974715 98759 841 3 123584 13622 50 137 10 -10 132 0 "
+        "397262333 39643914240 249494 18446744073709551615 1 1 0 0 0 0 4612 4097 1073775864 0 0 0 17 0 0 0 0 0 0 0\n"
+        "3978216.45 13837142.75\n")
+age = time.time() - restart_game.game_started(Proc(STAT))
+check("the game's start is read from /proc (5593 s before: its ticks against the uptime; a name with a blank)",
+      abs(age - 5593.12) < 1.0, True)
+check("no start is told without the game, or when adb failed", [restart_game.game_started(Proc(o)) for o in ("", None, "x\ny")],
+      [None, None, None])
+started = time.time() - age
+check("a game that runs since the day before (0:00 Beijing between its start and now) is told, with its start",
+      restart_game.before_today(Proc(STAT), now=started + 86400), time.strftime("%m-%d %H:%M", time.gmtime(started + 8 * 3600)))
+check("a game started on the day that now is in is not", restart_game.before_today(Proc(STAT), now=started), None)
 print("FAILED: " + "; ".join(fails) if fails else "all passed", flush=True)
 sys.exit(1 if fails else 0)

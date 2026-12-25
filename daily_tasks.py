@@ -5,6 +5,14 @@ On the zone scripts' helpers, world_boss.py's way to the main page and back and 
 fights, with pictures at the Mac reference scale (pics/mac/zone/dt_*.png, cut on the phone; the
 pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (--only picks some):
 
+    star    超级幸运星 (main page, right): 跳过动画 ticked, then 免费次数 on the tabs 普通幸运星
+            and 荣耀幸运星, ten free spins a day each; the gift of a spin closes by a tap beside
+            its 炫耀. The two buttons beside 免费次数 spin for 点券: never tapped.
+            The draws come first, the user's order: these two wheels, then 抽奖's two
+            machines (the next two steps), then the rest.
+    box     抽奖 (main page, left) -> 盲盒机: 普通盲盒, 抽十次 once -> the ten gifts (炫耀 shares
+            them: closed by a tap beside it).
+    gacha   抽奖's tab 扭蛋机: 扭50次 once -> the gifts on the dimmed page (a tap closes them).
     tv      星球活动 (main page, left) -> the activity page, tab 星球TV: twelve gifts, three in a
             row, the list scrolls. A gift's 免费领取 -> 跳过广告 (使用: one 广告券 instead of the
             video) -> 恭喜获得. Then 观赏大奖's 领取 (from five gifts on; 已领取 afterwards).
@@ -17,9 +25,6 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
     rank    排行榜 (main page, left) -> the four boards' cards -> 财富周榜, then its tab 人气周榜:
             the thumbs (three likes a board a day; they are gone with the third). The pink button
             beside a thumb sends a gift: never tapped.
-    box     抽奖 (main page, left) -> 盲盒机: 普通盲盒, 抽十次 once -> the ten gifts (炫耀 shares
-            them: closed by a tap beside it).
-    gacha   its tab 扭蛋机: 扭50次 once -> the gifts on the dimmed page (a tap closes them).
     challenge  星际玩法 -> the 星际冒险 list -> 星际挑战: four tabs (糖果, 电玩, 微观, 异兽挑战; their
             strip scrolls). On each (the user's rule): 扫荡 -> 快速扫荡: 最大, 扫荡 (the day's free
             tickets) -> 恭喜获得; 扫荡 again, with no ticket left -> 购买确认 (每日限购 3/3): 最大,
@@ -49,9 +54,6 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             免费. On 星际百货, 每日折扣: 300 and 1600 diamonds (top left, top right; one a day
             each) and 400 a piece (bottom left, 最大: ten); one row down, 资源补给: the two 免费
             and 随机骰子 for 200 diamonds. A tile that was taken is dimmed (已领取, 已兑换).
-    star    超级幸运星 (main page, right): 跳过动画 ticked, then 免费次数 on the tabs 普通幸运星
-            and 荣耀幸运星, ten free spins a day each; the gift of a spin closes by a tap beside
-            its 炫耀. The two buttons beside 免费次数 spin for 点券: never tapped.
     welfare 超值福利 (main page, right): on 推荐商品 the first pack's 免费; on 至尊卡 the card's
             领取; the strip of tabs scrolls: on 星际特权 每日福利's 领取, then 权益+ -> 特权+: its
             领取, closed by a tap beside it; on 充值, down the list at 购买钻石, the first tile's
@@ -87,7 +89,10 @@ What a page shows decides what is done: a gift that reads 已领取, a day witho
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
 nothing twice. The two draws leave no trace on their pages: that they were made is kept for the
 day in daily_tasks.json, beside this script (so is the count of the arena's fights, for when the
-ticket counter is not read). The day is the game's: it turns at 0:00 Beijing time.
+ticket counter is not read). The day is the game's: it turns at 0:00 Beijing time, and a game
+that was open then shows the new day only after its next start (restart_game.py, 重启游戏: a task
+of its own, run ahead of this one by a timed slot or by hand). This script does not restart the
+game, and it does not run on one that was not started since 0:00 (run; --any-game to run anyway).
 
 Nothing is bought but the two rows of 星际礼遇 (20 and 100 diamonds; a prompt that does not read
 exactly its price is cancelled), the challenges' tickets (最大 of a day's limit, once a tab), the
@@ -112,6 +117,7 @@ import numpy as np
 
 from adb_device import AdbLost
 import arena_fight
+from restart_game import before_today
 from arena_fight import ArenaFight, targets_floor
 from click import current_device, drag
 from common import find_all_with_path, get_center_with_path, single_find_map
@@ -317,8 +323,10 @@ REALM_SETTLE = 2.0          # seconds the map is given after it opened: the firs
 COIN_WAIT = 8               # ... the tree's coins, which are gone for the day once taken
 HOME_WAIT = 60              # seconds spent on getting back to the main page
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
-STEPS = ("tv", "sign", "gift", "rank", "box", "gacha", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "star", "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat")
+# (the draws first, the user's order, "两种抽奖转盘先做": 超级幸运星's two wheels, then 抽奖's two machines,
+# then the rest as it was)
+STEPS = ("star", "box", "gacha", "tv", "sign", "gift", "rank", "challenge", "mine", "zone", "arena", "medal", "shop",
+         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -439,8 +447,10 @@ def second_span(rank, top):
 
 
 class DailyTasks(ArenaFight):
-    def __init__(self, dry_run=False, steps=STEPS, arena_refreshes=ARENA_REFRESHES, arena_lead=ARENA_LEAD):
+    def __init__(self, dry_run=False, steps=STEPS, arena_refreshes=ARENA_REFRESHES, arena_lead=ARENA_LEAD,
+                 any_game=False):
         self.steps = tuple(steps)
+        self.any_game = any_game        # --any-game: also on a game that runs since before 0:00 (see run)
         self.arena_lead = arena_lead
         self.ahead = None               # as the first: our points over the second's at the last look (None: not the first)
         self.fought_rows = []           # where on the list (y) the rows fought since its last refresh are
@@ -3460,6 +3470,20 @@ class DailyTasks(ArenaFight):
         """The steps, one after the other, each from the main page and back to it. The exit
         status: 0 when every step did its part, 1 otherwise."""
         signal.signal(signal.SIGTERM, self.on_term)
+        # This script does not restart the game: 重启游戏 is a task of its own, run ahead of it. But a
+        # game that was open at 0:00 shows the day before: every step would take that for today's, the
+        # two draws would be made on it and kept as today's (daily_tasks.json goes by the clock), and
+        # after a restart the day's own would be left out. So a real run does not start on a game whose
+        # process began before the day did, also when 重启游戏 ahead of it in a timed slot did not get
+        # to end the game (a visit of the dice run). A dry run only says so.
+        old = None if self.any_game else before_today(current_device())
+        if old:
+            log(f"The game runs since {old} (Beijing time): it was not started anew after 0:00 and still shows "
+                f"the day before" + (" (a dry run: it goes on)" if self.dry_run else ""))
+            if not self.dry_run:
+                log("每日任务 NOT RUN: 重启游戏 first (日常 -> 重启游戏, or a timed slot with it ahead of this one), "
+                    "then this again. Nothing was tapped")
+                return 1
         results = {}
         for name in self.steps:
             if self.stop_requested:
@@ -3493,7 +3517,7 @@ def main(args):
     use_device(device)                      # before DailyTasks: it keeps pyautogui.screenshot
     time.sleep(args.delay)
     tasks = DailyTasks(dry_run=args.dry, steps=args.only or STEPS, arena_refreshes=args.arena_refreshes,
-                       arena_lead=args.arena_lead)
+                       arena_lead=args.arena_lead, any_game=args.any_game)
     try:
         status = tasks.run()
     finally:
@@ -3529,6 +3553,9 @@ if __name__ == "__main__":
     parser.add_argument("--arena-lead", type=int, default=ARENA_LEAD, metavar="N",
                         help=f"as the arena's first with more than N points over the second, anybody on the "
                              f"challenge list is fought and the second is not looked for (default {ARENA_LEAD})")
+    parser.add_argument("--any-game", action="store_true",
+                        help="run also on a game that was started before 0:00 Beijing time of today (it shows the "
+                             "day before until it is restarted, and without this the routine does not run on it)")
     parser.add_argument("--debug-shots", action="store_true", help="save pages to pics/<platform>/zone/debug/")
     args = parser.parse_args()
     if not args.adb:
