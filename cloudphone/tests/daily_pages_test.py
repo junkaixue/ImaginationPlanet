@@ -301,6 +301,11 @@ gs = s.show("board")
 check("双人榜: open; its 参观 in the order of the ranks",
       (s.visible("ZDtRbOnPair", gs, dt.LABEL_TH), close(spots(s.board_visits(gs)), [(248, 368), (100, 368), (396, 368), (440, 455), (440, 532), (440, 608)], 6)),
       (True, True))
+s.show("board")
+first, fifth = s.board_spot(0), s.board_spot(4)
+check("双人榜 standing still: the 参观 of the first pair and of the fifth",
+      (first is not None and close(spots([first]), [(248, 368)], 6), fifth is not None and close(spots([fifth]), [(440, 532)], 6)), (True, True))
+check("... and none for a rank the board does not show", s.board_spot(9), None)
 if have("board_single"):
     gs = s.show("board_single")
     check("the board as it opens: 单人榜, with 双人榜's tab to tap", (s.visible("ZDtRbOnPair", gs, dt.LABEL_TH), near([s.at("ZDtRbTabPair", gs)], 320, 137)), (False, True))
@@ -357,6 +362,16 @@ if have("chat_list"):
     check("a red packet's list: 发出的红包, and the boards' ←", (s.visible("ZDtRedFrom", gs, dt.LABEL_TH), near([s.at("ZDtRankBack", gs)], 42, 841)), (True, True))
 if have("chat_rules"):
     check("社区规范 on the day's first visit: 我已知晓", near([s.at("ZDtChatKnow", s.show("chat_rules"))], 236, 687), True)
+# (the page the routine met at 0:27 on 2026-12-27, the game started anew at midnight: the dialog was there
+# with the chat, its button still counting down, and the chat passed for not opened)
+gs = s.show("chat_rules_first")
+know = s.at("ZDtChatKnow", gs)
+check("社区规范 with the chat, 我已知晓 counting down: the chat counts as open, not as plain; 我已知晓 found; its X from the input line",
+      (bool(s.chat_open(gs)), s.chat_plain(gs), know is not None,
+       know is not None and close([tuple(round(v) for v in s.rules_x(gs, know))], [(414, 181)])), (True, False, True, True))
+check("the chat without the dialog counts as open; a board does not", (bool(s.chat_open(s.show("chat"))), bool(s.chat_open(s.show("board")))), (True, False))
+got = home_tap(s, "chat_rules_first")
+check("way home from 社区规范 with its button counting down: the dialog's X", got is not None and abs(got[0] - 414) <= 4 and abs(got[1] - 181) <= 4, True)
 gs = s.show("chat_keys")
 top, bottom = dt.DT["ime_bar"]
 check("the keyboard after 9-4-3-9-4-3: 谢谢 among the candidates, 完成 beside the line, nothing typed yet",

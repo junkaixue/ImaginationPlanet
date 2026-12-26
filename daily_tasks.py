@@ -214,6 +214,7 @@ DT = {
     "chat_tile_rows": (-16.0, 0.0, 16.0),           # read at these heights of the tile,
     "chat_tile_strip": ((-23.0, 0.0), (0.0, -32.0)),    # and the strip it stands on, beside and above it
     "chat_know_x": (178.0, -506.0),     # the X of the 社区规范 dialog, from the middle of its 我已知晓
+    "chat_rules_x": 414.0,              # ... across the page: the dialog stands in its middle
     "red_blank": (248.0, 800.0),        # under a red packet: closes it, nothing taken
     "ime_keys": ((356.0, 773.0), (141.0, 701.0), (356.0, 629.0)),   # 9 (WXYZ), 4 (GHI), 3 (DEF) of the phone's
                                         # nine-key keyboard (搜狗), which is the system's and lies where it lies
@@ -317,6 +318,10 @@ FG_WAIT = 8                 # seconds a gift's counter is given to be read on th
                             # after the one 赠送 a run may send for it
 LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
                             # the like is given (193, 192, 189); the thumb itself is white in both
+BOARD_WAIT = 12             # seconds 双人榜's rows are given to stand still after the board or its tab opened
+BOARD_SAME = 3.0            # px two looks' buttons may lie apart and still be the same
+VISIT_TH = 0.85             # a 参观 of the board: 0.92 on the podium's three (0.97 and more on the list's), and
+                            # nothing else on the board from 0.85 on
 MAP_WAIT = 14               # seconds a bubble of the 梦幻星域 map is looked for (a cloud drifts over it)
 REALM_SETTLE = 2.0          # seconds the map is given after it opened: the first tap on 生产管理 right after
                             # was not taken four times out of four on jx (the one 12 s later was)
@@ -651,7 +656,7 @@ class DailyTasks(ArenaFight):
             return True
         c = self.at("ZDtChatKnow", gs)
         if c is not None:
-            self.click(c.x + DT["chat_know_x"][0], c.y + DT["chat_know_x"][1], 1.5, "X (社区规范)", force=True)
+            self.click(*self.rules_x(gs, c), 1.5, "X (社区规范)", force=True)
             return True
         if self.chat_plain(gs):
             c = self.at("ZDtChatBack", gs)
@@ -2999,10 +3004,40 @@ class DailyTasks(ArenaFight):
         title = self.at("ZDtRbTitle", gs)
         if title is None:
             return []
-        found = self.all_at("ZDtRbVisit", gs)
+        found = self.all_at("ZDtRbVisit", gs, VISIT_TH)
         split = title.y + DT["rb_podium_dy"]
         podium = sorted((c for c in found if c.y < split), key=lambda c: (abs(c.x - title.x) > 40, c.x))
         return podium[:3] + sorted((c for c in found if c.y >= split), key=lambda c: c.y)
+
+    def board_spot(self, k):
+        """The 参观 of the pair ranked k + 1 on 双人榜, or None. The board opens on 单人榜 and draws
+        its rows a moment after a tab is opened: the button is taken when two looks in a row show
+        双人榜 open with the buttons up to that rank at the same places (within BOARD_SAME px),
+        waited for up to BOARD_WAIT seconds from the tab's opening, and one look more when the
+        last one showed the button for the first time (2026-12-27: one look right after the tab
+        found 双人榜 open without a row, and the step ended there; the page a second later was
+        单人榜 with its rows)."""
+        end = before = None
+        last = False
+        while not self.stop_requested:
+            if not self.open_tab("ZDtRbTabPair", "ZDtRbOnPair", "双人榜"):
+                return None
+            if end is None:
+                end = time.monotonic() + BOARD_WAIT
+            gs = self.look()[1]
+            now = self.board_visits(gs)[:k + 1] if self.visible("ZDtRbOnPair", gs, LABEL_TH) else []
+            if len(now) <= k:
+                now = None
+            if now and before and all(abs(a.x - b.x) <= BOARD_SAME and abs(a.y - b.y) <= BOARD_SAME
+                                      for a, b in zip(now, before)):
+                return now[k]
+            if time.monotonic() >= end:
+                if last or not now:
+                    return None
+                last = True                 # (seen for the first time at the deadline: one look more)
+            before = now
+            pause(0.7)
+        return None
 
     def step_visit(self):
         """梦幻星域 -> 排行榜 -> 双人榜: the first VISITS pairs are visited (参观) and liked (点赞,
@@ -3019,11 +3054,7 @@ class DailyTasks(ArenaFight):
             for attempt in range(3):
                 gs = self.look()[1]
                 if self.visible("ZDtRbTitle", gs, LABEL_TH):
-                    if not self.open_tab("ZDtRbTabPair", "ZDtRbOnPair", "双人榜"):
-                        break
-                    spots = self.board_visits(self.look()[1])
-                    if len(spots) > k:
-                        target = spots[k]
+                    target = self.board_spot(k)
                     break
                 c = self.at("ZDtRealmRank", gs)
                 if c is None:
@@ -3240,6 +3271,22 @@ class DailyTasks(ArenaFight):
         return ok and not self.stop_requested
 
     # ------------------------------------------------------------------ the chat's red packets
+    def chat_open(self, gs):
+        """The chat is on the capture: its 社区规范 button, or the 社区规范 dialog of the day's first
+        visit, which covers that button (after a game started at midnight the dialog is there
+        with the page, and the chat passed for not opened: 2026-12-27). The dialog counts with
+        the chat's own input line or ← under it: 我已知晓 on another page is not the chat."""
+        if self.visible("ZDtChatRules", gs, LABEL_TH):
+            return True
+        return bool(self.visible("ZDtChatKnow", gs, LABEL_TH)
+                    and (self.visible("ZDtChatInput", gs, LABEL_TH) or self.visible("ZDtChatBack", gs, LABEL_TH)))
+
+    def rules_x(self, gs, know):
+        """The X of the 社区规范 dialog whose 我已知晓 is at `know`: at the dialog's own place across
+        the page, which is the same whatever the button reads (the words stand 24 px further
+        right while the button counts down), and as far above the button as ever."""
+        return DT["chat_rules_x"], know.y + DT["chat_know_x"][1]
+
     def chat_plain(self, gs):
         """The chat page with nothing on it: its 社区规范 button, as bright as its picture."""
         c = self.at("ZDtChatRules", gs)
@@ -3379,7 +3426,7 @@ class DailyTasks(ArenaFight):
         opened = False
         for attempt in range(3):
             gs = self.look()[1]
-            if self.visible("ZDtChatRules", gs, LABEL_TH):
+            if self.chat_open(gs):
                 opened = True
                 break
             c = self.at("ZDtMainChat", gs)
@@ -3387,7 +3434,8 @@ class DailyTasks(ArenaFight):
                 pause(1.0)
                 continue
             self.click(c.x + DT["chat_line_dx"], c.y, 1.5, "the chat line", force=True)
-            if self.wait_seen(("ZDtChatRules",), PAGE_WAIT) is not None:
+            if (self.wait_seen(("ZDtChatRules", "ZDtChatKnow"), PAGE_WAIT) is not None
+                    and self.chat_open(self.look()[1])):
                 opened = True
                 break
         if not opened:
@@ -3407,7 +3455,7 @@ class DailyTasks(ArenaFight):
             know = self.at("ZDtChatKnow", gs)
             if know is not None:            # 社区规范, the day's first visit (its button counts a second down first)
                 if self.dry_run:
-                    self.click(know.x + DT["chat_know_x"][0], know.y + DT["chat_know_x"][1], 1.5, "X (社区规范)", force=True)
+                    self.click(*self.rules_x(gs, know), 1.5, "X (社区规范)", force=True)
                 else:
                     self.click(know.x, know.y, 1.5, "我已知晓 (社区规范)", force=True)
                 continue

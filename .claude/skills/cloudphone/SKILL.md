@@ -444,7 +444,17 @@ debugging on in the phone's 开发者选项.
   tiles on a strip at its right, the sender's face on each; a tile is told by the colour of
   its sides (`red_tile`), since face and picture change. A tile -> the packet with 领取 ->
   恭喜获得 -> its list, left by the boards' ←; a packet closes untaken by a tap under it.
-  The day's first visit shows 社区规范 (我已知晓: ten diamonds). Text is typed there through
+  The day's first visit shows 社区规范 (我已知晓: ten diamonds). After a game started at midnight
+  that dialog is there with the page and covers the 社区规范 button the chat is known by: the
+  chat counts as open by either (`chat_open`; the first timed run, 2026-12-27 0:27, took the
+  chat for not opened and left by the dialog's X, without the ten diamonds). 我已知晓 stands
+  24 px further right while its button counts down, so the dialog's X is placed at the
+  dialog's own place across the page, not from those words (`rules_x`); 我已知晓 counts as
+  the chat only with the chat's input line or ← under it. 梦幻星域's board draws its rows a moment after it opens
+  or a tab is tapped, and it opens on 单人榜: a look right after the tab found 双人榜 open
+  without a row (the same night, the visit step ended at the first pair), so the 参观 of a
+  rank is taken when two looks in a row show 双人榜 with the buttons up to that rank at the
+  same places (`board_spot`; the podium's 参观 score 0.92, so they are asked from 0.85 on). Text is typed there through
   the phone's own keyboard (搜狗, nine keys): `input text` writes Latin letters only; 谢谢 is
   9-4-3-9-4-3 and a tap on that candidate (the second one on both days), and 完成 sends the
   line at once; the arrow at the keyboard's right puts it away with nothing sent (seen by
