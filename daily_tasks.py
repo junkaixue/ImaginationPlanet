@@ -210,8 +210,11 @@ DT = {
     "fg_blank": (248.0, 50.0),          # above the gift panel, and above a friend's page: closes them
     "chat_line_dx": 93.0,               # the main page's chat line, from the bubble at its left
     "chat_tile": (11.0, 130.0),         # the first red packet tile on the chat's right, from the middle of 社区规范
-    "chat_tile_sides": (-17.5, 18.0, 2.0, 5.0),     # ... its side margins (from its middle; half the patch),
-    "chat_tile_rows": (-16.0, 0.0, 16.0),           # read at these heights of the tile,
+    "chat_tile_sides": (-17.5, 18.0, 2.0, 3.0),     # ... its side margins (from its middle; half the patch),
+    "chat_tile_rows": (14.0, 18.0),                 # read at these heights of the tile: its lower part only. The
+                                                    # sender's frame (cat's ears, hearts) lies on its top and comes
+                                                    # down to its middle: blue 166 at -16 and 223 at 0 under one
+                                                    # frame, 243 and more down here on every tile seen,
     "chat_tile_strip": ((-23.0, 0.0), (0.0, -32.0)),    # and the strip it stands on, beside and above it
     "chat_know_x": (178.0, -506.0),     # the X of the 社区规范 dialog, from the middle of its 我已知晓
     "chat_rules_x": 414.0,              # ... across the page: the dialog stands in its middle
@@ -3296,9 +3299,12 @@ class DailyTasks(ArenaFight):
         """The first tile of the strip at the chat's right, where the red packets that are not
         taken yet stand (the sender's face on a purple tile; the strip is gone with the last),
         or None. The face differs with the sender and the picture with the kind of packet, so
-        a tile is told by colour: its two sides purple (172, 98, 241) from top to bottom, and
-        the strip it stands on (65, 36, 122) beside and above it; the chat without a strip is
-        (30, 23, 70) there, and a message or a face that scrolls through has no strip around."""
+        a tile is told by colour: its two sides purple (about 205, 84, 246 left and 215, 143,
+        248 right) in its lower part, and the strip it stands on (65, 36, 122) beside and above
+        it; the chat without a strip is (30, 23, 70) there, and a message or a face that scrolls
+        through has no strip around. The tile's top and middle are not asked: a sender's frame
+        reaches over them (2026-12-27: four packets of one sender stood on the strip, a heart
+        of her frame on the first tile's upper left, and two runs took the strip for empty)."""
         rules = self.at("ZDtChatRules", gs)
         if rules is None:
             return None
@@ -3313,7 +3319,7 @@ class DailyTasks(ArenaFight):
         for dx in (left, right):
             for dy in DT["chat_tile_rows"]:
                 c = mean(x + dx, y + dy, hw, hh)
-                if c is None or not (c[0] > 130 and c[2] > 200 and c[1] < 150):
+                if c is None or not (c[0] > 130 and c[2] > 200 and c[1] < 170):
                     return None
         for dx, dy in DT["chat_tile_strip"]:
             c = mean(x + dx, y + dy, 1.5, 4.0)

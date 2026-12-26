@@ -442,7 +442,10 @@ debugging on in the phone's 开发者选项.
   the step's real run read them as given. The chat (the line under 人口 on the main page;
   four channels, a message costs 1 diamond): red packets that are not taken stand as purple
   tiles on a strip at its right, the sender's face on each; a tile is told by the colour of
-  its sides (`red_tile`), since face and picture change. A tile -> the packet with 领取 ->
+  its sides (`red_tile`), since face and picture change; in the tile's lower part only:
+  a sender's frame (cat's ears, hearts) reaches over the tile's top down to its middle, and
+  with the top asked too a strip of four packets read as empty (2026-12-27, two runs; the
+  user saw them; the run after the fix took eight). A tile -> the packet with 领取 ->
   恭喜获得 -> its list, left by the boards' ←; a packet closes untaken by a tap under it.
   The day's first visit shows 社区规范 (我已知晓: ten diamonds). After a game started at midnight
   that dialog is there with the page and covers the 社区规范 button the chat is known by: the

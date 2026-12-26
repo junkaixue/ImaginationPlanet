@@ -351,6 +351,12 @@ check("道具详情: seen; the arena page under it is not plain; its medals all 
 gs = s.show("chat")
 check("the chat with red packets: plain, the first tile of the strip at its place",
       (s.chat_plain(gs), near([s.red_tile(s.color, gs)], 468, 470)), (True, True))
+# (four packets of one sender, whose frame has cat's ears and hearts that reach over the tile's top: two runs
+# of 2026-12-27 read this strip as empty)
+gs = s.show("chat_frame")
+check("the chat with a framed sender's packets: plain, the first tile found all the same",
+      (s.chat_plain(gs), near([s.red_tile(s.color, gs)], 468, 470)), (True, True))
+check("no tile on a chat page under 社区规范, nor on a board", (s.red_tile(s.color, s.show("chat_rules_first")), s.red_tile(s.color, s.show("board"))), (None, None))
 for page, want in (("chat_two", True), ("chat_none", False)):
     if have(page):
         gs = s.show(page)
