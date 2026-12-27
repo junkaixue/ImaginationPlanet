@@ -321,6 +321,15 @@ single_find_map = {
     "ZMoreDice": get_image_path("zone/more_dice.png"),              # "更多骰子" popup title = dice ran out
     "ZDiceGameHint": get_image_path("zone/dg_hint.png"),            # "找到另外两个相同的物品": the dice board's little game (three reels)
     "ZDiceGameStop": get_image_path("zone/dg_stop.png"),            # its "停": a tap stops one reel (0.98 under its 恭喜获得 too, dark there)
+    # what a throw can leave open over the main page, as running.py (the desktop's dice runner) knows them: its
+    # own pictures, copied into the zone set, which is the one the cloud phone has (they are at its scale)
+    "ZRunGuess": get_image_path("zone/run_guess.png"),              # "骇客任务 猜引力签 破解对方账户!" (guess.png)
+    "ZRunReplace": get_image_path("zone/run_replace.png"),          # the yellow "替换" (replace.png)
+    "ZRunGift": get_image_path("zone/run_gift.png"),                # "一键感谢 / 更多获赠礼物可前往个人信息查看" (gift.png)
+    "ZRunPackage": get_image_path("zone/run_package.png"),          # "特惠礼包 只能进行一次购买!" (package.png)
+    "ZRunTooMany": get_image_path("zone/run_too_many.png"),         # "提示 请求次数过多，请稍候再试" (too_many_request.png)
+    "ZRunExit": get_image_path("zone/run_exit.png"),                # the X of such a popup (exit.png)
+    "ZRunConfirm": get_image_path("zone/run_confirm.png"),          # the yellow "确定" (confirm.png)
     "ZLongPressAuto": get_image_path("zone/long_press_auto.png"),   # "长按自动" on the dice button = not running
     # World boss on a device (world_boss.py, boss_fight.py --adb): cut at the Mac reference scale
     "ZWbPlay": get_image_path("zone/wb_play.png"),                  # "星际玩法" label, main page bottom left

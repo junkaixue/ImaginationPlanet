@@ -853,10 +853,11 @@ class DailyTasks(ArenaFight):
 
     def way_home(self, gs):
         """(resume_dice) From a page of this script's that is still open: its way home; else a
-        step on the dice board's little game, when the capture shows that."""
+        step on the dice board's little game or on another thing a throw left open, when the
+        capture shows one."""
         if self.inside:
             return self.go_home()
-        return True if self.play_game(gs) in ("wait", "tap") else None
+        return True if self.play_game(gs, events=True) in ("wait", "tap") else None
 
     def open_from_main(self, label, what, *shown, right=False):
         """Main page -> the page behind the left column's icon `label` (`right`: the right

@@ -744,6 +744,16 @@ debugging on in the phone's 开发者选项.
   board seen last is kept (`ground`): one on a visit's board is never tapped. And a dice run
   that is on plays it by itself, a tap of ours could end that run unnoticed: the first tap
   comes after `GAME_WAIT` (10 s) of looking, unless this run has just ended the dice run.
+- running.py is the desktop's dice runner: it throws by taps and so meets everything a throw
+  can put over the main page, each with a picture and a way out (the user, 2026-12-27:
+  "running 里面有很多跑的 case handling"). Its pictures (`pics/mac/*.png`) are at the phone's
+  reference scale (0.95-0.99 on saved pages). `WorldBoss.board_event` has five of its cases
+  with its ways out, pictures copied to `pics/mac/zone/run_*.png` (the phone has the zone
+  set only): 骇客任务 (taps 50 px left and right of the dice button), 替换, 一键感谢 (the X),
+  特惠礼包 (a tap 100 px under the dice button, nothing bought), 请求次数过多 (确定). One tap a
+  look, only once the main page was seen (`ground`), 替换 only from 0.9 with 星际玩法 under it
+  (生命树's yellow button scores 0.73 on its picture). None of them was seen on the phone yet. Look there first when the way to the main page fails on a
+  page nobody knows (`kept_*_wb_not_main.png`).
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
   `AdbDevice.drag` from a point to itself) and ended by a tap on the board, on its text or on
   a button (a tap on the decoration beside the board does nothing); some moments of a throw

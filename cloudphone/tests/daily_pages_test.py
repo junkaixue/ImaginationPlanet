@@ -45,7 +45,9 @@ class Screen(dt.DailyTasks):
         self.dice_was_on, self.visit_end = False, None
 
     def show(self, name):
-        bgr = cv2.imread(os.path.join(PAGES, f"{name}.png"))
+        bgr = MADE.get(name)
+        if bgr is None:
+            bgr = cv2.imread(os.path.join(PAGES, f"{name}.png"))
         assert bgr is not None, f"no page {name}.png in {PAGES}"
         self.color, self.gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         self.taps, self.keys = [], []
@@ -76,6 +78,7 @@ class Screen(dt.DailyTasks):
         pass
 
 
+MADE = {}       # pages put together here (name -> picture), for what was not seen on the phone
 fails = []
 
 
@@ -591,6 +594,75 @@ f = BossFilm([VISIT, GAME, GAME, MAIN, MAIN, MAIN])
 check("... the fight waits for it as for the visit, and goes on when the main page is back",
       (f.reach_main(), f.taps, f.holds), (True, [], []))
 f.dice_settled()
+
+# what else a throw leaves open over the main page, as running.py knows them. None of these was seen on the
+# phone: its pictures are laid on the dimmed main page here, which checks the ways out, not the pages.
+import glob
+
+
+def laid(name, *parts, under=0.35):
+    """The main page dimmed (`under` 0: a black page, nothing of the main page under it), with running.py's
+    pictures `parts` ((file, x, y): its middle, logical px) on it."""
+    page = (cv2.imread(os.path.join(PAGES, "..", "worldboss", "main.png")) * under).astype("uint8")
+    for file, x, y in parts:
+        part = cv2.imread(os.path.join(ROOT, "pics", "mac", "zone", file))
+        h, w = part.shape[:2]
+        x0, y0 = int(x * 2 - w / 2), int(y * 2 - h / 2)
+        page[y0:y0 + h, x0:x0 + w] = part
+    MADE[name] = page
+    return name
+
+
+world_boss.GAME_WAIT = 0
+PACKAGE = laid("package", ("run_package.png", 248, 330))
+for name, parts, want in (
+        ("replace", [("run_replace.png", 248, 560)], [(248, 560)]),
+        ("gift", [("run_gift.png", 248, 520), ("run_exit.png", 430, 250)], [(430, 250)]),
+        ("package", [("run_package.png", 248, 330)], [(246, 841)]),
+        ("too many", [("run_too_many.png", 248, 380), ("run_confirm.png", 248, 520)], [(248, 520)])):
+    f = BossFilm([laid(name, *parts)], on_tap=[MAIN])
+    check(f"running.py's {name} over the main page: its way out, then the main page",
+          (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, want))
+GUESS = laid("guess", ("run_guess.png", 248, 300))
+f = BossFilm([GUESS], on_tap=[GUESS], then=[[MAIN]])
+check("running.py's guess: a tap left of the dice button, and on the next look, the page still there, one right of it",
+      (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(196, 741), (296, 741)]))
+f = BossFilm([GUESS], on_tap=[MAIN])
+check("... when the first tap closes it, no second one is sent", (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(196, 741)]))
+f = BossFilm([laid("replace alone", ("run_replace.png", 248, 560), under=0)])
+check("a 替换 without 星际玩法 under it (some other page's yellow button) is not tapped", (f.board_event(f.shot()[1]), f.main_page(), f.taps), (None, False, []))
+f = BossFilm([PACKAGE], on_tap=[MAIN])
+f.ground = "visit"
+check("... on a visit's board none of them is tapped by the way home", (f.step_home(f.shot()[1]), f.taps), (False, []))
+f = BossFilm([laid("package alone", ("run_package.png", 248, 330), under=0)])
+f.ground = "visit"
+check("... and the way to the main page takes it for the visit it is on (waited for, not a failure)", (f.main_page(), f.visit_seen, f.taps), (False, True, []))
+f = BossFilm([laid("package alone", ("run_package.png", 248, 330), under=0)])
+check("... one that covers the page of a run that has seen no board yet is left alone", (f.main_page(), f.visit_seen, f.taps), (False, False, []))
+world_boss.GAME_WAIT = 3600
+f = BossFilm([PACKAGE] * 3 + [MAIN])
+check("... and one that goes by itself (a dice run is on) is only looked at", (f.main_page(), f.taps), (True, []))
+world_boss.GAME_WAIT = 10
+f = BossFilm([PACKAGE])
+f.ground = "main"
+f.game_seen, f.game_kind, f.game_last = time.monotonic() - 100, "event", time.monotonic() - 60
+check("one that comes a while after another is looked at from its own beginning, not tapped on the first's time",
+      (f.play_game(f.shot()[1], events=True), f.taps), ("wait", []))
+f.game_seen, f.game_last = time.monotonic() - 100, time.monotonic()
+check("... the one that has been there all the time is tapped", f.play_game(f.shot()[1], events=True), "tap")
+world_boss.GAME_WAIT = 0
+f = Film([laid("gift", ("run_gift.png", 248, 520), ("run_exit.png", 430, 250))], on_tap=[MAIN], then=[[RUN]])
+f.dice_was_on = True
+check("the daily routine, its steps done, finds 一键感谢 on the main page: its X, then the dice run is started again",
+      (f.resume_dice(), [(round(x), round(y)) for x, y, _ in f.taps], f.holds), (True, [(430, 250)], [(246, 742, 1500)]))
+world_boss.GAME_WAIT = 3600
+found = []
+for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
+    name = os.path.join("..", os.path.basename(os.path.dirname(path)), os.path.basename(path)[:-4])
+    f = BossFilm([name])
+    if f.board_event(f.shot()[1]) is not None:
+        found.append(name)
+check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them", found, [])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"
