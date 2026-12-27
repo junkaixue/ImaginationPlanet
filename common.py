@@ -542,6 +542,11 @@ single_find_map = {
     "ZDtChatKnow": get_image_path("zone/dt_chat_know.png"),     # "我已知晓" of the 社区规范 dialog that comes on the day's first visit (10 diamonds for reading)
     "ZDtChatInput": get_image_path("zone/dt_chat_input.png"),   # "点击输入" in the chat's input line
     "ZDtChatBack": get_image_path("zone/dt_chat_back.png"),     # the chat's ← (dt_back scores 0.77 on it)
+    "ZDtTabFuel": get_image_path("zone/dt_tab_fuel.png"),       # "燃料补给" on its tab, the activity page's last one (out of sight until the strip of tabs is dragged)
+    "ZDtFuelTitle": get_image_path("zone/dt_fuel_title.png"),   # "燃料补给站": that tab's page
+    "ZDtFuelGot": get_image_path("zone/dt_fuel_got.png"),       # "已领取" on a card's button there (星球TV's 观赏大奖 has the same words: 0.96)
+    "ZDtFuelLocked": get_image_path("zone/dt_fuel_locked.png"), # "未解锁" on a card's button: not in its hours
+    "ZDtFuelGet": get_image_path("zone/dt_fuel_get.png"),       # "领取" on a card's yellow button: in its hours (0.96 on the grey 已领取 too: the colour is asked first)
     "ZDtRedTake": get_image_path("zone/dt_red_take.png"),       # "领取" on a red packet (its list afterwards: its ← is the boards', dt_rank_back)
     "ZDtRedFrom": get_image_path("zone/dt_red_from.png"),       # "发出的红包" on a red packet's list
     "ZDtImeXiexie": get_image_path("zone/dt_ime_xiexie.png"),   # "谢谢" among the candidates of the phone's keyboard (搜狗, nine keys) after 9-4-3-9-4-3

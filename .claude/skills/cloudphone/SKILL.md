@@ -317,9 +317,12 @@ debugging on in the phone's 开发者选项.
   0:00 Beijing time before the day's things show (the user's word): 重启游戏 (restart_game.py)
   is a task of its own for that, not a part of this script. The draws come first (the user's
   order, "两种抽奖转盘先做": star, the two wheels of 超级幸运星, then box and gacha):
-  twenty-two steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
+  twenty-three steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
   challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
-  chat`):
+  chat,fuel`; the last one, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
+  last tab, two cards of fifty dice, each with a button at a fixed place that is yellow 领取
+  only in its hours, 11:30-14:30 and 18:30-20:30 Beijing time, 未解锁 before and 已领取 after;
+  the yellow 领取 itself was not seen when the step was written, 2026-12-27 17:00):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜

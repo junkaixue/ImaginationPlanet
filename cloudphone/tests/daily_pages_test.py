@@ -395,6 +395,22 @@ gs = s.show("tree")
 check("another page's 领取 (生命树's) is no red packet: the way home does not tap under it",
       [t for t in (s.step_home(gs), s.taps)[1] if (round(t[0]), round(t[1])) == (248, 800)], [])
 
+# ---- 燃料补给站 (the left card taken, the right one not in its hours yet)
+gs = s.show("fuel")
+cards = s.fuel_cards(s.color, gs)
+check("燃料补给站: its title; the left card 已领取, the right one 未解锁, at their places; no yellow button",
+      (s.visible("ZDtFuelTitle", gs, dt.LABEL_TH), [c[0] for c in cards], close(spots([c[1] for c in cards]), [(145, 530), (346, 530)])),
+      (True, ["taken", "locked"], True))
+check("... and no cards on another page", s.fuel_cards(s.color, s.show("board")), None)
+gs = s.show("fuel_open")
+cards = s.fuel_cards(s.color, gs)
+check("燃料补给站 in the right card's hours: the left card 已领取, the right one's 领取 on yellow, at their places",
+      ([c[0] for c in cards], close(spots([c[1] for c in cards]), [(145, 530), (346, 530)])), (["taken", "open"], True))
+check("... 领取's picture alone does not tell the two (it is in 已领取 too): the colour does",
+      (len(s.all_at("ZDtFuelGet", gs, dt.GET_TH)), [s.yellow(s.color, c[1], dt.DT["fuel_face"]) for c in cards]), (2, [False, True]))
+got = home_tap(s, "fuel")
+check("way home from 燃料补给站: the activity page's ←", got is not None and abs(got[0] - 31) <= 4 and abs(got[1] - 826) <= 4, True)
+
 # ---- the way home from these pages
 for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
                          ("chat", (33, 805), "the chat's ←"),

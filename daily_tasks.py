@@ -84,6 +84,11 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             yet stand as tiles on a strip at its right: a tile -> the packet's 领取 -> 恭喜获得 ->
             its list -> ←. Then 谢谢 into the chat (one diamond), typed on the phone's keyboard.
             The day's first visit shows 社区规范: 我已知晓 (ten diamonds).
+    fuel    星球活动's last tab, 燃料补给 (the strip of tabs is dragged for it): 燃料补给站's two
+            cards, fifty dice each, to be taken from 11:30 to 14:30 and from 18:30 to 20:30 by
+            Beijing's clock. A card's button, at a fixed place: 未解锁 outside its hours, 领取 on
+            yellow in them (tapped), 已领取 afterwards. A run outside the hours finds nothing to
+            take; the list has this step as an entry of its own, for a timed slot in the hours.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -218,6 +223,10 @@ DT = {
     "chat_tile_strip": ((-23.0, 0.0), (0.0, -32.0)),    # and the strip it stands on, beside and above it
     "chat_know_x": (178.0, -506.0),     # the X of the 社区规范 dialog, from the middle of its 我已知晓
     "chat_rules_x": 414.0,              # ... across the page: the dialog stands in its middle
+    "act_strip_drag": (430.0, 825.0, 180.0, 825.0),     # one drag of the activity page's tabs: the last ones come in
+    "fuel_spots": ((-103.0, 262.0), (98.0, 262.0)),     # the two cards' buttons of 燃料补给站, from the middle of
+    "fuel_slack": 8.0,                                  # its title; a word within this of one is that button's
+    "fuel_face": (38.0, 13.0),          # a button's face around its words, for its colour (half the patch)
     "red_blank": (248.0, 800.0),        # under a red packet: closes it, nothing taken
     "ime_keys": ((356.0, 773.0), (141.0, 701.0), (356.0, 629.0)),   # 9 (WXYZ), 4 (GHI), 3 (DEF) of the phone's
                                         # nine-key keyboard (搜狗), which is the system's and lies where it lies
@@ -321,6 +330,8 @@ FG_WAIT = 8                 # seconds a gift's counter is given to be read on th
                             # after the one 赠送 a run may send for it
 LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
                             # the like is given (193, 192, 189); the thumb itself is white in both
+FUEL_HOURS = ("11:30 - 14:30", "18:30 - 20:30")     # when 燃料补给站's two gifts can be taken (Beijing's clock;
+                                                    # as its cards say: the page decides, not this)
 BOARD_WAIT = 12             # seconds 双人榜's rows are given to stand still after the board or its tab opened
 BOARD_SAME = 3.0            # px two looks' buttons may lie apart and still be the same
 VISIT_TH = 0.85             # a 参观 of the board: 0.92 on the podium's three (0.97 and more on the list's), and
@@ -334,7 +345,7 @@ ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设
 # (the draws first, the user's order, "两种抽奖转盘先做": 超级幸运星's two wheels, then 抽奖's two machines,
 # then the rest as it was)
 STEPS = ("star", "box", "gacha", "tv", "sign", "gift", "rank", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat")
+         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -357,7 +368,7 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
-        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd")
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -3496,6 +3507,143 @@ class DailyTasks(ArenaFight):
         if not ok:
             self.save_debug("chat_odd")
         return ok and not self.stop_requested
+
+    # ------------------------------------------------------------------ 燃料补给
+    def fuel_tab(self):
+        """Main page -> the activity page -> its last tab, 燃料补给: the strip of tabs is dragged
+        until that tab is in sight (on the page as it opens only its first two characters are)."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.open_from_main("ZDtActivity", "星球活动", "ZDtBack"):
+            log("The activity page did not open")
+            return False
+        taps = drags = 0
+        end = time.monotonic() + PAGE_WAIT
+        while taps < 3 and not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible("ZDtFuelTitle", gs, LABEL_TH):
+                return True
+            back = self.at("ZDtBack", gs)
+            if back is None or self.brightness("ZDtBack", gs, back) < BRIGHT:
+                if time.monotonic() >= end:     # (not the activity page, or something lies on it)
+                    break
+                pause(0.7)
+                continue
+            c = self.at("ZDtTabFuel", gs)
+            if c is None:
+                if drags >= 3:
+                    break
+                x1, y1, x2, y2 = DT["act_strip_drag"]
+                drag(*self.to_real(x1, y1), *self.to_real(x2, y2))
+                drags += 1
+                self.wait_still()
+                continue
+            self.click(c.x, c.y, 1.5, "燃料补给 (tab)", force=True)
+            taps += 1
+            shown = time.monotonic() + 6
+            while time.monotonic() < shown:
+                if self.visible("ZDtFuelTitle", self.look()[1], LABEL_TH):
+                    return True
+                pause(0.5)
+            end = time.monotonic() + PAGE_WAIT
+        log("燃料补给: its tab did not open")
+        self.save_debug("fuel_odd")
+        return False
+
+    def fuel_cards(self, color, gs):
+        """What the two cards' buttons of 燃料补给站 read, left to right: [(state, where)]; None
+        when the page's title is not seen. The buttons stand at fixed places under the title
+        (the user's words). A button's state: "open" (领取 on a yellow face: the card's hours),
+        "taken" (已领取), "locked" (未解锁: not in its hours), "other" (anything else: a yellow
+        button with other words, which is not tapped, or a grey one that is not known, as a
+        card whose hours passed untaken may show). The colour is asked first: 已领取 holds the
+        two characters of 领取, and a yellow face is never a gift that was taken."""
+        title = self.at("ZDtFuelTitle", gs)
+        if title is None:
+            return None
+        cards = []
+        for dx, dy in DT["fuel_spots"]:
+            spot = Point(title.x + dx, title.y + dy)
+            near = lambda key, th=LABEL_TH: any(
+                abs(c.x - spot.x) <= DT["fuel_slack"] and abs(c.y - spot.y) <= DT["fuel_slack"]
+                for c in self.all_at(key, gs, th))
+            if self.yellow(color, spot, DT["fuel_face"]):
+                state = "open" if near("ZDtFuelGet", GET_TH) else "other"
+            else:
+                state = "taken" if near("ZDtFuelGot") else "locked" if near("ZDtFuelLocked") else "other"
+            cards.append((state, spot))
+        return cards
+
+    def fuel_strip_back(self):
+        """The activity page's strip of tabs dragged back to its first tabs, as the steps before
+        this one find it (they look for their tab and do not drag)."""
+        for _ in range(3):
+            gs = self.look()[1]
+            back = self.at("ZDtBack", gs)
+            if back is None or self.brightness("ZDtBack", gs, back) < BRIGHT or self.at("ZDtTabTv", gs) is not None \
+                    or self.visible("ZDtTvTitle", gs, LABEL_TH):
+                return
+            x1, y1, x2, y2 = DT["act_strip_drag"]
+            drag(*self.to_real(x2, y2), *self.to_real(x1, y1))
+            self.wait_still()
+
+    def step_fuel(self):
+        """星球活动's last tab, 燃料补给 (燃料补给站): two gifts of fifty dice a day, each to be taken
+        in its own hours by Beijing's clock (FUEL_HOURS: the cards say them). A card's button
+        reads 未解锁 outside its hours, 领取 on yellow in them and 已领取 once it is taken; it
+        stands at a fixed place, and the yellow 领取 is tapped (the user's rule). A gift counts
+        as taken when its button reads 已领取 afterwards, with or without a 恭喜获得 in between.
+        Outside the hours there is nothing to do, and the step is done: a run at midnight takes
+        nothing here, one in a card's hours takes that card's gift (the list's 燃料补给 entry,
+        for a timed slot of its own)."""
+        if not self.fuel_tab():
+            return False
+        names = [f"{side} ({hours})" for side, hours in zip(("left", "right"), FUEL_HOURS)]
+        taken, tapped, cards = [], [], None
+        for _ in range(10):
+            if self.stop_requested:
+                break
+            color, gs = self.look()
+            if self.visible("ZWbReward", gs):
+                self.close_reward()
+                continue
+            cards = self.fuel_cards(color, gs)
+            if cards is None:
+                pause(1.0)
+                continue
+            taken = [i for i in tapped if cards[i][0] == "taken"]
+            ready = [i for i, (state, _) in enumerate(cards) if state == "open" and i not in tapped]
+            if not ready:
+                if len(taken) == len(tapped):
+                    break
+                pause(1.0)                  # (a button that was tapped does not read 已领取 yet)
+                continue
+            if self.dry_run:
+                log(f"[DRY] 燃料补给: 领取 of the {' and the '.join(names[i] for i in ready)} card would be tapped")
+                break
+            i = ready[0]
+            tapped.append(i)                # (once a run: a button that stays yellow is not tapped on and on)
+            self.click(cards[i][1].x, cards[i][1].y, 1.5, f"领取 (燃料补给, the {names[i]} card)", force=True)
+            if self.wait_seen(("ZWbReward",), 3) is not None:
+                self.close_reward()
+        if cards is None:
+            log("燃料补给: its page is not read")
+            self.save_debug("fuel_odd")
+            self.fuel_strip_back()
+            return False
+        words = {"taken": "已领取", "locked": "未解锁 (not in its hours)", "open": "领取",
+                 "other": "a button that is not known (not tapped)"}
+        log("燃料补给: " + "; ".join(f"the {names[i]} card: {words[state]}" for i, (state, _) in enumerate(cards))
+            + ("" if self.dry_run else f"; {len(taken)} taken in this run"))
+        failed = [i for i in tapped if i not in taken]
+        if failed:
+            log(f"燃料补给: 领取 of the {' and the '.join(names[i] for i in failed)} card was tapped and the card "
+                f"does not read 已领取")
+        if failed or any(state == "other" for state, _ in cards):
+            self.save_debug("fuel_odd")     # (a button that is not known: its picture is kept, the step goes on)
+        self.fuel_strip_back()
+        return not failed and not self.stop_requested
 
     # ------------------------------------------------------------------ the run
     def one_step(self, name):
