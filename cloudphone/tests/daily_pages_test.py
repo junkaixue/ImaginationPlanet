@@ -9,6 +9,7 @@ that is still offered (on the phone it only ran after they had been taken by han
 No tap leaves the test: click and drag only write down where they would go."""
 import os
 import sys
+import time
 
 import cv2
 
@@ -16,6 +17,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
 import click
 import daily_tasks as dt
+import zone_explore
 
 
 class Reference:
@@ -36,8 +38,9 @@ class Screen(dt.DailyTasks):
         self.dry_run = self.stop_requested = self.dry_blocked = False
         self.inside = True
         self.adb_losses = 0
-        self.taps, self.keys = [], []
+        self.taps, self.keys, self.holds = [], [], []
         self.color = self.gray = None
+        self.dice_was_on, self.visit_end = False, None
 
     def show(self, name):
         bgr = cv2.imread(os.path.join(PAGES, f"{name}.png"))
@@ -58,6 +61,13 @@ class Screen(dt.DailyTasks):
 
     def key(self, code, what):
         self.keys.append(code)
+        return True
+
+    def press_hold(self, x, y, ms, delay, what):
+        self.holds.append((round(x), round(y), ms))
+        return True
+
+    def nap(self, seconds):
         return True
 
     def save_debug(self, name):
@@ -411,6 +421,100 @@ check("... 领取's picture alone does not tell the two (it is in 已领取 too)
 got = home_tap(s, "fuel")
 check("way home from 燃料补给站: the activity page's ←", got is not None and abs(got[0] - 31) <= 4 and abs(got[1] - 826) <= 4, True)
 
+# ---- the user's dice run: ended on the way to the main page, started again once the steps are done; its
+# visits to other planets are waited for (the waits are cut short: the pages come from a list)
+MAIN, RUN, VISIT, GONE = os.path.join("..", "worldboss", "main"), "main_dice_run", "dice_visit", os.path.join("..", "no_dice")
+
+
+class Film(Screen):
+    """A screen that shows the pages `pages` one look after the other (the last one stays); `on_tap`:
+    the pages from the first tap or press on."""
+    def __init__(self, pages, on_tap=None):
+        super().__init__()
+        self.pages, self.on_tap, self.naps = list(pages), on_tap, 0
+        self.inside = False
+
+    def invalidate_shot(self):
+        self.gray = None
+
+    def shot(self):
+        if self.gray is None:
+            name = self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
+            taps, keys = self.taps, self.keys
+            self.show(name)
+            self.taps, self.keys = taps, keys
+        return self.color, self.gray
+
+    def touched(self):
+        if self.on_tap:
+            self.pages, self.on_tap = list(self.on_tap), None
+
+    def click(self, x, y, delay=1.0, what="", force=False):
+        self.touched()
+        return super().click(x, y, delay, what, force)
+
+    def press_hold(self, x, y, ms, delay, what):
+        self.touched()
+        return super().press_hold(x, y, ms, delay, what)
+
+    def nap(self, seconds):
+        self.naps += 1
+        return True
+
+
+dt.pause = zone_explore.pause = lambda seconds: None
+dt.DICE_RESUME_WAIT = 0
+zone_explore.DICE_STOP_WAIT = 0.5
+gs = s.show(RUN)
+check("the main page with 自动投掷中 on it: not the plain main page, and no visit", (s.on_main(gs), s.visiting(gs)), (False, False))
+gs = s.show(VISIT)
+check("the dice run on a visit to another planet (回家, no 星际玩法): a visit, not the main page", (s.visiting(gs), s.on_main(gs)), (True, False))
+s.visit_end = time.monotonic() - 1      # (the run's time for visits is used up: no wait here)
+check("... the way to the main page taps nothing there", (s.home(), s.taps, s.holds, s.dice_was_on), (False, [], [], False))
+s.visit_end = None
+
+f = Film([RUN], on_tap=[MAIN])
+check("a dice run that a tap on 星际玩法 ends is kept as one to start again",
+      (f.stop_dice_run("ZWbPlay"), f.dice_was_on, [(round(x), round(y)) for x, y, _ in f.taps]), (True, True, [(50, 742)]))
+f = Film([RUN], on_tap=[GONE])
+check("... one that ran out of dice as it was ended (更多骰子 after its words) is not", (f.stop_dice_run("ZWbPlay"), f.dice_was_on), (True, False))
+f = Film([MAIN])
+check("... and with no dice run on the page none is kept, nothing is tapped", (f.stop_dice_run("ZWbPlay"), f.dice_was_on, f.taps), (True, False, []))
+
+f = Film([MAIN], on_tap=[RUN])
+f.dice_was_on = True
+check("the plain main page after a run that ended the dice run: the dice button is held 1.5 s, 自动投掷中 shows, done",
+      (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)], []))
+f = Film([MAIN])
+f.dice_was_on = True
+check("... a press that starts nothing is made three times at most", (f.resume_dice(), f.holds, f.taps), (False, [(246, 742, 1500)] * 3, []))
+f = Film([RUN])
+f.dice_was_on = True
+check("... with 自动投掷中 on screen the run is on again: nothing is pressed", (f.resume_dice(), f.holds, f.taps), (True, [], []))
+f = Film([VISIT])
+f.dice_was_on = True
+check("... on a visit nothing is pressed or tapped", (f.resume_dice() in (True, False), f.holds, f.taps), (True, [], []))
+f = Film([MAIN], on_tap=[VISIT])
+f.dice_was_on = True
+check("... a press whose first throw leads to a visit: the run is on, the visit gets no tap", (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)], []))
+f = Film([GONE])
+f.dice_was_on = True
+got = f.resume_dice()
+check("... 更多骰子 (no dice left): nothing is pressed, the popup is closed by its empty spot only",
+      (got, f.holds, sorted({what for _, _, what in f.taps})), (False, [], ["close dice popup"]))
+f = Film([MAIN])
+check("... a run that ended no dice run presses nothing", (f.resume_dice(), f.holds, f.taps), (None, [], []))
+f.dice_was_on = f.stop_requested = True
+check("... nor does a run that was stopped", (f.resume_dice(), f.holds, f.taps), (False, [], []))
+
+f = Film([VISIT, VISIT, "fuel", VISIT, MAIN, MAIN])
+check("a visit of the dice run is waited for without a tap, also while 回家 is covered: over when 星际玩法 is back on "
+      "two looks; the dice run that is on during it is kept as one to start again",
+      (f.wait_visit(), f.naps, f.taps, f.holds, f.dice_was_on), (True, 4, [], [], True))
+f = Film([VISIT])
+f.visit_end = time.monotonic() - 1
+check("... and no visit is waited for past the time a run has for them", (f.wait_visit(), f.naps, f.taps), (False, 0, []))
+
 # ---- the way home from these pages
 for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
                          ("chat", (33, 805), "the chat's ←"),
@@ -443,7 +547,6 @@ for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
         check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 4 and abs(got[1] - want[1]) <= 4, True)
 
 # ---- the game's start (restart_game.game_started, before_today), on what jx's /proc printed
-import time
 import restart_game
 
 

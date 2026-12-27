@@ -322,7 +322,10 @@ debugging on in the phone's 开发者选项.
   chat,fuel`; the last one, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
   last tab, two cards of fifty dice, each with a button at a fixed place that is yellow 领取
   only in its hours, 11:30-14:30 and 18:30-20:30 Beijing time, 未解锁 before and 已领取 after;
-  the yellow 领取 itself was not seen when the step was written, 2026-12-27 17:00):
+  the entry runs with `--any-game`, the user wants no 重启游戏 ahead of it; a dice run of the
+  user's that the routine ends is started again when its steps are done, `resume_dice`, a
+  press of 1.5 s on the dice button, and a visit of the dice run is waited for without a tap,
+  `wait_visit`, 30 min a run at most; the yellow 领取 was taken on jx 2026-12-27 18:58):
   星球活动's tabs 星球TV (12 gifts: 免费领取 -> 跳过广告 使用 -> 恭喜获得; then 观赏大奖's 领取),
   每日签到 (every green 签到) and 星际礼遇 (rows in their order: 免费, 购买 20, 免费, 购买 100, 免费,
   then a 购买 30 of another currency, where the user's day ends); 排行榜's 财富周榜 and 人气周榜

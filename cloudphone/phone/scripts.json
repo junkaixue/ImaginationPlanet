@@ -31,7 +31,7 @@
   {"group": "日常", "id": "daily", "name": "每日任务（TV/签到/礼遇/点赞/抽奖/竞技场）",
    "args": ["daily_tasks.py"], "restart": false},
   {"group": "日常", "id": "fuel", "name": "燃料补给（领骰子，11:30 和 18:30 以后）",
-   "args": ["daily_tasks.py", "--only", "fuel"], "restart": false},
+   "args": ["daily_tasks.py", "--only", "fuel", "--any-game"], "restart": false},
   {"group": "日常", "id": "daily_dry", "name": "每日任务 试跑(只看不点)",
    "args": ["daily_tasks.py", "--dry", "--debug-shots"]}
 ]
