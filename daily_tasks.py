@@ -221,6 +221,7 @@ DT = {
     "fg_x": (154.0, -5.0),              # that dialog's X, from the middle of its title
     "fg_blank": (248.0, 50.0),          # above the gift panel, and above a friend's page: closes them
     "chat_line_dx": 93.0,               # the main page's chat line, from the bubble at its left
+    "chat_from_activity": (206.0, 13.5),    # ... and from the 星球活动 label, for a line without the bubble
     "chat_tile": (11.0, 130.0),         # the first red packet tile on the chat's right, from the middle of 社区规范
     "chat_tile_sides": (-17.5, 18.0, 2.0, 3.0),     # ... its side margins (from its middle; half the patch),
     "chat_tile_rows": (14.0, 18.0),                 # read at these heights of the tile: its lower part only. The
@@ -321,8 +322,14 @@ TREE_REFRESHES = 60         # refreshes of the order at most in one run (26 on j
 TREE_ROW = (-340.0, -30.0, -60.0, 35.0)     # the order's cells and what it asks for, from the middle of 提交: what
 TREE_ROW_MOVED = 2.0        # changes with a new order (two looks at it differ by this much on average),
 TREE_ROW_WAIT = 6           # waited for this many seconds after a 提交 or a refresh before the row is read again
-TREE_COIN_SCALES = (1.2, 1.25, 1.3)     # the order's count is read_bag_count's "×N" at four fifths of the size:
-                                        # read on the strip enlarged, and taken when all three sizes agree
+TREE_COIN_SCALES = (1.2, 1.25, 1.3, 1.35)   # the order's count is read_bag_count's "×N" at four fifths of the size:
+TREE_COIN_AGREE = 3                     # read on the strip enlarged, and taken when this many of the sizes read a
+                                        # number and all of those the same one. (One size that reads nothing does
+                                        # not speak against the others: "×514" read nothing at 1.2 and 514 from
+                                        # 1.25 on, and with all of three sizes asked for, jx's run of 2026-12-28
+                                        # gave the day's orders up at the first one, unread seven looks in a row.
+                                        # Two neighbouring sizes alone are not enough: they see nearly the same
+                                        # pixels and would misread together. The saved orders read 4, 4 and 3.)
 TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9, "margin": 0.08}
 # (read_tree_count: a row of the sheet is "N次）" 100 x 44 px; its digits take the first 27 px, 49 for two;
 # the rest has to lie where the row's does; the digits' overlap decides: 0.97 at the least on 46 pages of jx
@@ -330,6 +337,9 @@ TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9,
 VISITS = 5                  # pairs of 双人榜 visited and liked (the user's number)
 FRIEND_GIFTS = (("Police", "派飞警"), ("Shield", "防护罩"))  # the gifts the third friend gets, one of each a day
 CHAT_PACKS = 12             # red packets taken at most in one run
+CHAT_LINE_WAIT = 12         # seconds in a row the plain main page shows the chat line without its bubble before
+                            # the line is tapped at its place (a notice on the line has another picture at its
+                            # left, a gift box; a gift banner that crosses the line is gone within BANNER_WAIT)
 CHAT_SETTLE = 2.0           # seconds the chat is given after it opened before its strip of packets is read,
 CHAT_QUIET = 3              # and looks without a tile, 1.5 s apart, that say there is none (left)
 KEY_BACK, KEY_DEL = 4, 67   # Android's back and delete keys (AdbDevice.key): they do not depend on the keyboard
@@ -2886,9 +2896,10 @@ class DailyTasks(ArenaFight):
         strip = cut(DT["tree_coin"])
         coins = None
         if strip.size:
-            reads = {read_bag_count(cv2.resize(strip, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC))
-                     for f in TREE_COIN_SCALES}
-            coins = reads.pop() if len(reads) == 1 else None     # (the same at each scale, or not read)
+            reads = [read_bag_count(cv2.resize(strip, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC))
+                     for f in TREE_COIN_SCALES]
+            read = [n for n in reads if n is not None]
+            coins = read[0] if len(read) >= TREE_COIN_AGREE and len(set(read)) == 1 else None
         dx, dy = DT["tree_refresh"]
         arrows = next((c for c in self.all_at("ZDtTreeRefresh", gs)
                        if abs(c.x - sub.x - dx) <= 8 and abs(c.y - sub.y - dy) <= 8), None)
@@ -3453,6 +3464,21 @@ class DailyTasks(ArenaFight):
             self.keyboard_away()
         return sent
 
+    def chat_line(self, gs, anyway=False):
+        """Where to tap the main page's chat line on the capture `gs`: beside its bubble, or
+        (`anyway`) at the line's place from the 星球活动 label when no bubble is on it; None
+        when the page is not the plain main page, or neither is found."""
+        if not self.on_main(gs):
+            return None
+        c = self.at("ZDtMainChat", gs)
+        if c is not None:
+            return Point(c.x + DT["chat_line_dx"], c.y)
+        label = self.main_label("ZDtActivity", gs) if anyway else None
+        if label is None:
+            return None
+        dx, dy = DT["chat_from_activity"]
+        return Point(label.x + dx, label.y + dy)
+
     def step_chat(self):
         """The main page's chat line (under 人口) -> the chat: the red packets on the strip at its
         right, each: its tile, 领取, the gift, back from its list (the user's rule); then 谢谢,
@@ -3461,21 +3487,42 @@ class DailyTasks(ArenaFight):
         if not self.home():
             log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
             return False
-        opened = False
-        for attempt in range(3):
+        # The line shows the chat's last words with a bubble at its left, and now and then a notice
+        # with another picture there (a gift box: "…刚刚发了阵营红包"; three looks in three seconds saw
+        # only that, jx 2026-12-28, and the chat was given up). The bubble is waited for; when the
+        # plain main page has shown the line without it for CHAT_LINE_WAIT in a row, the line is
+        # tapped at its place on the main page, which is fixed, from the 星球活动 label. What a tap
+        # on a notice opens was not seen yet: when it is not the chat, the way home is gone from
+        # whatever it is (its picture kept), and the step ends there.
+        opened, taps, bare, blind = False, 0, None, False
+        end = time.monotonic() + 2 * CHAT_LINE_WAIT + 3 * (PAGE_WAIT + 3)
+        while taps < 3 and time.monotonic() < end and not self.stop_requested:
             gs = self.look()[1]
             if self.chat_open(gs):
                 opened = True
                 break
-            c = self.at("ZDtMainChat", gs)
-            if c is None or not self.on_main(gs):
+            if not self.on_main(gs) or self.at("ZDtMainChat", gs) is not None:
+                bare = None                 # (not the plain main page, or the bubble is there: no wait is running)
+            elif bare is None:
+                bare = time.monotonic()
+            blind = bare is not None and time.monotonic() - bare >= CHAT_LINE_WAIT
+            place = self.chat_line(gs, blind)
+            if place is None:
                 pause(1.0)
                 continue
-            self.click(c.x + DT["chat_line_dx"], c.y, 1.5, "the chat line", force=True)
+            taps += 1
+            self.click(place.x, place.y, 1.5, "the chat line" + (" (at its place: no bubble on it)" if blind else ""),
+                       force=True)
             if (self.wait_seen(("ZDtChatRules", "ZDtChatKnow"), PAGE_WAIT) is not None
                     and self.chat_open(self.look()[1])):
                 opened = True
                 break
+            if blind and not self.on_main(self.look()[1]):
+                log("聊天: the tap on the line without its bubble opened another page than the chat")
+                self.save_debug("chat_odd")
+                self.go_home()
+                return False
+            bare = None
         if not opened:
             log("聊天: the chat did not open")
             self.save_debug("chat_odd")

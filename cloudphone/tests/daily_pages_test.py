@@ -291,8 +291,10 @@ if have("cat_room_pick"):
 check("another dialog with a 确定 (the build's prompt) is not the kitten's", s.visible("ZDtRoomNeed", s.show("circle_prompt"), dt.LABEL_TH), False)
 
 # ---- 生命树
-for page, count, coins in (("tree", 0, 856), ("tree_plain", 8, 118), ("tree_second", 1, 701), ("tree_done", 15, 70)):
-    if page in ("tree", "tree_plain") or have(page):
+# (tree_514: the order jx's run of 2026-12-28 did not read, "×514" under a 7倍: nothing at the smallest size)
+for page, count, coins in (("tree", 0, 856), ("tree_plain", 8, 118), ("tree_second", 1, 701), ("tree_done", 15, 70),
+                           ("tree_514", 0, 514)):
+    if page in ("tree", "tree_plain", "tree_514") or have(page):
         gs = s.show(page)
         sub, n, c, arrows = s.tree_order(s.color, gs)
         check(f"{page}: 生命树 plain; 提交, 今日提交 {count}, {coins} 星域币, the refresh arrows",
@@ -409,6 +411,17 @@ check("way home from the open keyboard: the phone's back key, no tap (never 完�
 gs = s.show("tree")
 check("another page's 领取 (生命树's) is no red packet: the way home does not tap under it",
       [t for t in (s.step_home(gs), s.taps)[1] if (round(t[0]), round(t[1])) == (248, 800)], [])
+
+# ---- the main page's chat line: by its bubble, or at its place when a notice is on the line
+gs = s.show(os.path.join("..", "worldboss", "main"))
+check("the chat line with its bubble: tapped beside it, and its place from 星球活动 is the same",
+      (near([s.chat_line(gs)], 248, 247), near([s.at("ZDtMainChat", gs)], 155, 247),
+       near([dt.Point(s.main_label("ZDtActivity", gs).x + dt.DT["chat_from_activity"][0],
+                      s.main_label("ZDtActivity", gs).y + dt.DT["chat_from_activity"][1])], 248, 247, slack=2)), (True, True, True))
+gs = s.show("main_notice")
+check("the chat line with a notice (a gift box at its left, no bubble): not tapped while the bubble is waited for, "
+      "then at its place", (s.at("ZDtMainChat", gs), s.chat_line(gs), near([s.chat_line(gs, anyway=True)], 248, 247)), (None, None, True))
+check("... and no place for it on a page that is not the main page", s.chat_line(s.show("fuel"), anyway=True), None)
 
 # ---- 燃料补给站 (the left card taken, the right one not in its hours yet)
 gs = s.show("fuel")
