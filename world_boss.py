@@ -89,7 +89,8 @@ SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its pic
 BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
 CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
-MAIN_PAGE_STEPS = 10        # looks (and taps) spent on getting to the main page
+MAIN_PAGE_STEPS = 14        # looks (and taps) spent on getting to the main page (four of them for the dice
+                            # board's little game, when a dice run was ended as it came)
 ENTER_STEPS = 6             # looks (and taps) spent on the boss page before the fight is on
 FIGHT_MAX = 20 * 60         # seconds one fight may take
 THROW_GAP = 1.5             # seconds after a tap on the dice button (a throw and its hit) before the next look
@@ -118,6 +119,11 @@ DICE_RESUME_TRIES = 3       # such presses at most for the dice run that this ru
 DICE_RESUME_WAIT = 5        # seconds a press is given to show 自动投掷中,
 DICE_RESUME_TIME = 60       # and seconds in all, the waits for the plain main page with 长按自动 among them
 MAIN_BRIGHT = 0.8           # 星际玩法 is the plain main page's from this share of its picture's brightness on
+GAME_TH = 0.9               # the little game's hint and its 停 (1.00 on its page; 停 0.98 under its 恭喜获得,
+GAME_BRIGHT = 0.8           # at 0.22 of its picture's brightness: it is tapped only from this share on)
+GAME_WAIT = 10              # seconds the little game is looked at before its first tap: a dice run that is on
+                            # plays its game by itself in that time, and is not to be ended by a tap of ours
+GAME_TIME = 90              # seconds main_page gives the little game in all (its looks are not the page's steps)
 # The dice run that a script ended and has not started again yet is written down here, for the process
 # that comes next: the slot's next task (the supervisor names its script in IP_SLOT_NEXT; one of RESUMERS
 # starts the dice run again itself, so this one leaves that to it), or this script started again after an
@@ -171,6 +177,11 @@ class WorldBoss(ZoneExplore):
                                     # visit this run waited for (the game ends it with the visit): resume_dice
     visit_end = None                # until when this run waits for visits of the dice run (wait_visit)
     resumes = True                  # this script's runs end with resume_dice (not 打死他, not 重启游戏)
+    ground = None                   # the board seen last: "visit" or "main" (the little game covers the whole
+                                    # page: under it the two cannot be told apart; see play_game)
+    game_seen = None                # since when (monotonic) the little game has been on the looks in a row
+    run_ended_here = False          # this run ended a dice run and has not started one since: a little game
+                                    # that is open is nobody's (no GAME_WAIT for it)
     mark_read = False               # the mark of the process before this one was looked at (reach_main)
 
     def __init__(self, diamond=False, dry_run=False, max_buys=None):
@@ -273,15 +284,27 @@ class WorldBoss(ZoneExplore):
         popup closed, a dice run stopped: a tap ends it), from the 星际探险 map or a fortress
         page (their "<"), from a fight left open (回家), from the 星际冒险 list or the boss page
         (their X). False when the page on screen is none of these, or a visit (see visiting)."""
-        for _ in range(MAIN_PAGE_STEPS):
+        steps, game_end = 0, None
+        while steps < MAIN_PAGE_STEPS:
             self.invalidate_shot()
             gs = self.shot()[1]
             if self.visiting(gs):
                 log("The dice run is visiting another planet: nothing is tapped there (a visit is not ended early)")
                 self.visit_seen = True
+                self.ground = "visit"
                 if self.visible("ZAutoThrowing", gs):
                     self.owe_dice()         # (the game ends the dice run with the visit: see wait_visit)
                 return False
+            played = self.play_game(gs)     # (before the main page's own signs: nothing shows through it)
+            if played == "visit":
+                log("The dice board's little game is open on a visit: it is the dice run's, nothing is tapped")
+                self.visit_seen = True
+                return False
+            if played is not None:
+                game_end = game_end or time.monotonic() + GAME_TIME
+                if time.monotonic() < game_end:
+                    continue
+            steps += 1
             # (what lies on top first: the 星际玩法 label shows through a popup's dimming)
             k = self.seen("ZAutoThrowing", "ZMoreDice", "ZExplore", "ZFortressBack", "ZWbPlay", gs=gs)
             if k == "ZAutoThrowing":
@@ -304,6 +327,7 @@ class WorldBoss(ZoneExplore):
             elif k == "ZFortressBack":
                 self.press("ZFortressBack", "< (leave the fortress)", appears="ZExplore")
             elif k == "ZWbPlay":
+                self.ground = "main"
                 self.attack = self.find_attack_button(gs)
                 if self.attack is not None:
                     return True
@@ -366,6 +390,7 @@ class WorldBoss(ZoneExplore):
             self.invalidate_shot()
             gs = self.shot()[1]
             if self.visiting(gs):
+                self.ground = "visit"
                 if self.visible("ZAutoThrowing", gs):
                     self.owe_dice()
             elif self.visible("ZWbPlay", gs):
@@ -373,6 +398,7 @@ class WorldBoss(ZoneExplore):
                 self.invalidate_shot()
                 if self.visible("ZWbPlay", self.shot()[1]):
                     log("The visit is over: the main page is back")
+                    self.ground = "main"
                     return True
                 continue
             if not self.nap(VISIT_POLL):
@@ -396,20 +422,65 @@ class WorldBoss(ZoneExplore):
             self.invalidate_shot()
             if not self.visible("ZMoreDice", self.shot()[1]):
                 self.owe_dice()
+                self.run_ended_here = True
         return stopped
+
+    def shine(self, key, gs, c):
+        """How bright the picture `key` found at `c` is on the capture, as a share of the
+        picture's own brightness (1.0: as it was cut; a popup dims what lies under it, and a
+        picture is found whatever the dimming)."""
+        picture = cv2.imread(single_find_map[key], 0)
+        h, wd = picture.shape
+        x, y = max(0, int(c.x * self.sft - wd / 2)), max(0, int(c.y * self.sft - h / 2))
+        patch = gs[y:y + h, x:x + wd]
+        return float(patch.mean()) / max(1.0, float(picture.mean())) if patch.size else 0.0
 
     def plain_main(self, gs):
         """The game's main page with nothing on it (capture `gs`): 星际玩法 as bright as its
-        picture (a popup dims the page, and a picture is found whatever the dimming), without
-        the 星际冒险 list and without a dice run's words."""
+        picture, without the 星际冒险 list and without a dice run's words."""
         play = get_center_with_path(single_find_map["ZWbPlay"], gs, MATCH_TH)
         if play is None or self.visible("ZWbTitle", gs) or self.visible("ZAutoThrowing", gs):
             return False
-        picture = cv2.imread(single_find_map["ZWbPlay"], 0)
-        h, wd = picture.shape
-        x, y = max(0, int(play.x * self.sft - wd / 2)), max(0, int(play.y * self.sft - h / 2))
-        patch = gs[y:y + h, x:x + wd]
-        return patch.size > 0 and float(patch.mean()) >= MAIN_BRIGHT * float(picture.mean())
+        return self.shine("ZWbPlay", gs, play) >= MAIN_BRIGHT
+
+    def dice_game(self, gs):
+        """The dice board's little game on the capture `gs` (帮我整理下仓库吧: three reels, a
+        tap on 停 stops one, then 恭喜获得 with the dice it paid): (where to tap, what it is),
+        or None. A throw brings it; the dice run plays it by itself, but when a script ends the
+        dice run as it comes, it stays open over the main page and nothing else can be reached
+        (jx, 2026-12-27: two fights ended at it, "Not on the game's main page"). Its page is
+        known by its hint line; under its 恭喜获得 the hint is covered and 停 is dark."""
+        stop = get_center_with_path(single_find_map["ZDiceGameStop"], gs, GAME_TH)
+        if stop is None:
+            return None
+        if self.shine("ZDiceGameStop", gs, stop) >= GAME_BRIGHT:
+            return (stop, "停 (the dice board's little game)") if self.visible("ZDiceGameHint", gs, GAME_TH) else None
+        got = get_center_with_path(single_find_map["ZWbReward"], gs, MATCH_TH)
+        return None if got is None else (got, "恭喜获得 (the little game's, close)")
+
+    def play_game(self, gs):
+        """A step on the dice board's little game, when the capture `gs` shows it: "tap" (停, or
+        its 恭喜获得, was tapped), "wait" (it is only looked at yet), "visit" (it is a visit's:
+        never tapped); None without the game. Whose game it is cannot be seen, the game covers
+        the page: one on a visit's board (the board seen last, `ground`) is the dice run's own.
+        One on the main page is the dice run's too while that is on: it plays the game by itself
+        in seconds, and a tap of ours could end the run with nobody having written down that it
+        was on. So the game gets GAME_WAIT before its first tap, unless this run has just ended
+        the dice run itself; one that is still there then was left open and is played out."""
+        game = self.dice_game(gs)
+        if game is None:
+            self.game_seen = None
+            return None
+        if self.ground == "visit":
+            return "visit"
+        now = time.monotonic()
+        if self.game_seen is None:
+            self.game_seen = now
+        if not self.run_ended_here and now - self.game_seen < GAME_WAIT:
+            pause(1.0)
+            return "wait"
+        self.click(game[0].x, game[0].y, 2.0, game[1], force=True)
+        return "tap"
 
     def way_home(self, gs):
         """(resume_dice) A step on the way to the main page from what the capture `gs` shows of
@@ -461,9 +532,13 @@ class WorldBoss(ZoneExplore):
                 if self.visiting(gs):
                     log("The dice run is on a visit to another planet: nothing is pressed there"
                         + (" (it was started again)" if presses else ""))
+                    self.ground = "visit"
                     self.dice_settled()
                     return presses > 0
                 if not self.plain_main(gs):
+                    # (also the little game that the new run's first throw brought: way_home looks at
+                    # it for GAME_WAIT, the run plays it and its words are back; one that stays was a
+                    # single throw's, is played out, and the button is pressed again)
                     home = self.way_home(gs)
                     if home is False:
                         break
@@ -477,6 +552,7 @@ class WorldBoss(ZoneExplore):
                 if presses >= DICE_RESUME_TRIES:
                     break
                 presses += 1
+                self.ground, self.run_ended_here = "main", False    # (a game from here on may be the new run's)
                 self.press_hold(c.x, c.y, DICE_HOLD_MS, 1.0, "the dice button, held (the dice run again)")
                 shown = time.monotonic() + DICE_RESUME_WAIT
                 while time.monotonic() < shown:
@@ -799,6 +875,9 @@ class WorldBoss(ZoneExplore):
         none of them. A strong hit left open is taken for free first (its popup closes by its
         buttons only); 购买确认 and a notice close by the tap on 回家's place, which is beside
         them."""
+        played = self.play_game(gs)
+        if played is not None:
+            return played != "visit"        # (a visit's own is its dice run's: not a step of ours)
         if self.in_fight(gs):
             free = get_center_with_path(single_find_map["ZWbFree"], gs, MATCH_TH)
             if free is not None:
@@ -840,6 +919,7 @@ class WorldBoss(ZoneExplore):
             gs = self.shot()[1]
             if self.visible("ZWbPlay", gs) and not self.visible("ZWbTitle", gs):
                 log("Back on the main page")
+                self.ground = "main"
                 return True
             if not self.step_home(gs):
                 pause(1.0)

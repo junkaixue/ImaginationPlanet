@@ -552,6 +552,46 @@ f.dice_was_on = True
 check("the 星际冒险 list left open after a fight: its X, then the press on the main page",
       (f.resume_dice(), [what for _, _, what in f.taps], f.holds), (True, ["X (close)"], [(246, 742, 1500)]))
 
+# the dice board's little game, left open when a dice run is ended as it comes
+GAME, GAME_END = os.path.join("..", "worldboss", "dice_game"), os.path.join("..", "worldboss", "dice_game_reward")
+f = BossFilm([GAME])
+got = f.dice_game(f.shot()[1])
+check("the dice board's little game: its 停 is found", got is not None and near([got[0]], 246, 714) and got[1].startswith("停"), True)
+f = BossFilm([GAME_END])
+got = f.dice_game(f.shot()[1])
+check("... under its 恭喜获得 the tap goes to that, not to the dark 停", got is not None and got[1].startswith("恭喜获得") and got[0].y < 300, True)
+check("... and no other page passes for it", [BossFilm([page]).dice_game(BossFilm([page]).shot()[1]) for page in (MAIN, RUN, VISIT, GONE, "fuel")], [None] * 5)
+world_boss.GAME_WAIT = 0            # (a game that was left open: no dice run plays it)
+f = BossFilm([GAME], on_tap=[GAME], then=[[GAME_END], [MAIN]])
+check("the way to the main page plays it out: 停 for each reel that still turns, 恭喜获得 closed, then the main page",
+      (f.main_page(), [what[:2] for _, _, what in f.taps], f.holds), (True, ["停 ", "停 ", "恭喜"], []))
+f = BossFilm([GAME], on_tap=[MAIN])
+f.step_home(f.shot()[1])
+check("... the fights' way home knows it too", [what[:1] for _, _, what in f.taps], ["停"])
+world_boss.GAME_WAIT = 3600         # (from here on a game is given the time a dice run needs for it)
+f = BossFilm([GAME, GAME, GAME, RUN], on_tap=[MAIN])
+check("a game that a dice run is playing is only looked at: it goes by itself, and the dice run is ended, and kept, afterwards",
+      (f.main_page(), [what for _, _, what in f.taps], f.dice_was_on), (True, ["stop the dice run"], True))
+f.dice_settled()
+f = BossFilm([RUN], on_tap=[GAME], then=[[GAME_END], [MAIN], [RUN]])
+check("a dice run ended as the game comes: the game is nobody's, played out at once; the fight goes on from the main "
+      "page, and the dice run is started again afterwards",
+      (f.reach_main(), f.dice_was_on, [what[:2] for _, _, what in f.taps], f.resume_dice(), f.holds),
+      (True, True, ["st", "停 ", "恭喜"], True, [(246, 742, 1500)]))
+f.dice_settled()
+f = BossFilm([MAIN], on_tap=[GAME, GAME, RUN])
+f.dice_was_on = True
+check("the dice run started again, its first throw brings the game: left to it, not tapped; 自动投掷中 is back, done",
+      (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)], []))
+f = BossFilm([VISIT, GAME])
+check("a game on a visit's board (the board seen last: the game covers the page) is the dice run's: nothing is tapped",
+      (f.main_page(), f.main_page(), f.visit_seen, f.taps, f.holds), (False, False, True, [], []))
+f.dice_settled()
+f = BossFilm([VISIT, GAME, GAME, MAIN, MAIN, MAIN])
+check("... the fight waits for it as for the visit, and goes on when the main page is back",
+      (f.reach_main(), f.taps, f.holds), (True, [], []))
+f.dice_settled()
+
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"
 f = BossFilm([MAIN])

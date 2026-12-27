@@ -732,6 +732,18 @@ debugging on in the phone's 开发者选项.
   around our base were looked at"); finding the icon ends that. A repair takes
   minutes (from 56% about 9), and the bar shows no hp for a fleet under repair, whatever the
   reason: "the holder is under repair" is what tells a holder that came back with 0%.
+- The dice board's little game (帮我整理下仓库吧: three reels, 停 under them, 酬劳 some dice): a
+  throw brings it and the dice run plays it by itself. A script that ends the dice run just
+  as it comes is left with it open over the main page; 星际玩法 shows through it, the dice
+  button does not read 长按自动, and until 2026-12-27 `main_page` gave up there ("Not on the
+  game's main page", the boss not fought, the dice run not started again). A tap on 停 stops
+  one reel; after the last, 恭喜获得 (点击任意处继续), then the plain main page.
+  `WorldBoss.dice_game` (pictures `dg_hint.png`, `dg_stop.png`; pages
+  `pages/worldboss/dice_game*.png`), played by `main_page` and `step_home` through `play_game`.
+  It covers the whole page (neither 星际玩法 nor a visit's 回家 is found under it), so the
+  board seen last is kept (`ground`): one on a visit's board is never tapped. And a dice run
+  that is on plays it by itself, a tap of ours could end that run unnoticed: the first tap
+  comes after `GAME_WAIT` (10 s) of looking, unless this run has just ended the dice run.
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
   `AdbDevice.drag` from a point to itself) and ended by a tap on the board, on its text or on
   a button (a tap on the decoration beside the board does nothing); some moments of a throw

@@ -319,6 +319,8 @@ single_find_map = {
     "ZStarExplore": get_image_path("zone/star_explore.png"),        # "星际探险" button, main page bottom right
     "ZAutoThrowing": get_image_path("zone/auto_throwing.png"),      # "自动投掷中..." overlay
     "ZMoreDice": get_image_path("zone/more_dice.png"),              # "更多骰子" popup title = dice ran out
+    "ZDiceGameHint": get_image_path("zone/dg_hint.png"),            # "找到另外两个相同的物品": the dice board's little game (three reels)
+    "ZDiceGameStop": get_image_path("zone/dg_stop.png"),            # its "停": a tap stops one reel (0.98 under its 恭喜获得 too, dark there)
     "ZLongPressAuto": get_image_path("zone/long_press_auto.png"),   # "长按自动" on the dice button = not running
     # World boss on a device (world_boss.py, boss_fight.py --adb): cut at the Mac reference scale
     "ZWbPlay": get_image_path("zone/wb_play.png"),                  # "星际玩法" label, main page bottom left
