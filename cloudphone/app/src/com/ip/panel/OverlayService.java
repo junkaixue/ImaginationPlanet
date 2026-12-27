@@ -90,7 +90,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 定时 opens the panel's second page, the supervisor's timed slots (/schedule): each a time of day
  * by Beijing's clock and tasks, scripts of the list, that run one after the other at that time.
  * A slot is switched on and off by its box, changed (改) and removed (删, tapped twice). The
- * editor: the time by buttons (no keyboard here), the tasks in the order they run, each with
+ * editor: the time by buttons (no keyboard here), the days of the week it runs on (每天, or the
+ * days picked one by one: the one excludes the other, and all seven picked is 每天 again), the tasks in the order they run, each with
  * ↑ ↓ to move it and ✕ to take it out, and under them the list's scripts, by group, a tap on one
  * adds it at the end. The page scrolls: it can be longer than the screen. The panel opens again
  * on the page it was closed on, a slot in the editor as it was: a script that works closes the
@@ -125,7 +126,10 @@ public class OverlayService extends Service {
     private boolean showDry;                // 显示试跑 is ticked: the dry runs are listed too
     private static final int MAX_TASKS = 8;     // (supervisor.py's SCHEDULE_TASKS)
     private static final String OLD_SERVICE = "服务还是旧版本，没有定时：回去点「更新」";
-    private LinearLayout mainBox, schedBox, slotList, schedRow, editBox, pickedBox, editGroups, editScripts;
+    private LinearLayout mainBox, schedBox, slotList, schedRow, editBox, pickedBox, editGroups, editScripts, dayRow;
+    private static final String[] DAY_NAMES = {"一", "二", "三", "四", "五", "六", "日"};    // (Monday first: /schedule's 1..7)
+    private final boolean[] editDays = new boolean[7];      // the editor's days of the week; none picked: every day
+    private boolean sentDays;               // the save under way named days (a supervisor older than them drops them)
     private ScrollView schedScroll;         // the 定时 page, shown in place of mainBox
     private TextView schedTitle, schedMsg, editTime;
     private JSONArray slots = new JSONArray();  // /schedule's slots
@@ -621,6 +625,11 @@ public class OverlayService extends Service {
             })), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         editBox.addView(clock);
+        TextView which = text(Color.WHITE, 12);
+        which.setText("哪几天跑（北京时间的星期；选了具体的日子就不是「每天」）：");
+        editBox.addView(which);
+        dayRow = new LinearLayout(this);
+        editBox.addView(dayRow);
         TextView order = text(Color.WHITE, 12);
         order.setText("任务：从上到下依次跑，↑ ↓ 调顺序，✕ 去掉");
         editBox.addView(order);
@@ -693,11 +702,30 @@ public class OverlayService extends Service {
             slots = r.optJSONArray("slots");
             schedNow = r.optString("now", "");
         }
-        if ("ok".equals(result)) {
+        boolean saved = "ok".equals(result);
+        if (saved) {
             editing = false;
         }
-        schedMsg.setText(!has && r != null ? OLD_SERVICE : result == null ? "" : "ok".equals(result) ? "已保存" : result);
+        // (days sent to a supervisor that does not know them: it saved the slot for every day)
+        boolean dropped = saved && sentDays && has && slots.length() > 0
+                && slots.optJSONObject(0) != null && !slots.optJSONObject(0).has("days");
+        sentDays = false;
+        schedMsg.setText(!has && r != null ? OLD_SERVICE
+                : dropped ? "已保存，但服务还是旧版本，不认星期（会每天跑）：回去点「更新」"
+                : result == null ? "" : saved ? "已保存" : result);
         renderSchedule();
+    }
+
+    /** "每天", or "周二三四五六日": the days of /schedule's slot (1 = Monday; none: every day). */
+    private static String daysLabel(JSONArray days) {
+        StringBuilder t = new StringBuilder();
+        for (int i = 0; days != null && i < days.length(); i++) {
+            int d = days.optInt(i);
+            if (d >= 1 && d <= 7) {
+                t.append(DAY_NAMES[d - 1]);
+            }
+        }
+        return t.length() == 0 ? "每天" : "周" + t;
     }
 
     /** A change to the slots; the answer carries them as they are afterwards. */
@@ -760,7 +788,8 @@ public class OverlayService extends Service {
             box.setOnCheckedChangeListener((b, c) -> schedulePost("/schedule?op=on&id=" + id + "&on=" + (c ? "1" : "0")));
             r.addView(box);
             TextView t = text(on ? Color.WHITE : 0xFF8A8AA0, 13);
-            t.setText(s.optString("time") + "  " + joined(s.optJSONArray("names"), " → "));
+            t.setText(s.optString("time") + "  " + daysLabel(s.optJSONArray("days")) + "  "
+                    + joined(s.optJSONArray("names"), " → "));
             r.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             r.addView(small(button("改", v -> edit(s))), narrow());
             Button del = small(button("删", null));
@@ -782,6 +811,14 @@ public class OverlayService extends Service {
         editId = s == null ? -1 : s.optInt("id", -1);
         editMinutes = 5;
         picked.clear();
+        java.util.Arrays.fill(editDays, false);
+        JSONArray ds = s == null ? null : s.optJSONArray("days");
+        for (int i = 0; ds != null && i < ds.length(); i++) {
+            int d = ds.optInt(i);
+            if (d >= 1 && d <= 7) {
+                editDays[d - 1] = true;
+            }
+        }
         if (s != null) {
             String[] hm = s.optString("time").split(":");
             try {
@@ -800,6 +837,34 @@ public class OverlayService extends Service {
 
     private void renderEditor() {
         editTime.setText(String.format("时间 %02d:%02d（北京时间）", editMinutes / 60, editMinutes % 60));
+        // the days: 每天 while none is picked; a day picked puts 每天 out, all seven are 每天 again
+        dayRow.removeAllViews();
+        int pickedDays = 0;
+        for (boolean d : editDays) {
+            pickedDays += d ? 1 : 0;
+        }
+        Button all = small(button("每天", v -> {
+            java.util.Arrays.fill(editDays, false);
+            renderEditor();
+        }));
+        all.setAlpha(pickedDays == 0 ? 1f : 0.4f);
+        dayRow.addView(all, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.7f));
+        for (int d = 0; d < 7; d++) {
+            int day = d;
+            Button b = small(button(DAY_NAMES[d], v -> {
+                editDays[day] = !editDays[day];
+                boolean whole = true;
+                for (boolean x : editDays) {
+                    whole &= x;
+                }
+                if (whole) {
+                    java.util.Arrays.fill(editDays, false);
+                }
+                renderEditor();
+            }));
+            b.setAlpha(editDays[d] ? 1f : 0.4f);
+            dayRow.addView(b, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
         pickedBox.removeAllViews();
         if (picked.isEmpty()) {
             TextView none = text(0xFFCCCCCC, 12);
@@ -889,10 +954,18 @@ public class OverlayService extends Service {
         for (String id : picked) {
             ids.append(ids.length() == 0 ? "" : ",").append(id);
         }
+        StringBuilder days = new StringBuilder();
+        for (int d = 0; d < 7; d++) {
+            if (editDays[d]) {
+                days.append(days.length() == 0 ? "" : ",").append(d + 1);
+            }
+        }
+        sentDays = days.length() > 0;
         try {
             schedulePost("/schedule?op=save" + (editId >= 0 ? "&id=" + editId : "")
                     + "&time=" + Api.enc(String.format("%02d:%02d", editMinutes / 60, editMinutes % 60))
-                    + "&tasks=" + Api.enc(ids.toString()));
+                    + "&tasks=" + Api.enc(ids.toString())
+                    + "&days=" + Api.enc(sentDays ? days.toString() : "all"));
         } catch (Exception e) {
             schedMsg.setText("出错: " + e.getMessage());
         }

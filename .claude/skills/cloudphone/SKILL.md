@@ -526,7 +526,12 @@ debugging on in the phone's 开发者选项.
   the user's design, 2026-12-25: a feature of its own, several slots, each with its own time
   and several tasks in an order they set). A slot is a time of day by Beijing's clock and a
   list of script ids; at that time they run one after the other, each when the one before has
-  ended by itself. The slots are the phone's (`/ip/schedule.json`), not the repo's: an update
+  ended by itself. A slot may name the days of the week it runs on (`days`, 1 = Monday .. 7 by
+  Beijing's calendar, the day its time falls on; none: every day; the user, 2026-12-27: 每天
+  and the days picked one by one exclude each other in the editor, all seven is 每天 again):
+  `cp.sh schedule days N 2,3,4,5,6,7`, `... all`; a save without days leaves a slot's days as
+  they are, so an older panel does not wipe them, and a newer panel says so when an older
+  supervisor dropped the days it sent. The slots are the phone's (`/ip/schedule.json`), not the repo's: an update
   leaves them, each phone has its own, and what is set on jx says nothing about gs. The script
   that ran before a slot (one that restarts) is stopped for it and comes back after its last
   task; a script that is not restarted is waited for, not cut off; 停止 and a start by hand

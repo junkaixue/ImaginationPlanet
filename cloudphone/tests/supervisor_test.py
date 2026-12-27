@@ -140,6 +140,42 @@ try:
           and [(x["id"], x["time"], x["tasks"], x["on"]) for x in SUP.schedule_view()["slots"]] == [(1, "13:30", ["q2"], True)]
           and SUP.schedule_edit("delete", 9) != "ok" and SUP.schedule_edit("delete", 1) == "ok"
           and SUP.schedule_view()["slots"] == [])
+    # the days of the week a slot runs on (Beijing's calendar; 1 = Monday)
+    import calendar
+    sunday = calendar.timegm((2026, 12, 26, 16, 0, 0))     # 0:00 on Sunday 2026-12-27 in Beijing
+    check("the day of the week by Beijing's calendar (a Sunday from 0:00 to 23:59, then Monday)",
+          [SUP.weekday(sunday + d) for d in (0, 86399, 86400, -1, 3 * 86400)] == [7, 7, 1, 6, 3])
+    check("days are read (2,3 sorted, all and all seven as every day; not 0, 8, text, a hole)",
+          [SUP.days_of(t) for t in ("2,3,4,5,6,7", "7,1,1", "all", "", "1,2,3,4,5,6,7", "0", "8", "x", "1,,2")]
+          == [[2, 3, 4, 5, 6, 7], [1, 7], [], [], [], None, None, None, None])
+    check("a slot's days: saved with it, kept by a save without them, changed alone, refused when they are not days",
+          SUP.schedule_edit("save", None, "0:05", "q1", None, "2,3,4,5,6,7") == "ok"
+          and SUP.schedule_view()["slots"][0]["days"] == [2, 3, 4, 5, 6, 7]
+          and SUP.schedule_edit("save", sched()["slots"][0]["id"], "0:10", "q2") == "ok"
+          and [(x["time"], x["days"]) for x in SUP.schedule_view()["slots"]] == [("00:10", [2, 3, 4, 5, 6, 7])]
+          and SUP.schedule_edit("days", sched()["slots"][0]["id"], days="9") != "ok"
+          and SUP.schedule_edit("days", sched()["slots"][0]["id"]) != "ok"
+          and SUP.schedule_view()["slots"][0]["days"] == [2, 3, 4, 5, 6, 7]
+          and SUP.schedule_edit("days", sched()["slots"][0]["id"], days="1,5") == "ok"
+          and SUP.schedule_view()["slots"][0]["days"] == [1, 5] and sched()["slots"][0]["days"] == [1, 5]
+          and SUP.schedule_edit("days", sched()["slots"][0]["id"], days="all") == "ok"
+          and SUP.schedule_view()["slots"][0]["days"] == [] and "days" not in sched()["slots"][0])
+    clear()
+    sid = due_now("q1", 60)
+    today = SUP.weekday(SUP.newest(SUP.clock(hhmm(60)), time.time()))
+    def with_days(days):
+        data = sched()
+        data["slots"][-1].update(days=days, fired=0)
+        json.dump(data, open(f"{home}/schedule.json", "w"))
+    with_days([d for d in range(1, 8) if d != today])
+    other = SUP.due_slot()
+    with_days([today])
+    mine = SUP.due_slot()
+    with_days("monday")                                     # (a file written by hand: not days, so every day)
+    odd = SUP.due_slot()
+    check("a slot is due on its days only (not on a day it leaves out; days that are no list: every day)",
+          other is None and mine is not None and mine["id"] == sid and odd is not None and "days" not in odd)
+    clear()
     SUP.schedule_edit("save", None, hhmm(60), "q1")
     SUP.schedule_tick()
     check("a slot saved after its time of today has passed does not run today", running() is None and SUP.chain is None)

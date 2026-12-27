@@ -14,7 +14,8 @@
 #   restart             restart the supervisor (after its files changed); the script resumes
 #   scripts | status | log [N] | start ID [VALUE] | stop | update [--force] [--api]   talk to the supervisor
 #                       (VALUE: the input of a script that takes one, e.g. the fleet order 41032)
-#   schedule [add HH:MM ID[,ID..] | set N HH:MM ID[,ID..] | on N | off N | del N]
+#   schedule [add HH:MM ID[,ID..] [DAYS] | set N HH:MM ID[,ID..] [DAYS] | days N DAYS | on N | off N | del N]
+#            (DAYS: the days of the week, 1 = Monday .. 7 = Sunday, as 2,3,4,5,6,7; all = every day)
 #                       the timed slots (定时 in the panel): list them, or add one (at that time
 #                       by Beijing's clock the scripts run one after the other), change slot N,
 #                       switch it on or off, remove it
@@ -322,11 +323,12 @@ case "$CMD" in
     connect
     case "${1:-}" in
       "") api GET /schedule ;;
-      add) api POST "/schedule?op=save&time=${2:?add HH:MM ID[,ID...]}&tasks=${3:?add HH:MM ID[,ID...]}" ;;
-      set) api POST "/schedule?op=save&id=${2:?set N HH:MM ID[,ID...]}&time=${3:?set N HH:MM ID[,ID...]}&tasks=${4:?set N HH:MM ID[,ID...]}" ;;
+      add) api POST "/schedule?op=save&time=${2:?add HH:MM ID[,ID...] [DAYS]}&tasks=${3:?add HH:MM ID[,ID...] [DAYS]}${4:+&days=$4}" ;;
+      set) api POST "/schedule?op=save&id=${2:?set N HH:MM ID[,ID...] [DAYS]}&time=${3:?set N HH:MM ID[,ID...] [DAYS]}&tasks=${4:?set N HH:MM ID[,ID...] [DAYS]}${5:+&days=$5}" ;;
+      days) api POST "/schedule?op=days&id=${2:?days N DAYS (1 = Monday .. 7, as 2,3,4,5,6,7; all = every day)}&days=${3:?days N DAYS (1 = Monday .. 7, as 2,3,4,5,6,7; all = every day)}" ;;
       on|off) api POST "/schedule?op=on&id=${2:?$1 N}&on=$([ "$1" = on ] && echo 1 || echo 0)" ;;
       del) api POST "/schedule?op=delete&id=${2:?del N}" ;;
-      *) echo "schedule: no argument lists the slots; add HH:MM ID[,ID...] | set N HH:MM ID[,ID...] | on N | off N | del N"; exit 1 ;;
+      *) echo "schedule: no argument lists the slots; add HH:MM ID[,ID...] [DAYS] | set N HH:MM ID[,ID...] [DAYS] | days N DAYS | on N | off N | del N (DAYS: 1 = Monday .. 7, as 2,3,4,5,6,7; all = every day)"; exit 1 ;;
     esac ;;
   update)   # --force: also when the phone has newer code from the Mac than GitHub (it goes back);
     # --api: through api.github.com at once (what an update does by itself when git cannot reach

@@ -13,9 +13,12 @@ cloudphone/cp.sh on the Mac) over http://127.0.0.1:8765 (this phone only).
          [&value=VALUE]   with that input; without one, the value it was started with last
     POST /stop            stop what runs
     GET  /schedule        the timed slots: {"now": Beijing's clock, "window": minutes a slot may
-                          be late, "slots": [{"id", "time", "tasks", "names", "on"}]}
-    POST /schedule        ?op=save[&id=N]&time=HH:MM&tasks=ID,ID[&on=0|1] (no id: a new slot),
-                          ?op=on&id=N&on=0|1, ?op=delete&id=N; answers {"result"} and the slots
+                          be late, "slots": [{"id", "time", "tasks", "names", "on", "days": the days
+                          of the week it runs on, 1 (Monday) to 7; [] for every day}]}
+    POST /schedule        ?op=save[&id=N]&time=HH:MM&tasks=ID,ID[&on=0|1][&days=1,3,5|all] (no id:
+                          a new slot; no days: every day for a new slot, as they were for an old
+                          one), ?op=on&id=N&on=0|1, ?op=days&id=N&days=1,3,5|all, ?op=delete&id=N;
+                          answers {"result"} and the slots
     POST /update          fetch the newest code from GitHub (a git checkout in /ip/app), copy its
                           cloudphone/phone files to /ip, start the running script again on it,
                           the supervisor itself when its code changed, and install a changed
@@ -89,7 +92,8 @@ ACCOUNT = f"{HOME}/account"         # one word: this phone's game account (cp.sh
 SCHEDULE = f"{HOME}/schedule.json"  # the timed slots, set from the panel (定时) or cp.sh schedule: {"next": the next
                                     # slot's id, "slots": [{"id", "time": "HH:MM" by Beijing's clock, "tasks":
                                     # [script ids, run one after the other], "on", "fired": the epoch of the
-                                    # slot's newest time that was dealt with (run, or missed)}]}
+                                    # slot's newest time that was dealt with (run, or missed), "days": the days
+                                    # of the week (Beijing's) it runs on, 1 = Monday .. 7; none: every day}]}
 SCHEDULE_POLL = 20                  # seconds between two looks at the clock
 SCHEDULE_WINDOW = 2 * 3600          # a slot whose time passed while it could not run (another slot's tasks, a
                                     # script that is not restarted at work, the service down) still runs within
@@ -644,6 +648,28 @@ class Supervisor:
         day, since = divmod(int(now) + BEIJING, 86400)
         return (day if since >= at else day - 1) * 86400 + at - BEIJING
 
+    @staticmethod
+    def weekday(moment):
+        """The day of the week of the epoch `moment` by Beijing's calendar: 1 (Monday) to 7."""
+        return ((int(moment) + BEIJING) // 86400 + 3) % 7 + 1      # (1970-01-01 was a Thursday)
+
+    @staticmethod
+    def days_of(text):
+        """The days "1,3,5" stands for, sorted ([]: every day, also for "all", "" and all seven),
+        or None for anything else."""
+        text = (text or "").strip().lower()
+        if text in ("", "all"):
+            return []
+        parts = text.split(",")
+        if not all(re.fullmatch(r"[1-7]", d) for d in parts):
+            return None
+        days = sorted({int(d) for d in parts})
+        return [] if len(days) == 7 else days
+
+    @staticmethod
+    def days_text(days):
+        return "every day" if not days else "days " + ",".join(str(d) for d in days)
+
     def read_schedule(self):
         """SCHEDULE's content (hold sched_lock); slots that are not whole are left out."""
         try:
@@ -657,6 +683,14 @@ class Supervisor:
         slots = [x for x in (data.get("slots") if isinstance(data, dict) else None) or []
                  if isinstance(x, dict) and isinstance(x.get("id"), int) and self.clock(x.get("time")) is not None
                  and isinstance(x.get("tasks"), list) and x["tasks"] and all(isinstance(t, str) for t in x["tasks"])]
+        for x in slots:                     # (the days as a sorted list of 1..7; no key: every day)
+            days = x.get("days")
+            days = sorted({d for d in days if isinstance(d, int) and not isinstance(d, bool) and 1 <= d <= 7}) \
+                if isinstance(days, list) else []
+            if days and len(days) < 7:
+                x["days"] = days
+            else:
+                x.pop("days", None)
         nxt = data.get("next") if isinstance(data, dict) else None
         return {"next": max([nxt if isinstance(nxt, int) else 1] + [x["id"] + 1 for x in slots]), "slots": slots}
 
@@ -678,14 +712,21 @@ class Supervisor:
         return {"now": time.strftime("%H:%M", time.gmtime(time.time() + BEIJING)),
                 "window": SCHEDULE_WINDOW // 60,
                 "slots": [{"id": x["id"], "time": x["time"], "tasks": x["tasks"], "on": bool(x.get("on")),
+                           "days": x.get("days", []),
                            "names": [names.get(t, f"{t}（列表里没有了）") for t in x["tasks"]]}
                           for x in sorted(slots, key=lambda x: (self.clock(x["time"]), x["id"]))]}
 
-    def schedule_edit(self, op, slot_id=None, at=None, tasks=None, on=None):
-        """/schedule?op=save[&id=N]&time=HH:MM&tasks=a,b[&on=0|1] (no id: a new slot), op=on&id=N&on=0|1,
-        op=delete&id=N. "ok", or what is wrong (shown in the panel). A slot that was saved or
-        switched on runs from its next time on, not for a time that passed before."""
+    def schedule_edit(self, op, slot_id=None, at=None, tasks=None, on=None, days=None):
+        """/schedule?op=save[&id=N]&time=HH:MM&tasks=a,b[&on=0|1][&days=1,3,5|all] (no id: a new
+        slot), op=on&id=N&on=0|1, op=days&id=N&days=1,3,5|all, op=delete&id=N. "ok", or what is
+        wrong (shown in the panel). `days`: the days of the week the slot runs on, 1 (Monday)
+        to 7 by Beijing's calendar; "all" (and all seven) is every day; a save without them
+        leaves an old slot's days as they are. A slot that was saved, switched on or given
+        other days runs from its next time on, not for a time that passed before."""
         known = {x["id"] for x in self.scripts()}
+        which = None if days is None else self.days_of(days)
+        if days is not None and which is None:
+            return "星期要写成 1 到 7（1 是周一，7 是周日），用逗号隔开；all 是每天"
         with self.sched_lock:
             data = self.read_schedule()
             slot = None
@@ -697,6 +738,8 @@ class Supervisor:
                 data["slots"].remove(slot)
             elif op == "on" and slot is not None and on in ("0", "1"):
                 slot["on"], slot["fired"] = on == "1", time.time()
+            elif op == "days" and slot is not None and which is not None:
+                slot["fired"] = time.time()
             elif op == "save":
                 seconds = self.clock(at)
                 if seconds is None:
@@ -719,10 +762,15 @@ class Supervisor:
                 if on in ("0", "1"):
                     slot["on"] = on == "1"
             else:
-                return "op 要是 save、on（带 id 和 on=0|1）或 delete（带 id）"
+                return "op 要是 save、on（带 id 和 on=0|1）、days（带 id 和 days）或 delete（带 id）"
+            if which is not None and op != "delete":
+                if which:
+                    slot["days"] = which
+                else:
+                    slot.pop("days", None)
             self.write_schedule(data)
             log(f"schedule: {op} {slot['id']}: {slot['time']} {','.join(slot['tasks'])} "
-                f"({'on' if slot.get('on') else 'off'})")
+                f"({'on' if slot.get('on') else 'off'}, {self.days_text(slot.get('days'))})")
         return "ok"
 
     def due_slot(self, mark=False):
@@ -741,6 +789,8 @@ class Supervisor:
                 t = self.newest(self.clock(slot["time"]), now)
                 if t <= slot["fired"]:
                     continue
+                if slot.get("days") and self.weekday(t) not in slot["days"]:
+                    continue                # (not one of its days: its time of today is nothing to it)
                 if now - t >= SCHEDULE_WINDOW:
                     log(f"schedule: the slot of {slot['time']} could not run within {SCHEDULE_WINDOW // 60} min "
                         f"of its time (the service was down, or busy): left out today")
@@ -1645,7 +1695,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"result": SUP.stop()})
             if u.path == "/schedule":
                 one = lambda key: q.get(key, [None])[0]
-                result = SUP.schedule_edit(one("op"), one("id"), one("time"), one("tasks"), one("on"))
+                result = SUP.schedule_edit(one("op"), one("id"), one("time"), one("tasks"), one("on"), one("days"))
                 return self.reply(200, dict(SUP.schedule_view(), result=result))
             if u.path == "/update":
                 return self.reply(200, {"result": SUP.update(force=q.get("force", ["0"])[0] == "1",
