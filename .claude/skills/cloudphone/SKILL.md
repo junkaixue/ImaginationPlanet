@@ -740,5 +740,12 @@ debugging on in the phone's 开发者选项.
   board: when the dice run out, the 更多骰子 popup opens there, 购买 34 px from the text's
   centre, while the corners are outside it. The run visits other planets by itself (拜访: a
   page with 回家, 奖励 x5 and its own dice button): no script taps there, 回家 asks whether to
-  end the visit early (取消 keeps it). When a test on the user's phone is over and they roll dice in between, start the
+  end the visit early (取消 keeps it). The boss fights and the daily routine wait for a visit,
+  30 min a run at most, and start a dice run that they ended (or that was on during the visit:
+  the game ends it with the visit) again when their work is done, by a press of 1.5 s on the
+  dice button (`WorldBoss.reach_main`, `wait_visit`, `resume_dice`; the user: "打完恢复骰子"). In
+  a timed slot only the last such task presses: the supervisor names the next task's script in
+  `IP_SLOT_NEXT`, and the dice run that is owed goes on to it (and to a start after an error)
+  by a mark, `/tmp/ip_dice_run.json` inside the Alpine, good for 5 min;
+  打死他, 重启游戏 and the zone scripts do not start it again. When a test on the user's phone is over and they roll dice in between, start the
   run again where it was: the main page ("<" at the bottom left of the map), or the visit.

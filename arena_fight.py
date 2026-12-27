@@ -304,6 +304,8 @@ def fight_due(rank, score, top, lead):
 
 
 class ArenaFight(WorldBoss):
+    resumes = False                 # (a run of 打死他 goes on for hours: it does not start the dice run again)
+
     def __init__(self, dry_run=False, max_buys=MAX_BUYS, lead=LEAD, both_within=BOTH_WITHIN,
                  max_refreshes=MAX_REFRESHES, watch=WATCH_POLL):
         ZoneExplore.__init__(self, dry_run=dry_run)

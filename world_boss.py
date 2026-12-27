@@ -32,6 +32,17 @@ tapped only on the fight page (回家 with the "?" of 基础伤害 beside it, se
 well): the main page's dice button is at the same place, the "购买" of its dice popup looks
 like a strong hit's, and a visit's page has a 回家 too.
 
+The game's own dice run (自动投掷中) is the user's. On the main page a tap ends it, and the
+fight needs the main page: once the fight is over and the main page is back, the dice run is
+started again by a long press on the dice button (resume_dice). While it visits another
+planet nothing is tapped (回家 there would end the visit early): the visit is waited for, 30
+minutes a run at most (reach_main, wait_visit), then the fight is entered; with the visit
+still on after that the run ends, the boss not fought, and is not tried again. In a timed slot
+with a further task that starts the dice run again itself (the supervisor says so,
+IP_SLOT_NEXT), the dice run is left off for that task, and what is owed is written down for it
+(DICE_MARK), as for this script when it is started again after an error. The daily routine
+(daily_tasks.py) does the same with these; 打死他 and 重启游戏 do not start a dice run again.
+
 `--circle`: the boss of the 星友圈 (星友圈守卫战, "圈Boss"; CircleBoss). Its boss page and its
 fight are the world boss's, button for button (the same pictures match, the gift box is at the
 same place); only the way in and the way back differ (pictures cb_*.png, pages in
@@ -42,8 +53,10 @@ pages/circleboss/):
     the way back   回家 -> the boss page, its X -> the 星友圈 page, its "←" -> the main page
                    (in step_home: a world boss run that finds the game there leaves it too)
 """
+import json
 import os
 import signal
+import tempfile
 import time
 
 import cv2
@@ -98,6 +111,20 @@ DIM_BELOW = 110             # mean grey of the dice button's "长按自动": 181
                             # under a popup's dimming
 DIM_LOOKS = 6               # looks in a row with a popup that a tap does not close: the fight stops
 ADB_LOSSES_MAX = 10         # taps adb may lose in one run (AdbLost) before the run gives up
+VISIT_WAIT = 30 * 60        # seconds a visit of the dice run to another planet is waited for, without a tap
+VISIT_POLL = 15             # (a visit is never ended early), with a look every VISIT_POLL s
+DICE_HOLD_MS = 1500         # a press this long on the main page's dice button starts the game's own dice run
+DICE_RESUME_TRIES = 3       # such presses at most for the dice run that this run ended (resume_dice),
+DICE_RESUME_WAIT = 5        # seconds a press is given to show 自动投掷中,
+DICE_RESUME_TIME = 60       # and seconds in all, the waits for the plain main page with 长按自动 among them
+MAIN_BRIGHT = 0.8           # 星际玩法 is the plain main page's from this share of its picture's brightness on
+# The dice run that a script ended and has not started again yet is written down here, for the process
+# that comes next: the slot's next task (the supervisor names its script in IP_SLOT_NEXT; one of RESUMERS
+# starts the dice run again itself, so this one leaves that to it), or this script started again after an
+# error. A mark older than DICE_MARK_AGE is nobody's: the dice run is the user's again by then.
+DICE_MARK = os.path.join(tempfile.gettempdir(), "ip_dice_run.json")
+DICE_MARK_AGE = 300         # seconds from the end of the process that wrote the mark to the start of the next
+RESUMERS = ("boss_fight.py", "daily_tasks.py")     # the scripts whose runs end with resume_dice
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 GIFTS_MAX = 60              # gifts taken at most after one fight
 LEAVE_WAIT = 60             # seconds spent on getting back to the main page
@@ -109,6 +136,29 @@ NOT_THE_FIGHT = ("ZMoreDice", "ZWbPlay", "ZWbTitle", "ZWbIdle", "ZExplore")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
+def dice_mark(now=None):
+    """A dice run is owed to the user by the process before this one (see DICE_MARK)."""
+    try:
+        with open(DICE_MARK, encoding="utf-8") as f:
+            at = float(json.load(f)["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return 0 <= (time.time() if now is None else now) - at <= DICE_MARK_AGE
+
+
+def set_dice_mark(owed):
+    """Write the mark down as of now, or take it away. A mark that cannot be written is one
+    dice run not started again: said, not an error."""
+    try:
+        if owed:
+            with open(DICE_MARK, "w", encoding="utf-8") as f:
+                json.dump({"at": time.time()}, f)
+        elif os.path.exists(DICE_MARK):
+            os.remove(DICE_MARK)
+    except OSError as e:
+        log(f"The dice run's mark could not be {'written' if owed else 'removed'} ({e})")
+
+
 class WorldBoss(ZoneExplore):
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
@@ -117,6 +167,11 @@ class WorldBoss(ZoneExplore):
     frees = 0                       # strong hits taken for free
     home_frees = 0                  # taps of step_home on a 免费 that left its popup open
     visit_seen = False              # main_page stopped at a visit of the dice run: no picture is kept of that
+    dice_was_on = False             # the game's dice run was on and this run ended it, or it was on during a
+                                    # visit this run waited for (the game ends it with the visit): resume_dice
+    visit_end = None                # until when this run waits for visits of the dice run (wait_visit)
+    resumes = True                  # this script's runs end with resume_dice (not 打死他, not 重启游戏)
+    mark_read = False               # the mark of the process before this one was looked at (reach_main)
 
     def __init__(self, diamond=False, dry_run=False, max_buys=None):
         super().__init__(dry_run=dry_run)
@@ -222,9 +277,10 @@ class WorldBoss(ZoneExplore):
             self.invalidate_shot()
             gs = self.shot()[1]
             if self.visiting(gs):
-                log("The dice run is visiting another planet: the visit is not ended for the boss; "
-                    "start the script again once the main page is back")
+                log("The dice run is visiting another planet: nothing is tapped there (a visit is not ended early)")
                 self.visit_seen = True
+                if self.visible("ZAutoThrowing", gs):
+                    self.owe_dice()         # (the game ends the dice run with the visit: see wait_visit)
                 return False
             # (what lies on top first: the 星际玩法 label shows through a popup's dimming)
             k = self.seen("ZAutoThrowing", "ZMoreDice", "ZExplore", "ZFortressBack", "ZWbPlay", gs=gs)
@@ -254,6 +310,185 @@ class WorldBoss(ZoneExplore):
                 pause(1.0)                  # (the dice button is not at rest yet)
             elif not self.step_home(gs):    # (a fight an earlier run was cut off in, the list, the boss page)
                 pause(1.0)
+        return False
+
+    def reach_main(self):
+        """main_page, with a visit of the dice run waited for (wait_visit) instead of given up
+        on: the boss's hours are long, a visit is minutes."""
+        if self.resumes and not self.mark_read:
+            self.mark_read = True
+            if dice_mark():
+                log("The dice run was ended by the run before this one and is still off: started again after this one")
+                self.dice_was_on = True
+        while True:
+            self.visit_seen = False
+            if self.main_page():
+                return True
+            if not (self.visit_seen and self.wait_visit()):
+                return False                # (else: the main page is back, a dice run on it is ended next)
+
+    def owe_dice(self):
+        """The user's dice run was on and is off through this run (or will be, with its visit):
+        kept, and written down for the process after this one (DICE_MARK) by the scripts that
+        start it again."""
+        self.dice_was_on = True
+        if self.resumes:
+            set_dice_mark(True)
+
+    def dice_settled(self):
+        """Nothing is owed any more: the dice run is on again, or is not to be started."""
+        self.dice_was_on = False
+        if self.resumes:
+            set_dice_mark(False)
+
+    def hand_on_dice(self):
+        """(as a run ends) A dice run that is still owed is the next process's: the mark as of
+        now, for the slot's next task or for this script started again after an error."""
+        if self.dice_was_on and self.resumes:
+            set_dice_mark(True)
+
+    def wait_visit(self):
+        """The dice run is visiting another planet (visiting). The visit is the user's and is
+        never ended early (回家 there asks for that), so it is waited for without a tap, a look
+        every VISIT_POLL s, until the main page is back: 星际玩法 on two looks in a row (a page
+        without 回家 is no sign of that: a gift may lie on the visit). It comes back by itself
+        once the visit's throws are made. VISIT_WAIT for all the visits of a run together; True
+        when the main page is back. The game ends the dice run with the visit (jx, 2026-12-27:
+        the main page came back with the dice at rest, twice), so a dice run that is on during
+        the visit is kept as one to start again, like one this run ended (resume_dice)."""
+        if self.visit_end is None:
+            self.visit_end = time.monotonic() + VISIT_WAIT
+        end = self.visit_end
+        if time.monotonic() >= end:
+            return False
+        log(f"The visit is waited for, without a tap ({max(1, round((end - time.monotonic()) / 60))} min at most)")
+        while time.monotonic() < end:
+            self.invalidate_shot()
+            gs = self.shot()[1]
+            if self.visiting(gs):
+                if self.visible("ZAutoThrowing", gs):
+                    self.owe_dice()
+            elif self.visible("ZWbPlay", gs):
+                pause(2.0)
+                self.invalidate_shot()
+                if self.visible("ZWbPlay", self.shot()[1]):
+                    log("The visit is over: the main page is back")
+                    return True
+                continue
+            if not self.nap(VISIT_POLL):
+                break
+        if not self.stop_requested:
+            log("The visit did not end in that time: nothing was tapped")
+        return False
+
+    def stop_dice_run(self, key="ZStarExplore"):
+        """ZoneExplore's. A dice run that is on is the user's: that this run ended it is kept,
+        for the scripts that start it again once their work is done (resume_dice: the boss
+        fights, the daily routine). Kept only once the run is off with no 更多骰子 on the page:
+        one that ends by itself for want of dice, its words still fading when this is called,
+        is not this run's to start again."""
+        self.invalidate_shot()
+        gs = self.shot()[1]
+        on = self.visible("ZAutoThrowing", gs) and not self.visible("ZMoreDice", gs)
+        stopped = super().stop_dice_run(key)
+        if on and stopped:
+            pause(1.0)                      # (the popup of a run that ran out comes a moment after its words go)
+            self.invalidate_shot()
+            if not self.visible("ZMoreDice", self.shot()[1]):
+                self.owe_dice()
+        return stopped
+
+    def plain_main(self, gs):
+        """The game's main page with nothing on it (capture `gs`): 星际玩法 as bright as its
+        picture (a popup dims the page, and a picture is found whatever the dimming), without
+        the 星际冒险 list and without a dice run's words."""
+        play = get_center_with_path(single_find_map["ZWbPlay"], gs, MATCH_TH)
+        if play is None or self.visible("ZWbTitle", gs) or self.visible("ZAutoThrowing", gs):
+            return False
+        picture = cv2.imread(single_find_map["ZWbPlay"], 0)
+        h, wd = picture.shape
+        x, y = max(0, int(play.x * self.sft - wd / 2)), max(0, int(play.y * self.sft - h / 2))
+        patch = gs[y:y + h, x:x + wd]
+        return patch.size > 0 and float(patch.mean()) >= MAIN_BRIGHT * float(picture.mean())
+
+    def way_home(self, gs):
+        """(resume_dice) A step on the way to the main page from what the capture `gs` shows of
+        this script's pages (leave did not get home, or the taps that ended the dice run opened
+        the 星际冒险 list and the fight was not entered): True when one was taken, False when
+        the way failed, None when the capture shows no page that is known (a banner, a notice:
+        waited for)."""
+        return True if self.step_home(gs) else None
+
+    def resume_dice(self):
+        """The dice run that this run ended on its way to the main page, or that was on during
+        a visit this run waited for, is the user's (their rule, 2026-12-27: "测完长按继续骰子",
+        "打完恢复骰子"): once the work is done it is started again, by a press of DICE_HOLD_MS
+        on the dice button of the plain main page, in a dry run too (it ended the dice run as
+        well). True when 自动投掷中 shows again; None when there is none to start. The button
+        is pressed DICE_RESUME_TRIES times at most, and only on the plain main page with 长按自动
+        on it, which is waited for (a banner, the board still moving) DICE_RESUME_TIME: the way
+        home is gone only from a page of the script's own (way_home), and a visit (a throw of
+        the new run may lead to one at once) gets no tap. With no dice left the press opens
+        更多骰子 (its 购买 is on the board, far from the dice button), which main_page closes by
+        its empty spot, never 购买, and the dice run stays off."""
+        if not self.dice_was_on:
+            return None
+        if self.stop_requested:
+            log("The dice run was on when this run began: it is not started again by a run that was stopped")
+            self.dice_settled()
+            return False
+        after = os.environ.get("IP_SLOT_NEXT", "")
+        if after in RESUMERS:
+            # (started now it would be ended again by the slot's next task seconds later, or take the
+            # game to a visit that this task would have to wait for)
+            log(f"The dice run stays off for the slot's next task ({after}), which starts it again when it is done")
+            return None                     # (hand_on_dice writes the mark as the run ends)
+        presses = 0
+        end = time.monotonic() + DICE_RESUME_TIME
+        try:
+            while time.monotonic() < end:
+                self.invalidate_shot()
+                gs = self.shot()[1]
+                if self.visible("ZMoreDice", gs):
+                    log("更多骰子: no dice are left; its popup is closed (nothing is bought) and the dice run stays off")
+                    self.main_page()
+                    self.dice_settled()
+                    return False
+                if self.visible("ZAutoThrowing", gs):
+                    log("The dice run is on again")
+                    self.dice_settled()
+                    return True
+                if self.visiting(gs):
+                    log("The dice run is on a visit to another planet: nothing is pressed there"
+                        + (" (it was started again)" if presses else ""))
+                    self.dice_settled()
+                    return presses > 0
+                if not self.plain_main(gs):
+                    home = self.way_home(gs)
+                    if home is False:
+                        break
+                    if home is None:
+                        pause(1.0)          # (a banner, a page that is settling: waited for, nothing is tapped)
+                    continue
+                c = self.find_attack_button(gs)
+                if c is None:
+                    pause(1.0)              # (长按自动 is not on the button yet)
+                    continue
+                if presses >= DICE_RESUME_TRIES:
+                    break
+                presses += 1
+                self.press_hold(c.x, c.y, DICE_HOLD_MS, 1.0, "the dice button, held (the dice run again)")
+                shown = time.monotonic() + DICE_RESUME_WAIT
+                while time.monotonic() < shown:
+                    self.invalidate_shot()
+                    if self.seen("ZAutoThrowing", "ZMoreDice", gs=self.shot()[1]) is not None:
+                        break
+                    pause(0.5)
+        except (PlayedElsewhere, AdbLost) as e:
+            log(f"The dice run could not be started again ({e})")
+            return False
+        log(f"The dice run was on when this run began and was not started again ({presses} presses on the dice "
+            f"button): a long press on it starts the run")
         return False
 
     def boss_page(self, timeout):
@@ -298,10 +533,15 @@ class WorldBoss(ZoneExplore):
         button then); False with self.status set: 0 the boss is not here (or a dry run), 1 a page
         did not open."""
         self.status = 1
-        if not self.main_page():
-            log("Not on the game's main page (星际玩法 and the dice button are not both seen): "
-                "start the script there or on the 星际探险 map")
-            if not self.visit_seen:         # (a visit is no failure, and its picture would push others out)
+        if not self.reach_main():
+            if self.visit_seen:
+                # (no failure, and not to be tried again a minute later by the supervisor: that would be
+                # one wait after the other for as long as the visit stays, with the slot's next tasks held)
+                log("The dice run's visit is still on: the boss is not fought in this run (the visit is not ended early)")
+                self.status = 0
+            else:
+                log("Not on the game's main page (星际玩法 and the dice button are not both seen): "
+                    "start the script there or on the 星际探险 map")
                 self.save_debug("not_main")
             return False
         log("Main page")
@@ -625,9 +865,18 @@ class WorldBoss(ZoneExplore):
     def run(self):
         """One fight. The exit status: 0 done (or the boss is not here), 1 a page did not open or
         the fight did not end as it should."""
+        try:
+            return self.fights()
+        finally:
+            self.hand_on_dice()             # (also on the ways out that did not get to resume_dice)
+
+    def fights(self):
+        """run's work: the fight, begun anew after 账号在其他设备登录, then the user's dice run."""
         for _ in range(ELSEWHERE_MAX + 1):
             try:
-                return self.play()
+                status = self.play()
+                self.resume_dice()          # (the user's dice run, if this fight ended it: on again)
+                return status
             except PlayedElsewhere:
                 # the account was logged in on another device: 确定 and the login pages (the run
                 # is not to stop for it), then the fight from its start, which goes home first

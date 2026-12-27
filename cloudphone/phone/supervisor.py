@@ -481,7 +481,16 @@ class Supervisor:
                                             + (f"[{current}] " if spec is not None else "")
                                             + f"({self.code_version()})\n"))
                     out.flush()
-                    self.proc = subprocess.Popen(["python3", "-u"] + args + EXTRA_ARGS, cwd=APP,
+                    # A slot's task is told the script of the task after it (IP_SLOT_NEXT): one that ended
+                    # the user's dice run leaves starting it again to a next task that does that itself
+                    # (world_boss.resume_dice), instead of starting it for the seconds in between.
+                    env, chain = None, self.chain
+                    if (chain is not None and (chained or chain.get("sid") == sid)
+                            and chain["next"] < len(chain["tasks"])):
+                        after = self.find(chain["tasks"][chain["next"]])
+                        if after is not None and after.get("args"):
+                            env = dict(os.environ, IP_SLOT_NEXT=os.path.basename(str(after["args"][0])))
+                    self.proc = subprocess.Popen(["python3", "-u"] + args + EXTRA_ARGS, cwd=APP, env=env,
                                                  stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                 self.gen += 1
                 self.script, self.since, self.stopping, self.last_exit = script, time.time(), False, None

@@ -9,6 +9,7 @@ that is still offered (on the phone it only ran after they had been taken by han
 No tap leaves the test: click and drag only write down where they would go."""
 import os
 import sys
+import tempfile
 import time
 
 import cv2
@@ -17,6 +18,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, ROOT)
 import click
 import daily_tasks as dt
+import world_boss
 import zone_explore
 
 
@@ -428,10 +430,11 @@ MAIN, RUN, VISIT, GONE = os.path.join("..", "worldboss", "main"), "main_dice_run
 
 class Film(Screen):
     """A screen that shows the pages `pages` one look after the other (the last one stays); `on_tap`:
-    the pages from the first tap or press on."""
-    def __init__(self, pages, on_tap=None):
+    the pages from the first tap or press on; `then`: the pages from each further one on."""
+    def __init__(self, pages, on_tap=None, then=()):
         super().__init__()
-        self.pages, self.on_tap, self.naps = list(pages), on_tap, 0
+        self.pages, self.naps = list(pages), 0
+        self.after = ([on_tap] if on_tap else []) + [list(t) for t in then]
         self.inside = False
 
     def invalidate_shot(self):
@@ -446,8 +449,8 @@ class Film(Screen):
         return self.color, self.gray
 
     def touched(self):
-        if self.on_tap:
-            self.pages, self.on_tap = list(self.on_tap), None
+        if self.after:
+            self.pages = list(self.after.pop(0))
 
     def click(self, x, y, delay=1.0, what="", force=False):
         self.touched()
@@ -462,16 +465,20 @@ class Film(Screen):
         return True
 
 
-dt.pause = zone_explore.pause = lambda seconds: None
-dt.DICE_RESUME_WAIT = 0
+dt.pause = world_boss.pause = zone_explore.pause = lambda seconds: None
+world_boss.DICE_RESUME_WAIT = 0
 zone_explore.DICE_STOP_WAIT = 0.5
+world_boss.DICE_MARK = os.path.join(tempfile.mkdtemp(prefix="dicemark."), "mark.json")   # (not the phone's own)
+os.environ.pop("IP_SLOT_NEXT", None)
 gs = s.show(RUN)
 check("the main page with 自动投掷中 on it: not the plain main page, and no visit", (s.on_main(gs), s.visiting(gs)), (False, False))
 gs = s.show(VISIT)
 check("the dice run on a visit to another planet (回家, no 星际玩法): a visit, not the main page", (s.visiting(gs), s.on_main(gs)), (True, False))
 s.visit_end = time.monotonic() - 1      # (the run's time for visits is used up: no wait here)
-check("... the way to the main page taps nothing there", (s.home(), s.taps, s.holds, s.dice_was_on), (False, [], [], False))
+check("... the way to the main page taps nothing there, and the dice run that is on during the visit is written down",
+      (s.home(), s.taps, s.holds, s.dice_was_on, world_boss.dice_mark()), (False, [], [], True, True))
 s.visit_end = None
+s.dice_settled()
 
 f = Film([RUN], on_tap=[MAIN])
 check("a dice run that a tap on 星际玩法 ends is kept as one to start again",
@@ -506,6 +513,71 @@ f = Film([MAIN])
 check("... a run that ended no dice run presses nothing", (f.resume_dice(), f.holds, f.taps), (None, [], []))
 f.dice_was_on = f.stop_requested = True
 check("... nor does a run that was stopped", (f.resume_dice(), f.holds, f.taps), (False, [], []))
+
+
+
+class BossFilm(Film):
+    """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
+    DailyTasks has its own)."""
+    plain_main = world_boss.WorldBoss.plain_main
+    way_home = world_boss.WorldBoss.way_home
+
+
+f = BossFilm([MAIN])
+check("the boss fights' plain main page: the main page, not one with 自动投掷中, under 更多骰子, on a visit or with the 星际冒险 list",
+      [f.plain_main(f.show(page)) for page in (MAIN, RUN, GONE, VISIT, os.path.join("..", "worldboss", "list"))],
+      [True, False, False, False, False])
+f = BossFilm([MAIN], on_tap=[RUN])
+f.dice_was_on = True
+check("a boss fight that ended the dice run: back on the main page the dice button is held 1.5 s, 自动投掷中 shows, done",
+      (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)], []))
+for page, what in ((VISIT, "on a visit"), (GONE, "under 更多骰子")):
+    f = BossFilm([page])
+    f.dice_was_on = True
+    f.resume_dice()
+    check(f"... {what} nothing is pressed", (f.holds, [t for t in f.taps if t[2] != "close dice popup"]), ([], []))
+f = BossFilm([VISIT, VISIT, MAIN, MAIN, MAIN])
+check("a boss fight that meets a visit of the dice run waits for it, without a tap, and goes on from the main page",
+      (f.reach_main(), f.naps, f.taps, f.holds, f.dice_was_on), (True, 1, [], [], True))
+f = BossFilm([VISIT])
+f.visit_end = time.monotonic() - 1
+check("... and gives up, without a tap, once the run's time for visits is used up", (f.reach_main(), f.taps, f.holds), (False, [], []))
+f = BossFilm([VISIT])
+f.visit_end = time.monotonic() - 1
+check("... which ends the fight's run as done (no start again a minute later), nothing tapped",
+      (world_boss.WorldBoss.enter(f), f.status, f.taps, f.holds), (False, 0, [], []))
+f.dice_settled()
+f = BossFilm([os.path.join("..", "worldboss", "list")], on_tap=[MAIN], then=[[RUN]])
+f.dice_was_on = True
+check("the 星际冒险 list left open after a fight: its X, then the press on the main page",
+      (f.resume_dice(), [what for _, _, what in f.taps], f.holds), (True, ["X (close)"], [(246, 742, 1500)]))
+
+# the dice run that is owed goes from one process to the next by a mark
+os.environ["IP_SLOT_NEXT"] = "boss_fight.py"
+f = BossFilm([MAIN])
+f.dice_was_on = True
+got = f.resume_dice()
+f.hand_on_dice()
+check("a slot's task with a next one that starts the dice run again: nothing is pressed, the dice run is written down",
+      (got, f.holds, f.taps, world_boss.dice_mark()), (None, [], [], True))
+check("... a mark older than five minutes is nobody's", world_boss.dice_mark(now=time.time() + world_boss.DICE_MARK_AGE + 1), False)
+os.environ["IP_SLOT_NEXT"] = "fortress_fight.py"
+f = BossFilm([MAIN], on_tap=[RUN])
+check("... the next task reads it and starts the dice run when its own work is done (a next task that is no such "
+      "script does not hold it back); then nothing is owed",
+      (f.reach_main(), f.dice_was_on, f.resume_dice(), f.holds, world_boss.dice_mark()),
+      (True, True, True, [(246, 742, 1500)], False))
+del os.environ["IP_SLOT_NEXT"]
+f = BossFilm([RUN], on_tap=[MAIN])
+f.resumes = False
+f.stop_dice_run("ZWbPlay")
+check("a script that does not start the dice run again (打死他, 重启游戏) writes nothing down", (f.dice_was_on, world_boss.dice_mark()), (True, False))
+f = BossFilm([MAIN])
+f.dice_was_on = True
+f.resume_dice()
+f.hand_on_dice()
+check("a dice run that could not be started stays owed for this script's next start", world_boss.dice_mark(), True)
+f.dice_settled()
 
 f = Film([VISIT, VISIT, "fuel", VISIT, MAIN, MAIN])
 check("a visit of the dice run is waited for without a tap, also while 回家 is covered: over when 星际玩法 is back on "

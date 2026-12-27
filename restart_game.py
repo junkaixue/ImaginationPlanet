@@ -58,6 +58,8 @@ def before_today(device, now=None):
 
 
 class GameRestart(WorldBoss):
+    resumes = False                 # (the game is ended: no dice run is started again after that)
+
     def at_rest(self):
         """Nothing of the user's is cut by ending the game now: no visit of the dice run is on
         (one is waited for) and no dice run on the main page (one is stopped, and seen to have

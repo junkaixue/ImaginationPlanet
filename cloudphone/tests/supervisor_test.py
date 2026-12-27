@@ -36,7 +36,8 @@ def make_home():
     os.makedirs(f"{home}/app")
     open(f"{home}/app/loop.py", "w").write(
         "import signal, sys, time\nsignal.signal(signal.SIGTERM, lambda *a: sys.exit(143))\ntime.sleep(600)\n")
-    open(f"{home}/app/quick.py", "w").write("import time\ntime.sleep(1.5)\n")
+    open(f"{home}/app/quick.py", "w").write(
+        "import os, time\nopen('next.log', 'a').write(os.environ.get('IP_SLOT_NEXT', '-') + '\\n')\ntime.sleep(1.5)\n")
     json.dump([{"group": "t", "id": "loop", "name": "loop", "args": ["loop.py"]},
                {"group": "t", "id": "loop2", "name": "loop two", "args": ["loop.py"]},
                {"group": "t", "id": "once", "name": "once", "args": ["loop.py"], "restart": False},
@@ -182,6 +183,7 @@ try:
     clear()
 
     SUP.start("loop")
+    open(f"{home}/app/next.log", "w").close()
     due_now("q1,q2")
     SUP.schedule_tick()
     check("a slot that is due stops the script that restarts and starts its first task",
@@ -192,6 +194,8 @@ try:
     check("... and after the last one the script that ran before is back",
           until(lambda: running() == "loop" and SUP.chain is None) and SUP.saved_running() == "loop"
           and SUP.saved_back() is None and SUP.status()["slot"] is None)
+    check("... each task was told the script of the task after it (IP_SLOT_NEXT), the last one none",
+          open(f"{home}/app/next.log").read().split() == ["quick.py", "-"])
     before = pid()
     SUP.schedule_tick()
     check("a slot runs once for its time", pid() == before)
