@@ -126,12 +126,14 @@ public class OverlayService extends Service {
     private boolean showDry;                // 显示试跑 is ticked: the dry runs are listed too
     private static final int MAX_TASKS = 8;     // (supervisor.py's SCHEDULE_TASKS)
     private static final String OLD_SERVICE = "服务还是旧版本，没有定时：回去点「更新」";
-    private LinearLayout mainBox, schedBox, slotList, schedRow, editBox, pickedBox, editGroups, editScripts, dayRow;
+    private LinearLayout mainBox, schedPage, schedBox, slotList, schedRow, editRow, editBox, pickedBox, editGroups,
+            editScripts, dayRow;
     private static final String[] DAY_NAMES = {"一", "二", "三", "四", "五", "六", "日"};    // (Monday first: /schedule's 1..7)
     private final boolean[] editDays = new boolean[7];      // the editor's days of the week; none picked: every day
     private boolean sentDays;               // the save under way named days (a supervisor older than them drops them)
-    private ScrollView schedScroll;         // the 定时 page, shown in place of mainBox
-    private TextView schedTitle, schedMsg, editTime;
+    private ScrollView schedScroll;         // the part of the 定时 page (schedPage) that scrolls: the slots, or the editor
+    private TextView schedTitle, schedHint, schedMsg, editTime;
+    private Button schedUp, schedDown;      // a page of schedScroll up and down, shown while it has more than fits
     private JSONArray slots = new JSONArray();  // /schedule's slots
     private String schedNow = "";           // Beijing's clock as the supervisor read it
     private boolean editing;                // the editor is open
@@ -498,7 +500,7 @@ public class OverlayService extends Service {
         panel.addView(title);
         status = text(0xFFB8F5C8, 12);
         panel.addView(status);
-        mainBox = new LinearLayout(this);   // the list's page; 定时 shows schedScroll in its place
+        mainBox = new LinearLayout(this);   // the list's page; 定时 shows schedPage in its place
         mainBox.setOrientation(LinearLayout.VERTICAL);
         panel.addView(mainBox);
 
@@ -575,6 +577,14 @@ public class OverlayService extends Service {
         panelLp.gravity = Gravity.TOP | Gravity.START;
     }
 
+    /** Where the panel's top is: at the bubble's height; with the 定时 page at the top of the
+     *  screen, since that page's scrolled part is sized by what a whole screen leaves: a panel
+     *  that begins lower would have its buttons below the screen's end unless the system moves
+     *  it up. */
+    private int panelY() {
+        return schedPage.getVisibility() == View.VISIBLE ? 0 : Math.max(0, bubbleLp.y - dp(40));
+    }
+
     private void togglePanel() {
         if (panelShown) {
             wm.removeView(panel);
@@ -582,10 +592,10 @@ public class OverlayService extends Service {
             return;
         }
         panelLp.x = dp(8);
-        panelLp.y = Math.max(0, bubbleLp.y - dp(40));
+        panelLp.y = panelY();
         // (it opens on the page it was closed on, the editor as it was: while a script works the
         // panel is closed for the script's looks every dozen seconds, not by the user)
-        if (schedScroll.getVisibility() == View.VISIBLE && !editing) {
+        if (schedPage.getVisibility() == View.VISIBLE && !editing) {
             loadSchedule();
         }
         wm.addView(panel, panelLp);
@@ -598,14 +608,20 @@ public class OverlayService extends Service {
 
     // ------------------------------------------------------------------ 定时
     private void buildSchedule() {
+        // The page: its title, a part that scrolls (the slots, or the editor) and under it the message
+        // and the buttons, which stay in sight however long that part is. (All of it used to scroll as
+        // one: the editor with a group's scripts is longer than the screen, 保存 lay below its end and
+        // nothing on the page said that it scrolls: "界面太长，也不能下拉".)
+        schedPage = new LinearLayout(this);
+        schedPage.setOrientation(LinearLayout.VERTICAL);
+        schedTitle = text(Color.WHITE, 14);
+        schedPage.addView(schedTitle);
         schedBox = new LinearLayout(this);
         schedBox.setOrientation(LinearLayout.VERTICAL);
-        schedTitle = text(Color.WHITE, 14);
-        schedBox.addView(schedTitle);
-        TextView hint = text(0xFFB0B0C8, 11);
-        hint.setText("到点后按顺序一个一个跑，前一个结束才跑下一个；全部跑完，回到之前在跑的脚本。"
+        schedHint = text(0xFFB0B0C8, 11);
+        schedHint.setText("到点后按顺序一个一个跑，前一个结束才跑下一个；全部跑完，回到之前在跑的脚本。"
                 + "一直跑不停的脚本（要塞、搜宝箱）放最后。");
-        schedBox.addView(hint);
+        schedBox.addView(schedHint);
         slotList = new LinearLayout(this);
         slotList.setOrientation(LinearLayout.VERTICAL);
         schedBox.addView(slotList);
@@ -626,7 +642,7 @@ public class OverlayService extends Service {
         }
         editBox.addView(clock);
         TextView which = text(Color.WHITE, 12);
-        which.setText("哪几天跑（北京时间的星期；选了具体的日子就不是「每天」）：");
+        which.setText("哪几天跑（选了日子就不是「每天」）：");
         editBox.addView(which);
         dayRow = new LinearLayout(this);
         editBox.addView(dayRow);
@@ -646,37 +662,65 @@ public class OverlayService extends Service {
         editScripts = new LinearLayout(this);
         editScripts.setOrientation(LinearLayout.VERTICAL);
         editBox.addView(editScripts);
-        LinearLayout done = new LinearLayout(this);
-        done.addView(button("保存", v -> saveSlot()));
-        done.addView(button("取消", v -> {
-            editing = false;
-            schedMsg.setText("");
-            renderSchedule();
-        }));
-        editBox.addView(done);
         schedBox.addView(editBox);
 
-        schedMsg = text(0xFFFFD27F, 12);
-        schedBox.addView(schedMsg);
-        schedRow = new LinearLayout(this);
-        schedRow.addView(button("添加时段", v -> edit(null)));
-        schedRow.addView(button("返回", v -> showSchedule(false)));
-        schedBox.addView(schedRow);
         schedScroll = new ScrollView(this);
+        schedScroll.setScrollbarFadingEnabled(false);       // (its bar stays: it says that there is more)
         schedScroll.addView(schedBox);
-        schedScroll.setVisibility(View.GONE);
-        panel.addView(schedScroll);
+        // (height 0 and a weight: what the title, the message and the buttons leave of the screen, and
+        // no more than its content when that is shorter)
+        schedPage.addView(schedScroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        schedMsg = text(0xFFFFD27F, 12);
+        schedPage.addView(schedMsg);
+        // (▲ ▼ keep their width at the row's end; the page's own two buttons share the rest, so a
+        // larger font or a narrower screen cannot push ▲ ▼ out of the panel)
+        LinearLayout foot = new LinearLayout(this);
+        LinearLayout.LayoutParams share = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        editRow = new LinearLayout(this);
+        editRow.addView(small(button("保存", v -> saveSlot())), share);
+        editRow.addView(small(button("取消", v -> {
+            editing = false;
+            schedMsg.setText("");
+            schedScroll.scrollTo(0, 0);
+            renderSchedule();
+        })), share);
+        foot.addView(editRow, share);
+        schedRow = new LinearLayout(this);
+        schedRow.addView(small(button("添加时段", v -> edit(null))), share);
+        schedRow.addView(small(button("返回", v -> showSchedule(false))), share);
+        foot.addView(schedRow, share);
+        // (a drag scrolls the part above; these do it by a tap, for a touch that the drag does not get through)
+        schedUp = small(button("▲", v -> schedScroll.smoothScrollBy(0, -schedScroll.getHeight() * 3 / 4)));
+        schedDown = small(button("▼", v -> schedScroll.smoothScrollBy(0, schedScroll.getHeight() * 3 / 4)));
+        foot.addView(schedUp, narrow());
+        foot.addView(schedDown, narrow());
+        schedPage.addView(foot);
+        View.OnLayoutChangeListener fits = (v, l, t, r, b, ol, ot, or, ob) -> {
+            // (invisible, not gone: the row keeps its height, so this causes no layout of its own)
+            int shown = schedBox.getHeight() > schedScroll.getHeight() ? View.VISIBLE : View.INVISIBLE;
+            schedUp.setVisibility(shown);
+            schedDown.setVisibility(shown);
+        };
+        schedScroll.addOnLayoutChangeListener(fits);
+        schedBox.addOnLayoutChangeListener(fits);
+        schedPage.setVisibility(View.GONE);
+        panel.addView(schedPage);
     }
 
     /** The 定时 page in place of the list (`on`), or the list again. */
     private void showSchedule(boolean on) {
         mainBox.setVisibility(on ? View.GONE : View.VISIBLE);
-        schedScroll.setVisibility(on ? View.VISIBLE : View.GONE);
+        schedPage.setVisibility(on ? View.VISIBLE : View.GONE);
+        panelLp.y = panelY();
+        if (panelShown) {
+            wm.updateViewLayout(panel, panelLp);
+        }
         if (!on) {
             return;
         }
         editing = false;
         schedMsg.setText("");
+        schedScroll.scrollTo(0, 0);
         renderSchedule();
         loadSchedule();
         if (!loaded) {
@@ -704,6 +748,9 @@ public class OverlayService extends Service {
         }
         boolean saved = "ok".equals(result);
         if (saved) {
+            if (editing) {                  // (a slot's box and 删 answer "ok" as well: the list stays where it is)
+                schedScroll.scrollTo(0, 0);
+            }
             editing = false;
         }
         // (days sent to a supervisor that does not know them: it saved the slot for every day)
@@ -761,8 +808,10 @@ public class OverlayService extends Service {
     /** The slots, each with its box (on / off), 改 and 删; or the editor. */
     private void renderSchedule() {
         schedTitle.setText("定时（北京时间" + (schedNow.isEmpty() ? "" : "，现在 " + schedNow) + "）");
+        schedHint.setVisibility(editing ? View.GONE : View.VISIBLE);
         slotList.setVisibility(editing ? View.GONE : View.VISIBLE);
         schedRow.setVisibility(editing ? View.GONE : View.VISIBLE);
+        editRow.setVisibility(editing ? View.VISIBLE : View.GONE);
         editBox.setVisibility(editing ? View.VISIBLE : View.GONE);
         if (editing) {
             renderEditor();
@@ -832,6 +881,7 @@ public class OverlayService extends Service {
             }
         }
         schedMsg.setText("");
+        schedScroll.scrollTo(0, 0);
         renderSchedule();
     }
 
