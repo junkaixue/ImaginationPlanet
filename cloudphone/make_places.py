@@ -44,7 +44,9 @@ MOVES = ("ZDtWfGems",       # 充值's 钻石 header: the tab scrolls (jx 2026-1
          # buttons of rows (the order row, a floor of the room, one of two cards), bubbles that bob on the map
          "ZDtTreeSubmit", "ZDtTreeRefresh", "ZDtRoomTake", "ZDtFuelLocked", "ZDtRealmCoin", "ZDtRealmBang",
          # a candidate of the keyboard; the hint under gifts, whose height goes with their number
-         "ZDtImeXiexie", "ZContinueHint")
+         "ZDtImeXiexie", "ZContinueHint",
+         # 培育室's 确定 (jx 2026-12-30: not at (248, 566); the dialog's height goes with what it shows)
+         "ZDtRoomOk")
 MIN_PAGES = 2               # one page proves no place: its spot is "the same on all pages" for anything
 OUT = os.path.join("pics", "mac", "zone", "places.json")
 

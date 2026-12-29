@@ -145,7 +145,7 @@ GAME_GAP = 5                # seconds without a look that shows it, after which 
 # error. A mark older than DICE_MARK_AGE is nobody's: the dice run is the user's again by then.
 DICE_MARK = os.path.join(tempfile.gettempdir(), "ip_dice_run.json")
 DICE_MARK_AGE = 300         # seconds from the end of the process that wrote the mark to the start of the next
-RESUMERS = ("boss_fight.py", "daily_tasks.py")     # the scripts whose runs end with resume_dice
+RESUMERS = ("boss_fight.py", "daily_tasks.py", "restart_game.py")   # the scripts whose runs end with resume_dice
 ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设备登录 before it gives up
 GIFTS_MAX = 60              # gifts taken at most after one fight
 LEAVE_WAIT = 60             # seconds spent on getting back to the main page
@@ -626,7 +626,7 @@ class WorldBoss(ZoneExplore):
         waited for)."""
         return True if self.step_home(gs) else None
 
-    def resume_dice(self):
+    def resume_dice(self, defer=True):
         """The dice run that this run ended on its way to the main page, or that was on during
         a visit this run waited for, is the user's (their rule, 2026-12-27: "测完长按继续骰子",
         "打完恢复骰子"): once the work is done it is started again, by a press of DICE_HOLD_MS
@@ -645,7 +645,7 @@ class WorldBoss(ZoneExplore):
             self.dice_settled()
             return False
         after = os.environ.get("IP_SLOT_NEXT", "")
-        if after in RESUMERS:
+        if defer and after in RESUMERS:     # (`defer` False: this run starts it whatever follows; see GameRestart.run)
             # (started now it would be ended again by the slot's next task seconds later, or take the
             # game to a visit that this task would have to wait for)
             log(f"The dice run stays off for the slot's next task ({after}), which starts it again when it is done")

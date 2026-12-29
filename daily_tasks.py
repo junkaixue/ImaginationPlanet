@@ -374,6 +374,8 @@ CHAT_LINE_WAIT = 12         # seconds in a row the plain main page shows the cha
 CHAT_SETTLE = 2.0           # seconds the chat is given after it opened before its strip of packets is read,
 CHAT_QUIET = 3              # and looks without a tile, 1.5 s apart, that say there is none (left)
 KEY_BACK, KEY_DEL = 4, 67   # Android's back and delete keys (AdbDevice.key): they do not depend on the keyboard
+FG_CONFIRM_WAIT = 10        # seconds 赠送确认 is given to come after 赠送 (jx 12-30 00:28: it came later than 4 s, three
+                            # times; the next try then closed it as "left open", and nothing was given)
 FG_WAIT = 8                 # seconds a gift's counter is given to be read on the plain panel, and to leave 0/10
                             # after the one 赠送 a run may send for it
 LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (251, 197, 123 on average), grey once
@@ -3419,7 +3421,7 @@ class DailyTasks(ArenaFight):
             if give is None:
                 continue
             self.click(give.x, give.y, 1.0, "赠送", force=True)
-            if self.wait_seen(("ZDtFgConfirm",), 4) is None:
+            if self.wait_seen(("ZDtFgConfirm",), FG_CONFIRM_WAIT) is None:
                 continue
             pause(0.5)
             color, gs = self.look()
@@ -3432,7 +3434,8 @@ class DailyTasks(ArenaFight):
             self.click(ok.x, ok.y, 1.5, f"赠送 ({name})", force=True)
             sent = True
             break
-        if sent and self.fg_read(key, "given")[1] == "given":
+        # (the counter, twice its time: on 12-30 the gift was given and 今日限兑 still read 0/10 after FG_WAIT)
+        if sent and (self.fg_read(key, "given")[1] == "given" or self.fg_read(key, "given")[1] == "given"):
             log(f"送礼: {name} given")
             return True
         log(f"送礼: {name}: " + ("赠送 was tapped once and 今日限兑 was not seen to leave 0/10; it is not tapped again"

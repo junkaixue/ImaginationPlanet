@@ -12,6 +12,8 @@ import restart_game as rg
 
 rg.time.sleep = lambda seconds: None        # (the waits between looks)
 rg.VISIT_WAIT = 0.3                         # (seconds: a page that stays is looked at for so long)
+MARK = [False]
+rg.dice_mark = lambda: MARK[0]              # (the mark of the task before: none, unless a check sets it)
 
 
 class Device:
@@ -35,6 +37,17 @@ class Restart(rg.GameRestart):
     def __init__(self, pages, dry=False):
         self.pages, self.dry_run, self.stop_requested = list(pages), dry, False
         self.stops = self.looks = 0
+        self.owed = self.resumed = self.handed = False
+        self.dice_was_on, self.deferred = False, None
+
+    def owe_dice(self):
+        self.owed = self.dice_was_on = True
+
+    def resume_dice(self, defer=True):
+        self.resumed, self.deferred, self.dice_was_on = self.owed, defer, False
+
+    def hand_on_dice(self):
+        self.handed = True
 
     def invalidate_shot(self):
         pass
@@ -44,14 +57,15 @@ class Restart(rg.GameRestart):
         return None, self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
 
     def visiting(self, gs):
-        return gs == "visit"
+        return gs in ("visit", "visit_auto")    # ("visit_auto": a visit with 自动投掷中 on it)
 
     def visible(self, key, gs, th=None):
-        return {"ZAutoThrowing": gs == "auto", "ZMoreDice": False, "ZWbPlay": gs in ("auto", "rest"),
+        return {"ZAutoThrowing": gs in ("auto", "visit_auto"), "ZMoreDice": False, "ZWbPlay": gs in ("auto", "rest"),
                 "ZStarExplore": gs == "rest"}[key]
 
     def stop_dice_run(self, key):
         self.stops += 1
+        self.owe_dice()                     # (WorldBoss's does, for a run that it ended)
         return False                        # (what it says is not gone by: the next look is)
 
     def pass_login(self):
@@ -90,5 +104,28 @@ check("a visit that does not end: the game is not ended; exit 1", run(["visit"])
 check("a dry run stops no dice run and ends no game", run(["auto"], dry=True), (0, [], 0))
 check("a dry run on a page at rest ends no game", run(["rest"], dry=True), (0, [], 0))
 check("the game is not started when ending it did not get through (adb); exit 1", run(["rest"], fail="force-stop"), (1, [END], 0))
+def dice(pages, dry=False, fail=None):
+    """(a dice run was kept as owed, it was started again by this script's own end, the mark was
+    dealt with, the start was left to the slot's next task where that is one that does it)"""
+    click._device = Device(fail)
+    task = Restart(pages, dry)
+    task.run()
+    return task.owed, task.resumed, task.handed, task.deferred
+
+
+check("a dice run that was on (stopped for the restart) is owed, and started again on the new game's main page "
+      "(or left to the slot's next task: resume_dice's own rule)", dice(["auto", "rest"]), (True, True, True, True))
+check("... also one that was on during a visit that was waited for; a visit without it owes nothing",
+      (rg.GameRestart.resumes, dice(["visit_auto", "visit_auto", "rest"]), dice(["visit", "rest"])),
+      (True, (True, True, True, True), (False, False, True, True)))
+check("... dice at rest before the restart: nothing is owed", dice(["rest"])[0], False)
+check("... a game that could not be ended: the dice run is started again by this run itself, whatever follows",
+      dice(["auto", "rest"], fail="force-stop"), (True, True, True, False))
+check("... a dice run that would not stop: the same", dice(["auto"]), (True, True, True, False))
+MARK[0] = True
+check("... a dice run that the slot's task before this one left to be started: taken over, and started after the restart",
+      dice(["rest"]), (True, True, True, True))
+MARK[0] = False
+check("... a dry run owes nothing", dice(["auto"], dry=True)[:2], (False, False))
 print("FAILED: " + "; ".join(fails) if fails else "all passed", flush=True)
 sys.exit(1 if fails else 0)

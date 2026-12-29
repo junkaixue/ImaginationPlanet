@@ -21,7 +21,7 @@ import time
 from adb_device import AdbLost
 from click import current_device
 from log_helper import log
-from world_boss import WorldBoss
+from world_boss import WorldBoss, dice_mark
 from zone_explore import PlayedElsewhere
 
 GAME = "com.tfgame.planet"
@@ -58,7 +58,15 @@ def before_today(device, now=None):
 
 
 class GameRestart(WorldBoss):
-    resumes = False                 # (the game is ended: no dice run is started again after that)
+    # The dice run that was on before the game was ended is the user's as after any task (their
+    # rule: "打完恢复骰子"; 2026-12-30: "失败为什么骰子停止了", the night's slot 重启游戏 -> 每日任务 left the
+    # dice at rest every night): it is kept as owed, and started again on the new game's main
+    # page, by this script when it runs alone, else by the slot's next task when that is done
+    # (resume_dice, hand_on_dice: the routine reads the mark as it begins). A run of this script
+    # that does not come to its end (the dice run would not stop, the game could not be ended,
+    # its main page did not come) starts it again itself, whatever follows: the routine does not
+    # run on a game that was not started anew, and would never read the mark.
+    resumes = True
 
     def at_rest(self):
         """Nothing of the user's is cut by ending the game now: no visit of the dice run is on
@@ -73,6 +81,8 @@ class GameRestart(WorldBoss):
             gs = self.shot()[1]
             if self.visiting(gs):
                 why, wait = "a visit is still on", 5.0
+                if self.visible("ZAutoThrowing", gs) and not self.visible("ZMoreDice", gs) and not self.dry_run:
+                    self.owe_dice()         # (the game ends the dice run with the visit)
                 if not said:
                     log(f"The dice run is visiting another planet: the game is ended once the visit is over "
                         f"(waiting up to {VISIT_WAIT // 60} min)")
@@ -85,7 +95,8 @@ class GameRestart(WorldBoss):
                     return True
                 why, wait = "the dice run did not stop", 1.0
                 if self.visible("ZWbPlay", gs):
-                    self.stop_dice_run("ZWbPlay")
+                    self.stop_dice_run("ZWbPlay")   # (WorldBoss's: a run that it ended is kept as owed, one that
+                                                    # ran out of dice by itself is not)
             else:
                 return True
             if time.monotonic() >= end:
@@ -133,7 +144,22 @@ class GameRestart(WorldBoss):
         return False
 
     def run(self):
+        status = 1
+        try:
+            status = self.restart()
+            return status
+        finally:
+            try:
+                if status != 0 and self.dice_was_on and not self.dry_run and not self.stop_requested:
+                    log("重启游戏 did not come to its end: the dice run that was stopped for it is started again")
+                    self.resume_dice(defer=False)
+            finally:
+                self.hand_on_dice()         # (a dice run that is still owed: the next task's)
+
+    def restart(self):
         signal.signal(signal.SIGTERM, self.on_term)
+        if dice_mark() and not self.dry_run:
+            self.owe_dice()                 # (the slot's task before this one left a dice run to be started again)
         if not self.at_rest():
             return 1
         if self.dry_run:
@@ -150,6 +176,7 @@ class GameRestart(WorldBoss):
             log("The game's start may not have reached the device (adb); its window is looked for all the same")
         if self.to_main():
             log("重启游戏: the game is on its main page again")
+            self.resume_dice()              # (the dice run that was on before: now, or after the slot's next task)
             return 0
         log("重启游戏: the main page did not come" + (" (a stop)" if self.stop_requested else f" in {START_TIMEOUT} s"))
         self.save_debug("not_main")
