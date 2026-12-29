@@ -530,6 +530,34 @@ check("... a run that ended no dice run presses nothing", (f.resume_dice(), f.ho
 f.dice_was_on = f.stop_requested = True
 check("... nor does a run that was stopped", (f.resume_dice(), f.holds, f.taps), (False, [], []))
 
+# ---- 排行榜 opened from the 梦幻星域 map: looks that do not show its button are not the tries
+s.show("realm_map")
+rank = s.at("ZDtRealmRank", s.gray)
+cloud = cv2.imread(os.path.join(PAGES, "realm_map.png"))
+cloud[int(rank.y * 2) - 60:int(rank.y * 2) + 30, max(int(rank.x * 2) - 70, 0):int(rank.x * 2) + 70] = 236
+MADE["realm_map_cloud"] = cloud
+gs = s.show("realm_map_cloud")
+check("the map with a cloud over 排行榜: our own plain map, its button not in sight", (s.realm_plain(gs), s.at("ZDtRealmRank", gs)), (True, None))
+board_tap = [(round(rank.x), round(rank.y + dt.DT["rank_icon_dy"]), "排行榜 (梦幻星域)")]
+f = Film(["realm_map_cloud"] * 8 + ["realm_map"], on_tap=["board_single" if have("board_single") else "board"])
+check("the board's button, out of sight for the first looks, is waited for; one tap, and the board it opens is looked at",
+      (f.open_board(), [(round(x), round(y), what) for x, y, what in f.taps]), (True, board_tap))
+f = Film(["realm_map"], on_tap=["realm_map"], then=[["board"]])
+check("... a tap that did not open the board is made again", (f.open_board(), len(f.taps)), (True, 2))
+wait, dt.MAP_WAIT, dt.PAGE_WAIT = (dt.MAP_WAIT, dt.PAGE_WAIT), 0.3, 0.3
+f = Film(["realm_map_cloud"])
+check("... a button that does not show within its time: no board, no tap", (f.open_board(), f.taps), (False, []))
+f = Film(["realm_map"])
+check("... three taps that open nothing are the end", (f.open_board(), len(f.taps)), (False, 3))
+dt.MAP_WAIT, dt.PAGE_WAIT = wait
+f = Film(["board"])
+check("... a board that is open already takes no tap", (f.open_board(), f.taps), (True, []))
+if have("board_single"):
+    f = Film(["board_single"], on_tap=["board"])
+    first = f.board_spot(0)
+    check("the board as it opens (单人榜): 双人榜's tab is tapped once, then the first pair's 参观 is the one of 双人榜",
+          (first is not None and close(spots([first]), [(248, 368)], 6), [what for _, _, what in f.taps]), (True, ["双人榜"]))
+
 
 
 class BossFilm(Film):

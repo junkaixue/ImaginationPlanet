@@ -3085,6 +3085,39 @@ class DailyTasks(ArenaFight):
             pause(0.7)
         return None
 
+    def open_board(self):
+        """The 排行榜 board, opened by the left column's button of the map in sight (our own or a
+        visited pair's); True when its title is seen. The button's label is looked for up to
+        MAP_WAIT seconds (a cloud drifts over it, something comes up on the map first), and a
+        tap is always followed by a look at what it opened: the looks without the label are not
+        the tries. (2026-12-27 and 12-29, both right after midnight: of three tries the first
+        two went by without the label, the third tapped it, the board opened on 单人榜 and the
+        step ended there without a look at it, "the 参观 of the pair ranked 1 is not found".)"""
+        end = time.monotonic() + MAP_WAIT
+        taps, told = 0, False
+        while not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible("ZDtRbTitle", gs, LABEL_TH):
+                return True
+            c = self.at("ZDtRealmRank", gs)
+            if c is None:
+                if time.monotonic() >= end:
+                    break
+                if not told:
+                    log("排行榜: its button is not in sight on the map yet; looked for")
+                    told = True
+                self.realm_clear()
+                pause(1.0)
+                continue
+            if taps >= 3:
+                break
+            self.click(c.x, c.y + DT["rank_icon_dy"], 1.5, "排行榜 (梦幻星域)", force=True)
+            taps += 1
+            if self.wait_seen(("ZDtRbTitle",), PAGE_WAIT) is None:
+                log(f"排行榜: the board is not seen (tap {taps})")
+            end = time.monotonic() + MAP_WAIT   # (the board counts by the look above, as sharp as its other readers')
+        return False
+
     def step_visit(self):
         """梦幻星域 -> 排行榜 -> 双人榜: the first VISITS pairs are visited (参观) and liked (点赞,
         bottom right of their map: orange until it is given, grey afterwards), the board opened
@@ -3096,19 +3129,11 @@ class DailyTasks(ArenaFight):
         for k in range(VISITS):
             if self.stop_requested:
                 break
-            target = None
-            for attempt in range(3):
-                gs = self.look()[1]
-                if self.visible("ZDtRbTitle", gs, LABEL_TH):
-                    target = self.board_spot(k)
-                    break
-                c = self.at("ZDtRealmRank", gs)
-                if c is None:
-                    self.realm_clear()
-                    pause(1.0)
-                    continue
-                self.click(c.x, c.y + DT["rank_icon_dy"], 1.5, "排行榜 (梦幻星域)", force=True)
-                self.wait_seen(("ZDtRbTitle",), PAGE_WAIT)
+            if not self.open_board():
+                log(f"排行榜: the board did not open for the pair ranked {k + 1}")
+                self.save_debug("visit_odd")
+                break
+            target = self.board_spot(k)
             if target is None:
                 log(f"排行榜: the 参观 of the pair ranked {k + 1} is not found on 双人榜")
                 self.save_debug("visit_odd")
