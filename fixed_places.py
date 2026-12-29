@@ -108,6 +108,24 @@ def place(key):
     return None if entry is None else (entry[0] / 2, entry[1] / 2)
 
 
+def picture_at(key, gs, where, th, slack=SLACK):
+    """Where the picture `key` is on the capture when it lies at `where` (x, y in logical px, its
+    middle; within `slack` px), else None: a check at a place the caller knows, whatever the
+    table says of the picture."""
+    pic = picture(single_find_map[key])
+    if pic is None or gs is None:
+        return None
+    sft = common.get_scaling_factor()
+    h, w = pic.shape
+    pad = int(round(slack * sft))
+    x0, y0 = max(int(round(where[0] * sft - w / 2)) - pad, 0), max(int(round(where[1] * sft - h / 2)) - pad, 0)
+    box = gs[y0:y0 + h + 2 * pad, x0:x0 + w + 2 * pad]
+    if box.shape[0] < h or box.shape[1] < w:
+        return None
+    _, score, _, loc = cv2.minMaxLoc(cv2.matchTemplate(box, pic, cv2.TM_CCOEFF_NORMED))
+    return Point((x0 + loc[0] + w / 2) / sft, (y0 + loc[1] + h / 2) / sft) if score >= th else None
+
+
 def at_place(path, gs, th):
     """(hit, final, sure): hit is (cx, cy, score) in px of the capture when the picture is at its
     place, else None; final says that this is the answer (at its place, or missing from it

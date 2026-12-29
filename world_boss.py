@@ -72,6 +72,7 @@ from zone_explore import ZoneExplore, Point, pause, MATCH_TH, MORE_DICE_LAYOUT, 
 # Layout in reference logical px, measured on the phone's pages.
 WB = {
     "run_dy": -23.0,                    # the dice button's centre from the middle of its "长按自动"
+    "run_place": (246.0, 766.5),        # ... and where that 长按自动 is on the main page (its fixed place)
     "dice": (246.0, 741.0),             # the main page's dice button (running.py's run button), for the taps
                                         # that go by it while something covers its words:
     "guess_dx": 50.0,                   # 骇客任务's two choices, this far left and right of it (running.py's guess)
@@ -95,6 +96,10 @@ SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its pic
 BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
 CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
+RUN_FAINT_TH = 0.6          # 长按自动 on a faint dice button, at its place (0.70 there; 0.36 at most for anything else)
+FAINT_HOLD = 2.5            # seconds of looks in a row the button has to stay faint to count as that: 长按自动 also
+                            # passes through these scores for a moment as it fades in after a dice run was stopped
+FAINT_RESUME = 6.0          # ... and before a dice run that is owed is given up for it (dice just collected show late)
 MAIN_PAGE_STEPS = 14        # looks (and taps) spent on getting to the main page (four of them for the dice
                             # board's little game, when a dice run was ended as it came)
 ENTER_STEPS = 6             # looks (and taps) spent on the boss page before the fight is on
@@ -176,6 +181,7 @@ def set_dice_mark(owed):
 
 
 class WorldBoss(ZoneExplore):
+    faint_since = None              # (settled_faint: since when the looks show the dice button faint)
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
     # (also for a subclass with an __init__ of its own, arena_fight.ArenaFight: step_home and
@@ -283,6 +289,31 @@ class WorldBoss(ZoneExplore):
         c = get_center_with_path(single_find_map["ZWbRun"], gs, MATCH_TH)
         return None if c is None else Point(c.x, c.y + WB["run_dy"])
 
+    def faint_dice_button(self, gs):
+        """The main page's dice button while it is faint: with fewer dice left than one throw
+        takes (4 dice at ×5: jx 2026-12-29) the button and its 长按自动 are pale, and the words
+        score 0.70 where they score 0.99 otherwise. The dice are at rest all the same, and that
+        is just the state a run finds that comes to collect dice: without this the main page
+        was not known ("Not on the game's main page", every step failed). Checked at the
+        words' fixed place only, from RUN_FAINT_TH on: 自动中 of a dice run and every other page
+        seen score 0.36 at most there. A long press on it starts nothing."""
+        c = fixed_places.picture_at("ZWbRun", gs, WB["run_place"], RUN_FAINT_TH)
+        return None if c is None else Point(c.x, c.y + WB["run_dy"])
+
+    def settled_faint(self, gs, hold=None):
+        """faint_dice_button once the looks have shown it faint for `hold` seconds without a
+        break (FAINT_HOLD): one look is no proof, the words fade in through the same scores
+        after a dice run was stopped or a little game was played, and are bright a second
+        later. None until then, and whenever a look shows no faint button."""
+        c = self.faint_dice_button(gs)
+        if c is None:
+            self.faint_since = None
+            return None
+        now = time.monotonic()
+        if self.faint_since is None:
+            self.faint_since = now
+        return c if now - self.faint_since >= (FAINT_HOLD if hold is None else hold) else None
+
     def in_fight(self, gs):
         """The boss fight's page is on the capture `gs`, with or without a popup on it: 回家, and
         the "?" of 基础伤害 at its place beside it (回家 alone is on a visit's page too)."""
@@ -357,6 +388,10 @@ class WorldBoss(ZoneExplore):
                         steps -= 1          # (its looks and taps are not the page's steps)
                     continue
                 self.attack = self.find_attack_button(gs)
+                if self.attack is not None:
+                    self.faint_since = None
+                    return True
+                self.attack = self.settled_faint(gs)
                 if self.attack is not None:
                     return True
                 pause(1.0)                  # (the dice button is not at rest yet)
@@ -649,6 +684,13 @@ class WorldBoss(ZoneExplore):
                         pause(1.0)          # (a banner, a page that is settling: waited for, nothing is tapped)
                     continue
                 c = self.find_attack_button(gs)
+                if c is not None:
+                    self.faint_since = None
+                elif presses == 0 and self.settled_faint(gs, FAINT_RESUME) is not None:
+                    log("The dice button is faint: fewer dice are left than one throw takes; the dice run is not "
+                        "started (a press would only open 更多骰子)")
+                    self.dice_settled()
+                    return False
                 if c is None:
                     pause(1.0)              # (长按自动 is not on the button yet)
                     continue

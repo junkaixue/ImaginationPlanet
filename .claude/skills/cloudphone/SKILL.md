@@ -105,6 +105,11 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- The main page's dice button is faint when fewer dice are left than one throw takes (4 dice at ×5: jx
+  2026-12-29): its 长按自动 then scores 0.70, not 0.99, so the scripts did not know the main page ("Not on
+  the game's main page", in 23 s, with the plain main page on screen). `faint_dice_button` checks the words
+  at their fixed place from 0.6 on (自动中 and other pages: 0.36 at most); a dice run is not started on a
+  faint button. A run that comes to collect dice finds exactly this state.
 - A task that repeats by an interval, not by the clock: `"every": minutes` in its scripts.json entry (星域收骰子,
   `realm_dice`, 810: 梦幻星域's factories make dice in 13 h 29 min; the user: "不是固定时间点而是固定时间
   duration之后"). Each time it ends by itself, run by its slot or started by hand, the supervisor sets its

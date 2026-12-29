@@ -657,6 +657,34 @@ check("--start-dice: with the step done the dice button is pressed, though no di
       (ending(True), ending(False), ending(True, dry=True), ending(True, done=False)),
       ((0, [(246, 742, 1500)], []), (0, [], []), (0, [], []), (1, [], [])))
 
+# ---- the main page with fewer dice than a throw takes: the dice button is faint
+if have("main_few"):
+    reads = []
+    for page in ("main_few", MAIN, RUN, VISIT):
+        gs = s.show(page)
+        reads.append((s.find_attack_button(gs) is not None, s.faint_dice_button(gs) is not None))
+    gs = s.show("main_few")
+    check("the faint dice button (4 dice at ×5): 长按自动 is not found as usual, but is there at its place; a dice run's 自动中 and a visit's button are not it",
+          (reads, s.on_main(gs), near([s.faint_dice_button(gs)], 246, 743.5, 2)),
+          ([(False, True), (True, True), (False, False), (False, False)], True, True))
+    f = Film(["main_few"])
+    f.dice_was_on = True
+    f.faint_since = time.monotonic() - 1
+    held = (f.settled_faint(f.shot()[1], 5), f.settled_faint(f.shot()[1], 0.5), f.settled_faint(s.show(RUN)), f.faint_since)
+    check("... it counts as faint only once the looks have shown it so for a while without a break", (held[0], held[1] is not None, held[2], held[3]), (None, True, None, None))
+    f = Film(["main_few", MAIN], on_tap=[RUN])
+    f.dice_was_on = True
+    check("... one look at words that are still fading in is not that: the dice run that is owed is started on the bright button of the next look",
+          (f.resume_dice(), f.holds, f.dice_was_on), (True, [(246, 742, 1500)], False))
+    holds = (world_boss.FAINT_HOLD, world_boss.FAINT_RESUME)
+    world_boss.FAINT_HOLD = world_boss.FAINT_RESUME = 0
+    f = Film(["main_few"])
+    check("... the way to the main page takes a button that stays faint for the dice at rest, without a tap", (f.reach_main(), f.taps, f.holds), (True, [], []))
+    f = Film(["main_few"])
+    f.dice_was_on = True
+    check("... and a dice run that is owed is not started on it: no press (it would only open 更多骰子)", (f.resume_dice(), f.holds, f.taps, f.dice_was_on), (False, [], [], False))
+    world_boss.FAINT_HOLD, world_boss.FAINT_RESUME = holds
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
