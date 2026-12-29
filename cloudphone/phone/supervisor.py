@@ -99,6 +99,8 @@ SCHEDULE_WINDOW = 2 * 3600          # a slot whose time passed while it could no
                                     # script that is not restarted at work, the service down) still runs within
                                     # so long; after that it is left out for the day
 SCHEDULE_SLOTS, SCHEDULE_TASKS = 12, 8      # slots at most, and tasks in one
+INTERVAL_RETRY = 15 * 60            # a task that repeats by an interval (its "every" in the list) and failed runs
+INTERVAL_RETRIES = 4                # again this soon, so many times in a row; then at its interval again
 CHAIN_IDLE = 1800                   # a slot whose tasks are not done but of which nothing has run for so long
                                     # is given up (it must not keep the later slots waiting for good). More
                                     # than start_retrying's waits together: a task that is being brought back
@@ -583,7 +585,7 @@ class Supervisor:
             if gen != self.gen or self.stopping:
                 return              # replaced or stopped on purpose
             self.last_exit, self.proc = code, None
-            sid = self.script["id"]
+            sid, script = self.script["id"], self.script
             over = code == 0 or not self.restartable(self.script)
             if over:
                 log(f"{sid} ended (exit {code}); not started again")
@@ -595,11 +597,18 @@ class Supervisor:
                     log(f"{sid} failed (exit {code}); {MAX_RESTARTS} restarts this hour already: left stopped")
                 else:
                     self.restarts.append(now)
-            if over and (self.chain is None or self.chain.get("gen") != gen):
+            alone = over and (self.chain is None or self.chain.get("gen") != gen)
+            if alone:
                 if self.chain is not None:  # (not the slot's task: the script before it, which ended by itself
                     self.chain["backs"] = [b for b in self.chain["backs"] if b != sid]  # as the slot began)
                 self.save_state(None)
-                return
+        if over:
+            try:
+                self.interval_done(script, code, by_hand=alone)
+            except Exception as e:  # (the schedule's file: the task's end is dealt with all the same)
+                log(f"schedule: {sid}'s next time was not set ({type(e).__name__}: {e})")
+        if alone:
+            return
         if over:
             self.chain_next()       # (a timed slot's task: its next one, or what ran before the slot)
             return
@@ -642,6 +651,90 @@ class Supervisor:
     # A task's exit status does not count: the next task runs whatever it was (the day's routine
     # ends with 1 when one step was not done); a task that must not run on what the one before it
     # left says so itself (the routine does not run on a game that was not started anew today).
+    #
+    # A task may repeat by an interval instead: "every": minutes in its entry of the list (星域's
+    # products take 13 h 29 min: nothing at a fixed time of day fits them, the user's words: "不是
+    # 固定时间点而是固定时间duration之后"). A slot with such a task is an interval slot ("every" and
+    # "at", the epoch of its next run, in SCHEDULE; "time" is kept as Beijing's clock at that
+    # moment, which is what the panel shows). It runs when "at" has come, on any day and however
+    # late (nothing is written off), and each time its task ends by itself, started by the slot or
+    # by hand, "at" becomes that moment plus the interval: after a failure (exit not 0, or a slot
+    # that could not start it) INTERVAL_RETRY, INTERVAL_RETRIES times in a row at most. A start
+    # by hand of a task without such a slot makes one: 开始 collects now and sets the clock for
+    # the next time. A run that was stopped by hand sets nothing; one that a slot began and that
+    # was cut off by nothing of the user's (the service started again: "began" was still in the
+    # slot) comes again after INTERVAL_RETRY. Such a task has a slot to itself (a save that puts
+    # it beside others is refused): the slot's time and its retries are this one task's.
+    # Another task that collects the same products does not move the slot (the day's routine has
+    # the produce step too): it can take ripe products only once the slot is due, and the slot,
+    # which then runs right behind it, sets its time anew within minutes of that collection.
+    @staticmethod
+    def every_of(script):
+        """The interval (minutes) of a script of the list that repeats by one, else 0."""
+        every = script.get("every") if isinstance(script, dict) else None
+        return every if isinstance(every, int) and not isinstance(every, bool) and 10 <= every <= 7 * 1440 else 0
+
+    @staticmethod
+    def set_at(slot, at):
+        """An interval slot's next run: the epoch, and Beijing's clock then for the panel."""
+        slot["at"] = int(at)
+        slot["time"] = time.strftime("%H:%M", time.gmtime(int(at) + BEIJING))
+
+    def next_at(self, seconds, now):
+        """The next moment after `now` at which Beijing's clock reads `seconds` after 0:00."""
+        return self.newest(seconds, now) + 86400
+
+    def interval_done(self, script, code, by_hand=True):
+        """A script ended by itself (exit `code`; -1: a slot could not start it): when it repeats
+        by an interval, its slot's next run is that long from now (see above). `by_hand`: it
+        was started by hand, which makes it a slot when it has none; a run that a slot began
+        makes none (the slot was deleted while its task ran: the user's word for no more)."""
+        every = self.every_of(script)
+        if not every:
+            return
+        now = time.time()
+        with self.sched_lock:
+            data = self.read_schedule()
+            slot = next((x for x in data["slots"] if x.get("every") and script["id"] in x["tasks"]), None)
+            if slot is None and not by_hand:
+                log(f"schedule: {script['id']} ended, and its slot is gone: no next run is set")
+                return
+            if slot is None:
+                if len(data["slots"]) >= SCHEDULE_SLOTS:
+                    log(f"schedule: {script['id']} repeats every {every} min, but there are {SCHEDULE_SLOTS} slots "
+                        f"already: no slot was made for it")
+                    return
+                slot = {"id": data["next"], "on": True, "tasks": [script["id"]], "every": every}
+                data["next"] += 1
+                data["slots"].append(slot)
+            tries = 0 if code == 0 else slot.get("tries", 0) + 1
+            again = code != 0 and tries <= INTERVAL_RETRIES
+            if not again:
+                tries = 0
+            self.set_at(slot, now + (INTERVAL_RETRY if again else slot["every"] * 60))
+            slot.update(tries=tries, fired=now)
+            slot.pop("began", None)
+            self.write_schedule(data)
+            log(f"schedule: {script['id']} ended (exit {code}): its slot {slot['id']} runs next at {slot['time']}"
+                + (f" (a failure: again in {INTERVAL_RETRY // 60} min, try {tries} of {INTERVAL_RETRIES})" if again
+                   else f" (in {slot['every']} min)") + ("" if slot.get("on") else "; the slot is switched off"))
+
+    def interval_cut(self, slot_id, failed):
+        """An interval slot's run did not come to its end (hold no sched_lock). `failed`: by no
+        word of the user's (it could not go on, the service was started again): it runs again
+        after INTERVAL_RETRY; else (停止, another start by hand) its next run stays a whole
+        interval away, as it was set when the run began."""
+        with self.sched_lock:
+            data = self.read_schedule()
+            for slot in data["slots"]:
+                if slot.get("every") and "began" in slot and slot_id in (None, slot["id"]):
+                    slot.pop("began")
+                    if failed:
+                        self.set_at(slot, time.time() + INTERVAL_RETRY)
+                        log(f"schedule: the run of slot {slot['id']} ({','.join(slot['tasks'])}) did not come to "
+                            f"its end: again at {slot['time']}")
+                    self.write_schedule(data)
+
     @staticmethod
     def clock(text):
         """The seconds after 0:00 of a time of day "H:MM" or "HH:MM", or None."""
@@ -700,6 +793,9 @@ class Supervisor:
                 x["days"] = days
             else:
                 x.pop("days", None)
+            if not (self.every_of(x) and isinstance(x.get("at"), (int, float)) and not isinstance(x.get("at"), bool)):
+                x.pop("every", None)        # (no interval slot, or not a whole one: a slot by the clock)
+                x.pop("at", None)
         nxt = data.get("next") if isinstance(data, dict) else None
         return {"next": max([nxt if isinstance(nxt, int) else 1] + [x["id"] + 1 for x in slots]), "slots": slots}
 
@@ -721,7 +817,7 @@ class Supervisor:
         return {"now": time.strftime("%H:%M", time.gmtime(time.time() + BEIJING)),
                 "window": SCHEDULE_WINDOW // 60,
                 "slots": [{"id": x["id"], "time": x["time"], "tasks": x["tasks"], "on": bool(x.get("on")),
-                           "days": x.get("days", []),
+                           "days": x.get("days", []), "every": x.get("every", 0), "at": x.get("at"),
                            "names": [names.get(t, f"{t}（列表里没有了）") for t in x["tasks"]]}
                           for x in sorted(slots, key=lambda x: (self.clock(x["time"]), x["id"]))]}
 
@@ -732,7 +828,8 @@ class Supervisor:
         to 7 by Beijing's calendar; "all" (and all seven) is every day; a save without them
         leaves an old slot's days as they are. A slot that was saved, switched on or given
         other days runs from its next time on, not for a time that passed before."""
-        known = {x["id"] for x in self.scripts()}
+        listed = {x["id"]: x for x in self.scripts()}
+        known = set(listed)
         which = None if days is None else self.days_of(days)
         if days is not None and which is None:
             return "星期要写成 1 到 7（1 是周一，7 是周日），用逗号隔开；all 是每天"
@@ -746,7 +843,7 @@ class Supervisor:
             if op == "delete" and slot is not None:
                 data["slots"].remove(slot)
             elif op == "on" and slot is not None and on in ("0", "1"):
-                slot["on"], slot["fired"] = on == "1", time.time()
+                slot["on"], slot["fired"] = on == "1", time.time()  # (an interval slot that is due runs now: its "at")
             elif op == "days" and slot is not None and which is not None:
                 slot["fired"] = time.time()
             elif op == "save":
@@ -761,15 +858,30 @@ class Supervisor:
                 missing = [t for t in ids if t not in known]
                 if missing:
                     return f"脚本列表里没有: {', '.join(missing)}"
+                lone = next((t for t in ids if self.every_of(listed[t])), None)
+                if lone is not None and len(ids) > 1:
+                    return f"「{listed[lone].get('name', lone)}」按间隔重复，要单独放一个时段，不能和别的任务排在一起"
                 if slot is None:
                     if len(data["slots"]) >= SCHEDULE_SLOTS:
                         return f"最多 {SCHEDULE_SLOTS} 个时段"
                     slot = {"id": data["next"], "on": True}
                     data["next"] += 1
                     data["slots"].append(slot)
-                slot.update(time=f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}", tasks=ids, fired=time.time())
+                clock = f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}"
+                kept = slot.get("every") and slot.get("time") == clock and slot.get("tasks") == ids
+                slot.update(time=clock, tasks=ids, fired=time.time())
                 if on in ("0", "1"):
                     slot["on"] = on == "1"
+                every = self.every_of(listed[ids[0]])
+                if every and kept:          # (saved as it was: its next run stays, also one that is due now)
+                    slot.update(every=every)
+                elif every:                 # (a task that repeats by an interval: first at this time, then by it)
+                    slot.update(every=every, tries=0)
+                    slot.pop("began", None)
+                    self.set_at(slot, self.next_at(seconds, time.time()))
+                else:
+                    for key in ("every", "at", "tries", "began"):
+                        slot.pop(key, None)
             else:
                 return "op 要是 save、on（带 id 和 on=0|1）、days（带 id 和 days）或 delete（带 id）"
             if which is not None and op != "delete":
@@ -779,7 +891,8 @@ class Supervisor:
                     slot.pop("days", None)
             self.write_schedule(data)
             log(f"schedule: {op} {slot['id']}: {slot['time']} {','.join(slot['tasks'])} "
-                f"({'on' if slot.get('on') else 'off'}, {self.days_text(slot.get('days'))})")
+                f"({'on' if slot.get('on') else 'off'}, "
+                + (f"then every {slot['every']} min" if slot.get("every") else self.days_text(slot.get("days"))) + ")")
         return "ok"
 
     def due_slot(self, mark=False):
@@ -795,6 +908,10 @@ class Supervisor:
                     slot["fired"], changed = now, True
                 if not slot.get("on"):
                     continue
+                if slot.get("every"):       # (by its interval: due from "at" on, on any day, however late)
+                    if slot["at"] <= now and (best is None or slot["at"] < best[0]):
+                        best = (slot["at"], slot)
+                    continue
                 t = self.newest(self.clock(slot["time"]), now)
                 if t <= slot["fired"]:
                     continue
@@ -808,14 +925,25 @@ class Supervisor:
                     best = (t, slot)
             if best is not None and mark:
                 best[1]["fired"], changed = best[0], True
+                if best[1].get("every"):    # (not due again while its task runs; the task's end sets the real time)
+                    best = (best[0], dict(best[1]))
+                    live = next(x for x in data["slots"] if x["id"] == best[1]["id"])
+                    live.update(fired=now, began=now)
+                    self.set_at(live, now + live["every"] * 60)
             if changed:
                 self.write_schedule(data)
             return dict(best[1], due=best[0]) if best is not None else None
 
-    def drop_chain(self, why):
+    def drop_chain(self, why, failed=False):
         """The slot at work is given up (hold self.lock): its tasks that are still to come do
-        not run, and what ran before it is not brought back."""
+        not run, and what ran before it is not brought back. `failed`: not by the user's word
+        (for an interval slot: see interval_cut)."""
         chain, self.chain = self.chain, None
+        if chain is not None and chain["slot"] is not None:
+            try:
+                self.interval_cut(chain["slot"], failed)
+            except Exception as e:
+                log(f"schedule: {type(e).__name__}: {e}")
         if chain is not None:
             rest = chain["tasks"][chain["next"]:]
             log(f"schedule: the slot{' of ' + chain['time'] if chain['time'] else ''} is given up ({why})"
@@ -859,6 +987,10 @@ class Supervisor:
                 if res == "ok":
                     return
                 log(f"schedule: {sid} was not started: {res}")
+                try:                        # (one that repeats by an interval: again soon, not an interval later)
+                    self.interval_done(self.find(sid), -1, by_hand=False)
+                except Exception as e:
+                    log(f"schedule: {sid}'s next time was not set ({type(e).__name__}: {e})")
                 continue
             backs = chain["backs"]
             if self.begin_slot(backs):
@@ -894,7 +1026,7 @@ class Supervisor:
                 elif self.chain_idle is None:
                     self.chain_idle = time.monotonic()
                 elif time.monotonic() - self.chain_idle > CHAIN_IDLE:
-                    self.drop_chain(f"none of its tasks has run for {CHAIN_IDLE // 60} min")
+                    self.drop_chain(f"none of its tasks has run for {CHAIN_IDLE // 60} min", failed=True)
                 if not (running and not stopping and chain["next"] >= len(chain["tasks"])
                         and script["id"] == chain.get("sid") and self.restartable(script)):
                     return                  # (its tasks are not done: a slot that is due waits)
@@ -1744,6 +1876,10 @@ def main():
 
     def startup():
         try:
+            try:                            # (an interval slot whose run the service's own restart cut off)
+                SUP.interval_cut(None, failed=True)
+            except Exception as e:
+                log(f"schedule: {type(e).__name__}: {e}")
             resume_saved()
         finally:
             SUP.ready.set()                 # (the schedule: only now, not across what is resumed here)

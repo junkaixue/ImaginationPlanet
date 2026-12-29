@@ -32,6 +32,8 @@
    "args": ["daily_tasks.py"], "restart": false},
   {"group": "日常", "id": "fuel", "name": "燃料补给（领骰子，11:30 和 18:30 以后）",
    "args": ["daily_tasks.py", "--only", "fuel", "--any-game"], "restart": false},
+  {"group": "日常", "id": "realm_dice", "name": "星域收骰子（一键领取并生产，然后开骰子；每13.5小时自动再收）",
+   "args": ["daily_tasks.py", "--only", "produce", "--any-game", "--start-dice"], "restart": false, "every": 810},
   {"group": "日常", "id": "daily_dry", "name": "每日任务 试跑(只看不点)",
    "args": ["daily_tasks.py", "--dry", "--debug-shots"]}
 ]

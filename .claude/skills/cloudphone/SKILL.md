@@ -68,7 +68,7 @@ debugging on in the phone's 开发者选项.
   installs a changed `panel.apk` on the phone by itself. Keep the supervisor's replies readable
   by older panels (and scripts.json by older supervisors): add fields, do not reshape.
 - New script entry for the panel: add a line to `cloudphone/phone/scripts.json`, a flat list
-  `[{"group", "id", "name", "args", "restart"?, "input"?}]` (flat so that every supervisor and panel
+  `[{"group", "id", "name", "args", "restart"?, "input"?, "every"?}]` (flat so that every supervisor and panel
   version reads it; ids unique across the file; dry runs are never restarted). `"input": {"arg",
   "key", "kind"}`: the user gives a value at the start that replaces `args[arg]` (kind `fleets`: the
   ordered mode's fleet order, picked in the panel by tapping the five fleets big ship first, since
@@ -105,6 +105,13 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- A task that repeats by an interval, not by the clock: `"every": minutes` in its scripts.json entry (星域收骰子,
+  `realm_dice`, 810: 梦幻星域's factories make dice in 13 h 29 min; the user: "不是固定时间点而是固定时间
+  duration之后"). Each time it ends by itself, run by its slot or started by hand, the supervisor sets its
+  slot's next run to that moment plus the interval (`interval_done`; the slot is made when there is none;
+  `at` in schedule.json is the epoch, `time` follows it for the panel). A failed run comes again after
+  15 min, four times in a row at most; a run stopped by hand sets nothing. To move the next run: save the
+  slot with another time (`cp.sh schedule` or the panel's 定时); it still repeats by the interval after it.
 - Fixed places (the user's rule of 2026-12-29 for everything in the panel but 星际探险, whose map is
   about to be replaced: "很多按钮是固定坐标 ... 截图为验证，而不是去判断位置"): `fixed_places.py` stands
   between world_boss.py / arena_fight.py / daily_tasks.py and common.py's matching. A picture

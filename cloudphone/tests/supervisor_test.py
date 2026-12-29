@@ -38,7 +38,10 @@ def make_home():
         "import signal, sys, time\nsignal.signal(signal.SIGTERM, lambda *a: sys.exit(143))\ntime.sleep(600)\n")
     open(f"{home}/app/quick.py", "w").write(
         "import os, time\nopen('next.log', 'a').write(os.environ.get('IP_SLOT_NEXT', '-') + '\\n')\ntime.sleep(1.5)\n")
-    json.dump([{"group": "t", "id": "loop", "name": "loop", "args": ["loop.py"]},
+    open(f"{home}/app/fail.py", "w").write("import sys, time\ntime.sleep(0.5)\nsys.exit(1)\n")
+    json.dump([{"group": "t", "id": "qe", "name": "quick, every half hour", "args": ["quick.py"], "restart": False, "every": 30},
+               {"group": "t", "id": "qf", "name": "fails, every half hour", "args": ["fail.py"], "restart": False, "every": 30},
+               {"group": "t", "id": "loop", "name": "loop", "args": ["loop.py"]},
                {"group": "t", "id": "loop2", "name": "loop two", "args": ["loop.py"]},
                {"group": "t", "id": "once", "name": "once", "args": ["loop.py"], "restart": False},
                {"group": "t", "id": "dry", "name": "dry", "args": ["loop.py", "--dry"]},
@@ -285,6 +288,87 @@ try:
           and SUP.chain["backs"] == [] and running() is None)
     with SUP.lock:
         SUP.chain = None
+    clear()
+
+    # 5b. tasks that repeat by an interval ("every" in the list: minutes)
+    slot_of = lambda task: next((x for x in sched()["slots"] if task in x["tasks"]), None)
+    about = lambda at, seconds: abs(at - (time.time() + seconds)) < 15
+    clock_at = lambda at: time.strftime("%H:%M", time.gmtime(at + BJ))
+    check("the interval of a task is read from the list (minutes; none without one, or with one that is no number of them)",
+          [SUP.every_of(x) for x in ({"every": 30}, {"every": 810}, {}, {"every": "30"}, {"every": 5}, {"every": True}, None)]
+          == [30, 810, 0, 0, 0, 0, 0])
+    SUP.start("qe")
+    check("a task with an interval that was started by hand and ended gets a slot: its next run that long after its end",
+          until(lambda: running() is None and slot_of("qe") is not None)
+          and slot_of("qe")["every"] == 30 and slot_of("qe")["on"] is True and about(slot_of("qe")["at"], 1800)
+          and slot_of("qe")["time"] == clock_at(slot_of("qe")["at"]) and slot_of("qe")["tasks"] == ["qe"])
+    view = SUP.schedule_view()["slots"][0]
+    check("... the panel is told its interval and its next run beside the clock time", view["every"] == 30 and view["at"] == slot_of("qe")["at"])
+    SUP.schedule_tick()
+    check("... and it is not due before that", running() is None and SUP.due_slot() is None)
+    data = sched()
+    data["slots"][0].update(at=int(time.time()) - 7200 - 86400, days=[SUP.weekday(time.time()) % 7 + 1])
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    SUP.schedule_tick()
+    first = slot_of("qe")["at"]
+    check("an interval slot whose time has come runs, however late and whatever its days; while its task runs it is not due again",
+          running() == "qe" and about(first, 1800) and SUP.due_slot() is None)
+    check("... and the task's end sets its next run anew", until(lambda: running() is None and SUP.chain is None)
+          and about(slot_of("qe")["at"], 1800) and slot_of("qe")["at"] >= first and len(sched()["slots"]) == 1)
+    sid = slot_of("qe")["id"]
+    check("an interval slot saved with a time: first then, by the interval afterwards",
+          SUP.schedule_edit("save", sid, hhmm(120), "qe") == "ok" and slot_of("qe")["every"] == 30
+          and 0 < slot_of("qe")["at"] - time.time() <= 86400 and clock_at(slot_of("qe")["at"]) == hhmm(120))
+    data = sched()
+    data["slots"][0].update(at=int(time.time()) - 600, on=False)
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    late = sched()["slots"][0]["at"]
+    check("... saved again as it is, its next run stays (also one that is due); switched off it is not due; switched on "
+          "again it is, at once (what it collects is waiting: no day's wait for its clock time to come round)",
+          SUP.schedule_edit("save", sid, slot_of("qe")["time"], "qe") == "ok" and slot_of("qe")["at"] == late
+          and SUP.due_slot() is None and SUP.schedule_edit("on", sid, on="1") == "ok" and slot_of("qe")["at"] == late
+          and (SUP.due_slot() or {}).get("id") == sid)
+    check("a task that repeats by an interval has a slot to itself: a save that puts it beside others is refused",
+          SUP.schedule_edit("save", None, "0:05", "qe,q1") != "ok" and SUP.schedule_edit("save", sid, "0:05", "q1,qe") != "ok"
+          and len(sched()["slots"]) == 1 and slot_of("qe")["tasks"] == ["qe"])
+    SUP.schedule_tick()
+    began = slot_of("qe").get("began")
+    SUP.schedule_edit("delete", sid)
+    check("a slot that is deleted while its task runs does not come back when the task ends",
+          began is not None and running() == "qe" and until(lambda: running() is None and SUP.chain is None)
+          and (time.sleep(0.5) or True) and sched()["slots"] == [])
+    SUP.schedule_edit("save", None, hhmm(120), "qe")
+    sid = slot_of("qe")["id"]
+    data = sched()
+    data["slots"][0].update(began=int(time.time()) - 60)
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    SUP.interval_cut(None, failed=True)
+    check("an interval slot whose run was cut off by the service's own restart (it had begun, and never ended) runs again soon",
+          "began" not in slot_of("qe") and about(slot_of("qe")["at"], mod.INTERVAL_RETRY))
+    data = sched()
+    data["slots"][0].update(began=int(time.time()) - 60, at=int(time.time()) + 40000)
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    SUP.interval_cut(sid, failed=False)
+    check("... one that was stopped by hand does not: its next run stays an interval away",
+          "began" not in slot_of("qe") and about(slot_of("qe")["at"], 40000))
+    check("... saved with tasks that have no interval it is a slot by the clock again",
+          SUP.schedule_edit("save", sid, "0:05", "q1") == "ok" and "every" not in sched()["slots"][0] and "at" not in sched()["slots"][0])
+    clear()
+    SUP.start("qf")
+    check("a task with an interval that failed runs again soon (not a whole interval later), and its tries are counted",
+          until(lambda: running() is None and slot_of("qf") is not None) and about(slot_of("qf")["at"], mod.INTERVAL_RETRY)
+          and slot_of("qf")["tries"] == 1)
+    data = sched()
+    data["slots"][0]["tries"] = mod.INTERVAL_RETRIES
+    json.dump(data, open(f"{home}/schedule.json", "w"))
+    SUP.start("qf")
+    check("... after its last try in a row, at its interval again", until(lambda: running() is None and slot_of("qf")["tries"] == 0)
+          and about(slot_of("qf")["at"], 1800))
+    clear()
+    SUP.start("qe")
+    SUP.stop()
+    time.sleep(1)
+    check("a task with an interval that was stopped by hand sets no next run", slot_of("qe") is None)
     clear()
 finally:
     SUP.stop()

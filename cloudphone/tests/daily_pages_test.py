@@ -645,6 +645,18 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     dt.save_state = saved
     dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT = waits
 
+# ---- 星域收骰子: after its step the dice run is started, was it on before or not (--start-dice)
+def ending(start_dice, dry=False, done=True):
+    f = Film([MAIN], on_tap=[RUN])
+    f.steps, f.any_game, f.start_dice, f.dry_run = ("produce",), True, start_dice, dry
+    f.fights = f.wins = f.paid_refreshes = 0
+    f.one_step = lambda name: done
+    return f.steps_run(), f.holds, f.taps
+check("--start-dice: with the step done the dice button is pressed, though no dice run was on before; "
+      "not without the option, not in a dry run, not after a step that was not done",
+      (ending(True), ending(False), ending(True, dry=True), ending(True, done=False)),
+      ((0, [(246, 742, 1500)], []), (0, [], []), (0, [], []), (1, [], [])))
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:

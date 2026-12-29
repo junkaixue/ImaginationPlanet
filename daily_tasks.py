@@ -89,6 +89,10 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             Beijing's clock. A card's button, at a fixed place: 未解锁 outside its hours, 领取 on
             yellow in them (tapped), 已领取 afterwards. A run outside the hours finds nothing to
             take; the list has this step as an entry of its own, for a timed slot in the hours.
+            The list has 星域收骰子 as an entry of its own (--only produce --any-game --start-dice):
+            the factories' products are dice and take 13 h 29 min, so the entry repeats by an
+            interval ("every": 810 minutes in the list; the supervisor times it anew from each
+            run's end), and after the step the dice run is started, was it on before or not.
     stone   猫神符石 (main page, top row). Its buttons never move: each is tapped at its fixed
             place and the capture only tells which page is open (the user's rule). 一键合成 ->
             the level list -> 9级及以下 -> 确定, again and again: the dialog closes when stones were
@@ -535,11 +539,13 @@ def second_span(rank, top):
 
 class DailyTasks(ArenaFight):
     resumes = True                  # (ArenaFight's own runs do not start a dice run again; these do)
+    start_dice = False              # (--start-dice: see steps_run)
 
     def __init__(self, dry_run=False, steps=STEPS, arena_refreshes=ARENA_REFRESHES, arena_lead=ARENA_LEAD,
-                 any_game=False):
+                 any_game=False, start_dice=False):
         self.steps = tuple(steps)
         self.any_game = any_game        # --any-game: also on a game that runs since before 0:00 (see run)
+        self.start_dice = start_dice    # --start-dice: the dice run is started after the steps, was it on or not
         self.arena_lead = arena_lead
         self.ahead = None               # as the first: our points over the second's at the last look (None: not the first)
         self.fought_rows = []           # where on the list (y) the rows fought since its last refresh are
@@ -4087,6 +4093,12 @@ class DailyTasks(ArenaFight):
                 except (PlayedElsewhere, AdbLost) as e:
                     log(f"The way back to the main page was cut off ({e})")
                     break
+        if self.start_dice and not self.dry_run and not self.stop_requested and results and all(results.values()):
+            # 星域收骰子 (the list's entry: produce, then the dice): what was collected is thrown, so the
+            # dice run is started as one that this run had ended. Not after a step that was not done
+            # (nothing was collected: a dice run that was off stays off), and a dry run only brings
+            # back its own
+            self.owe_dice()
         self.resume_dice()
         skipped = [n for n in self.steps if n not in results]
         log("Daily tasks: " + ", ".join(f"{n} {'ok' if ok else 'NOT DONE'}" for n, ok in results.items())
@@ -4107,7 +4119,7 @@ def main(args):
     use_device(device)                      # before DailyTasks: it keeps pyautogui.screenshot
     time.sleep(args.delay)
     tasks = DailyTasks(dry_run=args.dry, steps=args.only or STEPS, arena_refreshes=args.arena_refreshes,
-                       arena_lead=args.arena_lead, any_game=args.any_game)
+                       arena_lead=args.arena_lead, any_game=args.any_game, start_dice=args.start_dice)
     try:
         status = tasks.run()
     finally:
@@ -4146,6 +4158,9 @@ if __name__ == "__main__":
     parser.add_argument("--any-game", action="store_true",
                         help="run also on a game that was started before 0:00 Beijing time of today (it shows the "
                              "day before until it is restarted, and without this the routine does not run on it)")
+    parser.add_argument("--start-dice", action="store_true",
+                        help="after the steps, start the game's dice run (a long press on the dice button of the main "
+                             "page) also when none was on before: for the list's 星域收骰子, which collects dice")
     parser.add_argument("--debug-shots", action="store_true", help="save pages to pics/<platform>/zone/debug/")
     args = parser.parse_args()
     if not args.adb:
