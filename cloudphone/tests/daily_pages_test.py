@@ -486,6 +486,10 @@ class Film(Screen):
 
 dt.pause = world_boss.pause = zone_explore.pause = lambda seconds: None
 world_boss.DICE_RESUME_WAIT = 0
+world_boss.DICE_GUARD = world_boss.DICE_GUARD_AFTER = 0     # (a dice run that is on again is not looked at any longer, but in the checks of that)
+OFFER = [False]                         # (the day's offer is done with: kept here, not in the temp folder's file)
+world_boss.offer_done = lambda: OFFER[0]
+world_boss.set_offer_done = lambda: OFFER.__setitem__(0, True)
 zone_explore.DICE_STOP_WAIT = 0.5
 world_boss.DICE_MARK = os.path.join(tempfile.mkdtemp(prefix="dicemark."), "mark.json")   # (not the phone's own)
 os.environ.pop("IP_SLOT_NEXT", None)
@@ -685,6 +689,64 @@ if have("main_few"):
     check("... and a dice run that is owed is not started on it: no press (it would only open 更多骰子)", (f.resume_dice(), f.holds, f.taps, f.dice_was_on), (False, [], [], False))
     world_boss.FAINT_HOLD, world_boss.FAINT_RESUME = holds
 
+# ---- the 特惠礼包 offer: a page of its own that comes up over the dice run a moment after it began, and stops it
+if have("ad_package"):
+    wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
+    gs = s.show("ad_package")
+    event = s.board_event(gs)
+    check("the offer page is known by its line of words at its place; its way out is the blank under the prices (no price is near: the lowest ends at 735)",
+          (event is not None and [(round(p.x), round(p.y)) for p in event[0]], [s.board_event(s.show(p)) for p in (MAIN, "main_few", "stone")]),
+          ([(246, 842)], [None, None, None]))
+    f = Film(["ad_package"], on_tap=[MAIN])
+    check("a run that starts on the offer page leaves it by that spot and is on the main page", (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(246, 842)]))
+    OFFER[0] = False
+    f = Film(["ad_package"], on_tap=[MAIN])
+    f.reach_main()
+    check("... the dice run that the offer had stopped is owed to the user from then on, and the day's offer is done with", (f.dice_was_on, OFFER[0]), (True, True))
+    f = Film([VISIT, "ad_package"], on_tap=[MAIN])
+    check("over a visit's board the offer is left as well (the tap on its blank ends nothing of the visit), and the visit waited for as ever",
+          (f.wait_visit(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(246, 842)]))
+    guard, world_boss.DICE_GUARD = world_boss.DICE_GUARD, 1.5
+    OFFER[0] = False
+    f = Film([MAIN], on_tap=[RUN, RUN, "ad_package"], then=[[MAIN], [RUN]])
+    f.dice_was_on = True
+    t0 = time.monotonic()
+    check("a dice run that was started again is looked at on a day whose offer is not done with: the offer that comes up over it and stops it is left, "
+          "the dice button pressed again, and the watch is over with that",
+          (f.resume_dice(), f.holds, [(round(x), round(y)) for x, y, _ in f.taps], f.dice_was_on, OFFER[0], time.monotonic() - t0 < 1.5),
+          (True, [(246, 742, 1500)] * 2, [(246, 842)], False, True, True))
+    OFFER[0] = False
+    f = Film([MAIN], on_tap=[RUN])
+    f.dice_was_on = True
+    t0 = time.monotonic()
+    check("... with nothing coming up it is one press, the run is taken for on when the whole watch is over, and no dice run is looked at so long again that day",
+          (f.resume_dice(), f.holds, f.taps, time.monotonic() - t0 >= 1.5, OFFER[0]), (True, [(246, 742, 1500)], [], True, True))
+    f = Film([MAIN], on_tap=[RUN])
+    f.dice_was_on = True
+    t0 = time.monotonic()
+    check("... once the day's offer is done with a dice run is only seen to be on", (f.resume_dice(), f.holds, time.monotonic() - t0 < 1.0), (True, [(246, 742, 1500)], True))
+    OFFER[0] = False
+    f = Film([MAIN], on_tap=[RUN, VISIT, VISIT, MAIN], then=[[RUN]])
+    f.dice_was_on = True
+    check("... a visit within the watch gets no tap; the dice run that the game ended with it is started again on the main page that comes back",
+          (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)] * 2, []))
+    f = Film([MAIN], on_tap=[RUN, "ad_package"])
+    f.dice_was_on = True
+    OFFER[0] = False
+    f.click_ = f.click
+    def stop_then(*a, **k):
+        raise AssertionError("a tap after the stop")
+    class Stopper(Film):
+        def press_hold(self, x, y, ms, delay, what):
+            done = super().press_hold(x, y, ms, delay, what)
+            self.stop_requested = True      # (停止, as the dice run is started)
+            return done
+    f = Stopper([MAIN], on_tap=[RUN, "ad_package"])
+    f.dice_was_on = True
+    check("... a stop ends the watch: nothing more is closed or pressed", (f.resume_dice(), f.holds, f.taps), (True, [(246, 742, 1500)], []))
+    world_boss.DICE_GUARD, world_boss.GAME_WAIT = guard, wait
+    OFFER[0] = True
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
@@ -829,7 +891,8 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
     f = BossFilm([name])
     if f.board_event(f.shot()[1]) is not None:
         found.append(name)
-check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them", found, [])
+check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer page, which is one",
+      found, [os.path.join("..", "daily", "ad_package")] if have("ad_package") else [])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"

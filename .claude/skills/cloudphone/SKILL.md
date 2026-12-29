@@ -105,6 +105,20 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- The 特惠礼包 offer (jx 2026-12-30; the user: "after 12am restart, in a couple of min, ads comes can block
+  dice run"): a page of its own (three prices and 我全都要 in 点券, a countdown, no X) that the game puts over
+  the dice board within a minute or two of a dice run's start (38 s after the press that night), once or
+  more a day while its countdown runs. It stops the dice run and stays; every task then ended with "Not on
+  the game's main page". Known by its line 只能进行一次购买！ at a fixed place (`ZAdPackage`; running.py's
+  picture of it, `ZRunPackage`, scores 0.56 on the phone), left by a tap on the blank under the prices
+  (246, 842; the lowest price button ends at 735): never a tap on a price. `play_game` leaves it also for a
+  run that starts on it and over a visit's board, and the dice run it had stopped is owed to the user from
+  then on. It comes once a day, at no fixed time but within ten minutes of the dice run's start (the user):
+  `resume_dice` looks at a dice run it started for `DICE_GUARD` (600 s) on a day whose offer is not done
+  with (`offer_done`: closed by a script, or one whole watch without it), leaves the offer when it comes
+  and presses the dice button again, also after a visit within the watch ended the run; 20 s otherwise.
+  Nobody does that for a dice run the user starts by hand: the next task that runs closes it. The 星际探险
+  scripts do not know the page (left as they are: the user's word on those scripts).
 - The main page's dice button is faint when fewer dice are left than one throw takes (4 dice at ×5: jx
   2026-12-29): its 长按自动 then scores 0.70, not 0.99, so the scripts did not know the main page ("Not on
   the game's main page", in 23 s, with the plain main page on screen). `faint_dice_button` checks the words

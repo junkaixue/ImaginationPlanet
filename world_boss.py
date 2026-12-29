@@ -77,6 +77,8 @@ WB = {
                                         # that go by it while something covers its words:
     "guess_dx": 50.0,                   # 骇客任务's two choices, this far left and right of it (running.py's guess)
     "package_dy": 100.0,                # a spot beside 特惠礼包, this far under it (running.py's way out of PKG)
+    "offer_line": (242.0, 189.5),       # the 特惠礼包 offer page: where its "只能进行一次购买！" is ...
+    "offer_blank": (246.0, 842.0),      # ... and a blank spot under its prices (the lowest, 我全都要, ends at 735)
     "zone_back_dx": -28.0, "zone_back_dy": 789.3,   # "<" of the 星际探险 map, from its ZBase icon
     "go_dx": 69.0, "go_dy": 63.0,       # "立即前往" of the 世界BOSS row, from the row's "世界BOSS"
     "gift_dx": -82.0, "gift_dy": -125.0,    # the gift box (the right end of 造成伤害), from the dice button
@@ -96,6 +98,15 @@ SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its pic
 BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
 CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
+OFFER_TH = 0.9              # the offer page's line of words, at its place (1.0 there; 0.33 at most on other pages)
+OFFER_WHAT = "beside the 特惠礼包 offer (the blank under its prices: nothing is bought)"
+DICE_GUARD = 600            # seconds a dice run that was just started is looked at, on a day whose 特惠礼包 offer was
+                            # not dealt with yet: it comes once a day, at no fixed time but within ten minutes
+                            # (the user's words, 2026-12-30; that night 38 s after the press), and stops the run
+DICE_GUARD_AFTER = 20       # ... and once the day's offer is done with: only that the press held
+DICE_GUARD_POLL = 8         # seconds from one of those looks to the next
+DICE_GUARD_PRESSES = 8      # presses on the dice button within one such watch (a visit ends the run as well)
+OFFER_MARK = os.path.join(tempfile.gettempdir(), "ip_offer_day.json")   # {"day": the game's day whose offer is done with}
 RUN_FAINT_TH = 0.6          # 长按自动 on a faint dice button, at its place (0.70 there; 0.36 at most for anything else)
 FAINT_HOLD = 2.5            # seconds of looks in a row the button has to stay faint to count as that: 长按自动 also
                             # passes through these scores for a moment as it fades in after a dice run was stopped
@@ -165,6 +176,24 @@ def dice_mark(now=None):
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return 0 <= (time.time() if now is None else now) - at <= DICE_MARK_AGE
+
+
+def offer_done():
+    """The day's 特惠礼包 offer is done with (OFFER_MARK): a script closed it, or looked at a dice
+    run for DICE_GUARD without it coming (the user closed it, or it does not come today)."""
+    try:
+        with open(OFFER_MARK, encoding="utf-8") as f:
+            return json.load(f)["day"] == time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def set_offer_done():
+    try:
+        with open(OFFER_MARK, "w", encoding="utf-8") as f:
+            json.dump({"day": time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))}, f)
+    except OSError as e:
+        log(f"The day's offer could not be written down as done with ({e}): the next dice run is looked at as long again")
 
 
 def set_dice_mark(owed):
@@ -476,6 +505,8 @@ class WorldBoss(ZoneExplore):
                     self.ground = "main"
                     return True
                 continue
+            elif self.play_game(gs, events=True) == "tap":
+                continue                    # (the 特惠礼包 offer over the visit: only that is tapped there, see play_game)
             if not self.nap(VISIT_POLL):
                 break
         if not self.stop_requested:
@@ -559,6 +590,12 @@ class WorldBoss(ZoneExplore):
 
     def board_event_on(self, gs):
         dice = Point(*WB["dice"])
+        # the 特惠礼包 offer as the phone shows it (jx 2026-12-30: a page of its own, three prices and 我全都要
+        # in 点券, no X; running.py's picture of it scores 0.56 here). It comes by itself a moment after a
+        # dice run began, stops the run and stays: every task then failed on a page it did not know. Known
+        # by its line of words at its fixed place; left by a tap on the blank under the prices
+        if fixed_places.picture_at("ZAdPackage", gs, WB["offer_line"], OFFER_TH) is not None:
+            return [Point(*WB["offer_blank"])], OFFER_WHAT
         if self.visible("ZRunGuess", gs, RUN_TH):
             return ([Point(dice.x - WB["guess_dx"], dice.y), Point(dice.x + WB["guess_dx"], dice.y)],
                     "骇客任务 (猜引力签): beside the dice button")
@@ -602,10 +639,13 @@ class WorldBoss(ZoneExplore):
                     self.game_seen = self.game_kind = None
                 return None
             kind, (taps, what) = "event", event
-        if self.ground == "visit":
+        offer = kind == "event" and what is OFFER_WHAT
+        if self.ground == "visit" and not offer:
             return "visit"
-        if kind == "event" and self.ground != "main":
+        if kind == "event" and self.ground != "main" and not offer:
             return None
+        # (the offer is a page of its own, not the board's: it is left also by a run that starts on it, and
+        # over a visit's board, where the tap on its blank ends nothing of the visit)
         now = time.monotonic()
         if self.game_seen is None or self.game_kind != kind or now - self.game_last > GAME_GAP:
             self.game_seen, self.game_kind, self.game_taps = now, kind, 0
@@ -616,6 +656,11 @@ class WorldBoss(ZoneExplore):
         c = taps[self.game_taps % len(taps)]
         self.game_taps += 1
         self.click(c.x, c.y, 2.0, what, force=True)
+        if offer:
+            # (it comes over a dice run and stops it: the run is the user's to have again when this run's
+            # work is done, also when it was stopped before this run began; and the day's one is done with)
+            self.owe_dice()
+            set_offer_done()
         return "tap"
 
     def way_home(self, gs):
@@ -623,8 +668,11 @@ class WorldBoss(ZoneExplore):
         this script's pages (leave did not get home, or the taps that ended the dice run opened
         the 星际冒险 list and the fight was not entered): True when one was taken, False when
         the way failed, None when the capture shows no page that is known (a banner, a notice:
-        waited for)."""
-        return True if self.step_home(gs) else None
+        waited for). A thing that the dice run's throw left open over the board, or the offer that
+        the game puts there, is one of them (play_game)."""
+        if self.step_home(gs):
+            return True
+        return True if self.play_game(gs, events=True) in ("wait", "tap") else None
 
     def resume_dice(self, defer=True):
         """The dice run that this run ended on its way to the main page, or that was on during
@@ -650,7 +698,7 @@ class WorldBoss(ZoneExplore):
             # game to a visit that this task would have to wait for)
             log(f"The dice run stays off for the slot's next task ({after}), which starts it again when it is done")
             return None                     # (hand_on_dice writes the mark as the run ends)
-        presses = 0
+        presses, guard, whole = 0, None, False
         end = time.monotonic() + DICE_RESUME_TIME
         try:
             while time.monotonic() < end:
@@ -661,11 +709,33 @@ class WorldBoss(ZoneExplore):
                     self.main_page()
                     self.dice_settled()
                     return False
-                if self.visible("ZAutoThrowing", gs):
-                    log("The dice run is on again")
-                    self.dice_settled()
+                on, visit = self.visible("ZAutoThrowing", gs), self.visiting(gs)
+                if on and guard is None:
+                    # (on: looked at for a while more. What comes up over it in that time and stops it is
+                    # left by way_home below, and the button is pressed again: the user, 2026-12-30,
+                    # "after 12am restart, in a couple of min, ads comes can block dice run")
+                    whole = not offer_done()
+                    log("The dice run is on again" + (f"; looked at for {DICE_GUARD // 60} min more (the day's 特惠礼包 "
+                                                      f"offer comes over it and stops it)" if whole else ""))
+                    guard, presses = time.monotonic() + (DICE_GUARD if whole else DICE_GUARD_AFTER), 0
+                    end = max(end, guard + DICE_RESUME_TIME)
+                if guard is not None and self.stop_requested:
+                    self.dice_settled()     # (a stop: nothing more is closed or pressed)
                     return True
-                if self.visiting(gs):
+                if guard is not None and (on or visit):
+                    # (a visit within the watch gets no tap, and the watch goes on: the game ends the dice
+                    # run with the visit, and the button is pressed again on the main page that comes back)
+                    self.ground = "visit" if visit else "main" if self.visible("ZWbPlay", gs) else self.ground
+                    if whole and offer_done():
+                        whole, guard = False, min(guard, time.monotonic() + DICE_GUARD_AFTER)   # (it came, and is closed)
+                    if time.monotonic() >= guard and on:
+                        if whole:
+                            set_offer_done()        # (it did not come in all that time: not looked for again today)
+                        self.dice_settled()
+                        return True
+                    pause(DICE_GUARD_POLL)
+                    continue
+                if visit:
                     log("The dice run is on a visit to another planet: nothing is pressed there"
                         + (" (it was started again)" if presses else ""))
                     self.ground = "visit"
@@ -694,7 +764,7 @@ class WorldBoss(ZoneExplore):
                 if c is None:
                     pause(1.0)              # (长按自动 is not on the button yet)
                     continue
-                if presses >= DICE_RESUME_TRIES:
+                if presses >= (DICE_RESUME_TRIES if guard is None else DICE_GUARD_PRESSES):
                     break
                 presses += 1
                 self.ground, self.run_ended_here = "main", False    # (a game from here on may be the new run's,
@@ -709,8 +779,10 @@ class WorldBoss(ZoneExplore):
         except (PlayedElsewhere, AdbLost) as e:
             log(f"The dice run could not be started again ({e})")
             return False
-        log(f"The dice run was on when this run began and was not started again ({presses} presses on the dice "
-            f"button): a long press on it starts the run")
+        log((f"The dice run was started again and did not stay on (something came up over it; {presses} more "
+             f"presses on the dice button)" if guard is not None else
+             f"The dice run was on when this run began and was not started again ({presses} presses on the dice button)")
+            + ": a long press on it starts the run")
         return False
 
     def boss_page(self, timeout):
