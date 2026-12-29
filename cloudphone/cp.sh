@@ -40,7 +40,7 @@ SCRATCH="${SCRATCH:-${TMPDIR:-/tmp}}"
 # what the phone checks out (keep in step with SPARSE in phone/supervisor.py)
 SPARSE='"/*.py" "/pics/mac/zone/*" "!/pics/mac/zone/pages/" "!/pics/mac/zone/debug/" "/cloudphone/phone/" "/cloudphone/app/panel.apk"'
 # what the scripts keep next to them (gitignored): a fresh clone puts them back
-STATE_FILES="fortress_busy.json fortress_gear.json daily_tasks.json"
+STATE_FILES="fortress_busy.json fortress_gear.json daily_tasks.json fixed_places_away.json"
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 SERIAL=""; ACCOUNT=""

@@ -48,7 +48,9 @@ import cv2
 import numpy as np
 
 from adb_device import AdbLost
-from common import find_all_with_path, get_center_with_path, single_find_map
+from common import single_find_map
+import fixed_places
+from fixed_places import find_all_with_path, get_center_with_path
 from log_helper import log
 from world_boss import WorldBoss, PAGE_WAIT
 from zone_explore import ZoneExplore, pause, MATCH_TH, CONTINUE_TAP_DY, _code_version, PlayedElsewhere

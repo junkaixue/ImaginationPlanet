@@ -137,8 +137,11 @@ from adb_device import AdbLost
 import arena_fight
 from restart_game import before_today
 from arena_fight import ArenaFight, targets_floor
-from click import current_device, drag
-from common import find_all_with_path, get_center_with_path, single_find_map
+from click import current_device
+from click import drag as device_drag
+from common import single_find_map
+import fixed_places
+from fixed_places import find_all_with_path, get_center_with_path
 from log_helper import log
 from world_boss import PAGE_WAIT
 from zone_explore import Point, pause, MATCH_TH, CONTINUE_TAP_DY, _code_version, PlayedElsewhere, read_bag_count
@@ -427,6 +430,12 @@ def game_day():
     return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
 
 
+def drag(*places):
+    """click.drag; what was not on the page before it may be there after it (fixed_places)."""
+    fixed_places.acted()
+    return device_drag(*places)
+
+
 @functools.lru_cache(maxsize=None)
 def fixed_picture(key):
     """The picture `key`, read once (the checks at fixed places are made on every look)."""
@@ -686,7 +695,7 @@ class DailyTasks(ArenaFight):
         """How bright the picture `key` found at `c` is on the capture, as a share of the
         picture's own brightness (1.0: as it was cut; 0.5: a row that is not in turn, a page
         under a popup)."""
-        picture = cv2.imread(single_find_map[key], 0)
+        picture = fixed_places.picture(single_find_map[key])
         h, w = picture.shape
         x, y = max(0, int(c.x * self.sft - w / 2)), max(0, int(c.y * self.sft - h / 2))
         patch = gs[y:y + h, x:x + w]

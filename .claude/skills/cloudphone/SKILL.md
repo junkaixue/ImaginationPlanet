@@ -105,6 +105,24 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- Fixed places (the user's rule of 2026-12-29 for everything in the panel but 星际探险, whose map is
+  about to be replaced: "很多按钮是固定坐标 ... 截图为验证，而不是去判断位置"): `fixed_places.py` stands
+  between world_boss.py / arena_fight.py / daily_tasks.py and common.py's matching. A picture
+  with a place in `pics/mac/zone/places.json` is matched in a small box at that place (under 1 ms
+  on the phone; a search of the whole capture takes 50-60, a screenshot 220); missing there, it
+  counts as not on the page, with one search of the capture on the first look after the script
+  touched the screen (`fixed_places.acted()`: every tap, press, drag, key) and again every 3 s
+  while it stays missing. A place is given only to a picture on two saved pages or more, once a
+  page, at one spot, with nothing like it elsewhere and not in `MOVES` (46 of 222). Found elsewhere: one log line "KEY is not at its fixed place", the
+  picture is searched for as before from then on and kept in the device's
+  `fixed_places_away.json` (not in git; add the key to `MOVES` in `cloudphone/make_places.py`).
+  After saving new pages or pictures: `myenv/bin/python cloudphone/make_places.py` (4 min) and
+  commit places.json with them. A run's last log line "Looking: ..." gives the checks, the
+  searches spared and made, their seconds and the ten pictures searched for most: read it before
+  claiming anything about speed. New code taps what never moves at its place (`at_place`,
+  `tap_to` in daily_tasks.py) between a check of the page before and of the result after; a tap
+  at a fixed place never goes out on a page that was not verified (a gift banner over the main
+  page's top row, a dialog under another popup).
 - The phone runs Python 3.14 with NumPy 2.4, the Mac's venv NumPy 2.1: code that passes every
   offline test on the Mac can still fail on the phone. A numpy bool is no index there
   (`("a", "b")[x < 0]` with a numpy float `x`: TypeError on the phone, fine on the Mac), and

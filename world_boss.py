@@ -62,7 +62,9 @@ import time
 import cv2
 
 from adb_device import AdbLost
-from common import find_all_with_path, get_center_with_path, single_find_map
+from common import single_find_map
+import fixed_places
+from fixed_places import find_all_with_path, get_center_with_path
 from log_helper import log
 from click import current_device
 from zone_explore import ZoneExplore, Point, pause, MATCH_TH, MORE_DICE_LAYOUT, _code_version, PlayedElsewhere
@@ -225,6 +227,7 @@ class WorldBoss(ZoneExplore):
 
     def touch(self, send, delay, what):
         """Run `send` (a tap or a press); a lost one is counted and said as click's."""
+        fixed_places.acted()                # (the page may be another one from here on)
         try:
             send()
             return True
@@ -243,6 +246,11 @@ class WorldBoss(ZoneExplore):
             self.invalidate_shot()
             pause(delay)
         return self.touch(send, delay, what)
+
+    def visible(self, key, gs, th=MATCH_TH):
+        """(ZoneExplore.visible) The picture `key` is on the capture: checked at its fixed place
+        when it has one (fixed_places: the user's rule for the fights and the daily tasks)."""
+        return fixed_places.single_find_with_path(single_find_map[key], gs, th)
 
     def save_debug(self, name):
         """The page as it is, to the debug folder: with --debug-shots every one; without it
@@ -461,7 +469,7 @@ class WorldBoss(ZoneExplore):
         """How bright the picture `key` found at `c` is on the capture, as a share of the
         picture's own brightness (1.0: as it was cut; a popup dims what lies under it, and a
         picture is found whatever the dimming)."""
-        picture = cv2.imread(single_find_map[key], 0)
+        picture = fixed_places.picture(single_find_map[key])
         h, wd = picture.shape
         x, y = max(0, int(c.x * self.sft - wd / 2)), max(0, int(c.y * self.sft - h / 2))
         patch = gs[y:y + h, x:x + wd]

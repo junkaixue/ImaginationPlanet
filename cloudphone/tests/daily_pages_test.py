@@ -20,6 +20,9 @@ import click
 import daily_tasks as dt
 import world_boss
 import zone_explore
+import fixed_places
+
+fixed_places.AWAY_FILE = os.path.join(tempfile.mkdtemp(), "fixed_places_away.json")   # (the checks keep nothing beside the scripts)
 
 
 class Reference:
@@ -884,5 +887,43 @@ started = time.time() - age
 check("a game that runs since the day before (0:00 Beijing between its start and now) is told, with its start",
       restart_game.before_today(Proc(STAT), now=started + 86400), time.strftime("%m-%d %H:%M", time.gmtime(started + 8 * 3600)))
 check("a game started on the day that now is in is not", restart_game.before_today(Proc(STAT), now=started), None)
+
+# ---- fixed places (fixed_places.py): a picture is checked at its place, the capture searched only now and then
+import numpy as np
+import fixed_places as fp
+if have("stone"):
+    path = dt.single_find_map["ZDtStoneCut"]
+    fresh = lambda: (fp._away.clear(), fp._searched_at.clear())
+    made = lambda: fp.STATS["searches"]
+    there = s.show("stone").copy()
+    moved = np.roll(there, 80, axis=0)      # (the page 40 px lower: the picture is not at its place)
+    absent = s.show(MAIN).copy()
+    fresh()
+    n = made()
+    c = fp.get_center_with_path(path, there, 0.9)
+    check("a picture at its fixed place: found there, the capture is not searched",
+          (fp.place("ZDtStoneCut"), near([c], 250, 821, 1), made() - n, len(fp.find_all_with_path(path, there, 0.9)), made() - n),
+          ((250.0, 821.0), True, 0, 1, 0))
+    n = made()
+    got = [fp.get_center_with_path(path, absent, 0.9), fp.single_find_with_path(path, absent, 0.9), fp.find_all_with_path(path, absent, 0.9)]
+    check("... missing from its place: one search says it is nowhere, and for a while no further one is made",
+          (got, made() - n), ([None, False, []], 1))
+    n = made()
+    check("... within that while a picture that turns up elsewhere is not seen (the price of not searching)",
+          (fp.get_center_with_path(path, moved, 0.9), made() - n), (None, 0))
+    fp.acted()
+    absent_again = fp.get_center_with_path(path, absent, 0.9)
+    check("... but the first look after the script touched the screen searches again", (absent_again, made() - n), (None, 1))
+    n = made()
+    fp._searched_at[(path, 0.9)] -= fp.TRUST
+    c = fp.get_center_with_path(path, moved, 0.9)
+    check("... after it the capture is searched again: found where it is, and searched for from then on (the table is wrong for it)",
+          (near([c], 250, 861, 1), made() - n, path in fp._away, near([fp.get_center_with_path(path, moved, 0.9)], 250, 861, 1), made() - n),
+          (True, 1, True, True, 2))
+    fresh()
+    n, k = made(), fp.STATS["checks"]
+    c = fp.get_center_with_path(path, there[:-20], 0.9)
+    check("... a capture of another shape than the table's is searched as ever", (near([c], 250, 821, 1), made() - n, fp.STATS["checks"] - k), (True, 1, 0))
+    fresh()
 print("FAILED: " + "; ".join(fails) if fails else "all passed", flush=True)
 sys.exit(1 if fails else 0)

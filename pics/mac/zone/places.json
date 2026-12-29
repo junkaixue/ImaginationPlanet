@@ -1,0 +1,376 @@
+{
+ "places": {
+  "ZArBuyCancel": {
+   "at": [
+    143.5,
+    551.8
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZArFight": {
+   "at": [
+    370.0,
+    805.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZArPaidRefresh": {
+   "at": [
+    246.0,
+    714.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZArSkip": {
+   "at": [
+    458.2,
+    798.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZAutoThrowing": {
+   "at": [
+    249.0,
+    381.2
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZCbSend": {
+   "at": [
+    419.0,
+    812.5
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDiceGameStop": {
+   "at": [
+    245.5,
+    714.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtActivity": {
+   "at": [
+    42.0,
+    233.5
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtArenaShop": {
+   "at": [
+    194.0,
+    825.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtBuildTitle": {
+   "at": [
+    248.0,
+    207.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtChatBack": {
+   "at": [
+    33.0,
+    805.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtChatInput": {
+   "at": [
+    215.0,
+    807.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtChatRules": {
+   "at": [
+    457.0,
+    340.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtCircleBuild": {
+   "at": [
+    455.0,
+    637.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtFacAll": {
+   "at": [
+    423.0,
+    843.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtFgGive": {
+   "at": [
+    435.0,
+    838.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtFuelTitle": {
+   "at": [
+    248.0,
+    268.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtGachaTitle": {
+   "at": [
+    250.0,
+    77.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtGiftTitle": {
+   "at": [
+    249.5,
+    127.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtMainList": {
+   "at": [
+    454.0,
+    130.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtMainRealm": {
+   "at": [
+    455.0,
+    843.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtMainStar": {
+   "at": [
+    391.0,
+    229.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtMainStone": {
+   "at": [
+    154.0,
+    168.5
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtMainWelfare": {
+   "at": [
+    454.0,
+    229.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtMedalTitle": {
+   "at": [
+    88.0,
+    713.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtMsTitle": {
+   "at": [
+    248.0,
+    115.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtRank": {
+   "at": [
+    42.0,
+    299.5
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtRbTitle": {
+   "at": [
+    248.0,
+    77.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtRealmHome": {
+   "at": [
+    448.0,
+    845.0
+   ],
+   "pages": 7,
+   "sure": true
+  },
+  "ZDtRealmManage": {
+   "at": [
+    53.0,
+    692.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtRoomOk": {
+   "at": [
+    248.0,
+    566.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtShopOnArena": {
+   "at": [
+    249.0,
+    806.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtShopOnStore": {
+   "at": [
+    66.0,
+    806.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtStarClose": {
+   "at": [
+    436.0,
+    125.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtStarTitle": {
+   "at": [
+    249.0,
+    102.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtStoneCut": {
+   "at": [
+    250.0,
+    821.0
+   ],
+   "pages": 5,
+   "sure": true
+  },
+  "ZDtStoneLevel9": {
+   "at": [
+    222.5,
+    383.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtStoneMerge": {
+   "at": [
+    245.5,
+    320.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtTabBox": {
+   "at": [
+    139.0,
+    828.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtTabTv": {
+   "at": [
+    120.0,
+    826.0
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZDtTreeTitle": {
+   "at": [
+    245.0,
+    88.0
+   ],
+   "pages": 3,
+   "sure": false
+  },
+  "ZDtTvTitle": {
+   "at": [
+    104.0,
+    105.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtWfOnPay": {
+   "at": [
+    453.0,
+    829.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZDtWfOnVip": {
+   "at": [
+    270.0,
+    829.0
+   ],
+   "pages": 2,
+   "sure": false
+  },
+  "ZWbPlay": {
+   "at": [
+    50.0,
+    742.5
+   ],
+   "pages": 4,
+   "sure": true
+  },
+  "ZWbTitle": {
+   "at": [
+    246.5,
+    104.5
+   ],
+   "pages": 2,
+   "sure": false
+  }
+ },
+ "shape": [
+  1767,
+  994
+ ]
+}
