@@ -545,8 +545,8 @@ check("the board's button, out of sight for the first looks, is waited for; one 
 f = Film(["realm_map"], on_tap=["realm_map"], then=[["board"]])
 check("... a tap that did not open the board is made again", (f.open_board(), len(f.taps)), (True, 2))
 wait, dt.MAP_WAIT, dt.PAGE_WAIT = (dt.MAP_WAIT, dt.PAGE_WAIT), 0.3, 0.3
-f = Film(["realm_map_cloud"])
-check("... a button that does not show within its time: no board, no tap", (f.open_board(), f.taps), (False, []))
+f = Film(["tree"])
+check("... a page that is neither the board nor a plain map, for all its time: no board, no tap", (f.open_board(), f.taps), (False, []))
 f = Film(["realm_map"])
 check("... three taps that open nothing are the end", (f.open_board(), len(f.taps)), (False, 3))
 dt.MAP_WAIT, dt.PAGE_WAIT = wait
@@ -558,6 +558,89 @@ if have("board_single"):
     check("the board as it opens (单人榜): 双人榜's tab is tapped once, then the first pair's 参观 is the one of 双人榜",
           (first is not None and close(spots([first]), [(248, 368)], 6), [what for _, _, what in f.taps]), (True, ["双人榜"]))
 
+
+# ---- 猫神符石: fixed places, the captures only tell which page is open
+wait, dt.RANK_LABEL_WAIT = dt.RANK_LABEL_WAIT, 0.3
+f = Film(["realm_map_cloud"], on_tap=["board"])
+t0 = time.monotonic()
+check("the board's button under a cloud on our plain map: its label is given its time, then the button is tapped at its fixed place and the board looked at",
+      (f.open_board(), [(round(x), round(y)) for x, y, _ in f.taps], time.monotonic() - t0 >= 0.3), (True, [(48, 180)], True))
+dt.RANK_LABEL_WAIT = wait
+if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banner"):
+    reads = []
+    for page in ("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banner", MAIN, "board", "realm_map"):
+        gs = s.show(page)
+        reads.append((s.stone_page(gs), s.stone_dialog(gs), s.stone_ticked(s.color),
+                      s.at_place("ZDtStoneLevel9", gs, dt.DT["stone_level"]) is not None))
+    check("猫神符石's pages by their pictures at fixed places: (the plain page, the dialog, 切50次 ticked, 9级及以下 chosen)",
+          reads, [(True, False, False, False), (True, False, True, False), (False, True, False, True), (False, True, False, True),
+                  (False, True, False, True), (False, False, False, False), (False, False, False, False), (False, False, False, False)])
+    gs = s.show("stone")
+    check("a picture is looked for at its place only: 切石头 is not found a little beside it",
+          (s.at_place("ZDtStoneCut", gs, (dt.DT["stone_cut"][0] + 30, dt.DT["stone_cut"][1])), near([s.at_place("ZDtStoneCut", gs, dt.DT["stone_cut"])], 250, 821, 1)),
+          (None, True))
+    new = cv2.imread(os.path.join(PAGES, "stone_tick.png"))
+    x1, y1, x2, y2 = (int(v * 2) for v in dt.DT["stone_list"])
+    new[y1:y2, x1:x2] = new[y1:y2, x1:x2][::-1]
+    MADE["stone_new"] = new
+    saved, dt.save_state = dt.save_state, lambda state, path=None: None
+    waits, dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT = (dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT), 0.2, 0.5
+    DAY = {"day": dt.game_day(), "done": {}, "arena_fights": 0}
+    OPEN = [["stone_merge"], ["stone_levels"], ["stone_merge"]]      # 一键合成, the level list, 9级及以下
+    P = dt.DT
+    spot = lambda k: (round(P[k][0]), round(P[k][1]))
+    ROUND = [spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_ok")]
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"]] + OPEN + [["stone_merge"], ["stone_merge"], ["stone"], ["stone_tick"], ["stone_new"]])
+    f.state = dict(DAY, done={})
+    got = f.step_stone()
+    check("猫神符石: one round merges (the dialog closes), the next 确定 changes nothing and is tapped once more, then X, the tick, one cut; "
+          "every tap at its fixed place; the cut is kept for the day",
+          (got, [(round(x), round(y)) for x, y, _ in f.taps], f.state["done"]),
+          (True, [spot("stone_icon")] + ROUND + ROUND + [spot("stone_ok"), spot("stone_x"), (276, 784), spot("stone_cut_tap")], {"stone": True}))
+    check("... a second run on that day taps nothing", (f.step_stone(), f.taps[len(f.taps):]), (True, []))
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_tick"]])
+    f.state = dict(DAY, done={})
+    got = f.step_stone()
+    check("... a box that is ticked already is not tapped; a cut after which the list stays as it was is not made again that day",
+          (got, [(round(x), round(y)) for x, y, _ in f.taps][-2:], f.state["done"], f.step_stone()),
+          (False, [spot("stone_x"), spot("stone_cut_tap")], {"stone": "tapped"}, False))
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_new", "stone_tick"]])
+    f.state = dict(DAY, done={})
+    got = f.step_stone()
+    check("... a list that changes for a moment only (a toast over it) is no cut: not kept as made, not tapped again",
+          (got, f.state["done"]), (False, {"stone": "tapped"}))
+    banner = cv2.imread(os.path.join(PAGES, MAIN + ".png"))
+    x, y = (int(v * 2) for v in dt.DT["stone_label"])
+    banner[y - 60:y + 30, :x + 140] = 90
+    MADE["main_banner"] = banner
+    wait, dt.BANNER_WAIT = dt.BANNER_WAIT, -3.7
+    f = Film(["main_banner"])
+    f.state = dict(DAY, done={})
+    f.reach_main = lambda: True
+    check("... with a gift banner over the main page's top row the icon is not tapped (no tap goes through a banner)",
+          (f.on_main(f.shot()[1]), f.step_stone(), f.taps), (True, False, []))
+    f = Film(["main_banner", "main_banner", MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_tick"]])
+    f.state = dict(DAY, done={})
+    f.reach_main = lambda: True
+    f.dry_run = True
+    dt.BANNER_WAIT = 4
+    check("... and tapped once the banner has passed", (f.step_stone(), [(round(x), round(y)) for x, y, _ in f.taps][:1]), (True, [spot("stone_icon")]))
+    dt.BANNER_WAIT = wait
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_tick"]])
+    f.state = dict(DAY, done={})
+    f.dry_run = True
+    got = f.step_stone()
+    check("... a dry run chooses the level and ticks the box at most: no 确定, no cut, nothing kept",
+          (got, spot("stone_ok") in [(round(x), round(y)) for x, y, _ in f.taps], spot("stone_cut_tap") in [(round(x), round(y)) for x, y, _ in f.taps], f.state["done"]),
+          (True, False, False, {}))
+    f = Film([MAIN], on_tap=[MAIN])
+    f.state = dict(DAY, done={})
+    wait, dt.PAGE_WAIT = dt.PAGE_WAIT, 0.3
+    check("... a page that does not open from the main page: three taps on the icon, nothing else",
+          (f.step_stone(), [(round(x), round(y)) for x, y, _ in f.taps]), (False, [spot("stone_icon")] * 3))
+    dt.PAGE_WAIT = wait
+    dt.save_state = saved
+    dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT = waits
 
 
 class BossFilm(Film):
@@ -766,7 +849,12 @@ for page, want, what in (("arena_item", (410, 325), "the X of 道具详情"),
                          ("cat_room_pick", (432, 138), "the kitten dialog's X (never 确定)"),
                          ("tree", (455, 98), "生命树's X"),
                          ("board", (248, 814), "the board's X"),
-                         ("visit", (48, 825), "回家")):
+                         ("visit", (48, 825), "回家"),
+                         ("stone", (72, 843), "返回 of 猫神符石"),
+                         ("stone_tick", (72, 843), "返回 of 猫神符石"),
+                         ("stone_merge", (420, 305), "the X of 一键合成"),
+                         ("stone_levels", (420, 305), "the X of 一键合成 (its level list open)"),
+                         ("stone_merge_banner", (420, 305), "the X of 一键合成 (gift banners above it)")):
     if os.path.exists(os.path.join(PAGES, f"{page}.png")):
         got = home_tap(s, page)
         check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 4 and abs(got[1] - want[1]) <= 4, True)

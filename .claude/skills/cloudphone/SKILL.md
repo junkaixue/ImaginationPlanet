@@ -317,9 +317,14 @@ debugging on in the phone's 开发者选项.
   0:00 Beijing time before the day's things show (the user's word): 重启游戏 (restart_game.py)
   is a task of its own for that, not a part of this script. The draws come first (the user's
   order, "两种抽奖转盘先做": star, the two wheels of 超级幸运星, then box and gacha):
-  twenty-three steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
+  twenty-four steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
   challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
-  chat,fuel`; the last one, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
+  chat,fuel,stone`; the last one, 猫神符石, taps every button at its fixed place and uses the
+  capture only to tell the page and the tap's effect (`at_place`, `tap_to`: the user's rule of
+  2026-12-29 for buttons that never move, to be followed in new code and where old code is
+  touched; a check at a fixed place costs under 1 ms on the phone, a search of the whole capture
+  50, a screenshot 220): 一键合成 with 9级及以下 until its 确定 changes nothing, then one 切石头 with
+  切50次 ticked, once a day; the one before it, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
   last tab, two cards of fifty dice, each with a button at a fixed place that is yellow 领取
   only in its hours, 11:30-14:30 and 18:30-20:30 Beijing time, 未解锁 before and 已领取 after;
   the entry runs with `--any-game`, the user wants no 重启游戏 ahead of it; a dice run of the

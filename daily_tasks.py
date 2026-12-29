@@ -89,10 +89,15 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             Beijing's clock. A card's button, at a fixed place: 未解锁 outside its hours, 领取 on
             yellow in them (tapped), 已领取 afterwards. A run outside the hours finds nothing to
             take; the list has this step as an entry of its own, for a timed slot in the hours.
+    stone   猫神符石 (main page, top row). Its buttons never move: each is tapped at its fixed
+            place and the capture only tells which page is open (the user's rule). 一键合成 ->
+            the level list -> 9级及以下 -> 确定, again and again: the dialog closes when stones were
+            merged and stays as it is when none are left to merge, then its X. Then 切50次 is
+            ticked and 切石头 tapped once: fifty new stones, for the next day's merging; 返回.
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
-nothing twice. The two draws leave no trace on their pages: that they were made is kept for the
+nothing twice. The two draws and the stones' cut leave no trace on their pages: that they were made is kept for the
 day in daily_tasks.json, beside this script (so is the count of the arena's fights, for when the
 ticket counter is not read). The day is the game's: it turns at 0:00 Beijing time, and a game
 that was open then shows the new day only after its next start (restart_game.py, 重启游戏: a task
@@ -117,6 +122,7 @@ shop's (the arena's, 梦幻商店), there with the tile's own price on the butto
 shop's 随机骰子 (200 diamonds, once a day) is the one purchase of dice the user asked for.
 """
 import argparse
+import functools
 import json
 import os
 import re
@@ -192,6 +198,8 @@ DT = {
     "realm_blank": (248.0, 730.0),      # beside the 梦幻星域 map's 限时礼包 banner (under it): closes it
     "manage_dx": -5.0, "manage_dy": -27.0,      # the map's 生产管理 button, from the middle of its label
     "rank_icon_dy": -23.0,              # ... its 排行榜 button, from the label
+    "rank_icon": (48.0, 180.0),         # ... and the button's own place on our map, for when its label is covered
+    "rank_icon_visit": (48.5, 187.0),   # ... and on a map that is visited (7 px lower)
     "fac_band": (35.0, 145.0),          # a factory's 生产 (58) and 领取 (123) lie this far under the middle of its name
     "fac_min_x": 115.0,                 # ... and right of its picture,
     "fac_window": 795.0,                # in sight above this height (the bar with 一键生产 lies below)
@@ -209,6 +217,22 @@ DT = {
     "rb_podium_dy": 330.0,              # the podium's 参观 lie less than this under the board's title, the list's more
     "rb_visit_dy": -16.0,               # a 参观 button, from the middle of its word
     "like_dy": -25.0,                   # the thumb, from the middle of 点赞
+    # 猫神符石: fixed places, all of them (the user's rule: nothing there moves)
+    "stone_icon": (154.0, 142.0),       # the main page's top row: 猫神符石 ...
+    "stone_label": (154.0, 168.5),      # ... and its label (where its picture is: a gift banner over the row hides it)
+    "stone_cut": (250.0, 821.0),        # the page's 切石头, the word (where its picture is) ...
+    "stone_cut_tap": (248.0, 838.0),    # ... and the middle of its button
+    "stone_back": (72.0, 843.0),        # 返回
+    "stone_merge": (431.0, 254.0),      # 一键合成
+    "stone_title": (245.5, 320.0),      # its dialog's title (where its picture is)
+    "stone_levels": (232.0, 381.0),     # the dialog's level list, its head ...
+    "stone_level9": (232.0, 518.0),     # ... its last line, 9级及以下 (5级 to 9级, 27 px a line) ...
+    "stone_level": (222.5, 383.0),      # ... and the chosen level's words in the head (where 9级及以下's picture is)
+    "stone_ok": (248.0, 566.0),         # the dialog's 确定
+    "stone_x": (420.0, 305.0),          # the dialog's X
+    "stone_tick": (276.0, 784.5),       # the box of 切50次 ...
+    "stone_tick_half": (12.0, 11.5),    # ... and half its size
+    "stone_list": (15.0, 300.0, 482.0, 765.0),  # the stones' list (left, top, right, bottom)
     "menu_friend_dy": -25.0,            # the side menu's 好友 button, from the middle of its label
     "menu_blank": (300.0, 880.0),       # beside that menu, at the main page's bottom edge (nothing there): closes it
     "fr_third": (-160.0, 245.0),        # the third friend's avatar, from the middle of 朋友圈 (the user's rule: this
@@ -350,6 +374,15 @@ LIKE_FACE = (20.0, 18.0)    # the like button around its thumb: orange there (25
 FUEL_HOURS = ("11:30 - 14:30", "18:30 - 20:30")     # when 燃料补给站's two gifts can be taken (Beijing's clock;
                                                     # as its cards say: the page decides, not this)
 BOARD_WAIT = 12             # seconds 双人榜's rows are given to stand still after the board or its tab opened
+FIXED_SLACK = 6.0           # px a picture may lie from its fixed place and still be the one that is checked there
+STONE_ROUNDS = 12           # 一键合成 at most (the user's "多点几次": four did it after a cut of fifty)
+STONE_MERGE_WAIT = 3.0      # seconds a 确定 of 一键合成 is given to close the dialog (it closes when stones were merged)
+STONE_CUT_WAIT = 8          # seconds the new stones are given to show in the list after 切石头
+STONE_TICK_GREEN = 0.08     # share of green in the box of 切50次 from which it is ticked (0.24 ticked, 0 not)
+STONE_NEW = 4.0             # grey levels the list differs by, on average, once a cut put its stones there (16 measured)
+STONE_NEW_STAYS = 1.5       # seconds the list has to stay changed (a toast over it passes)
+FROM_WAIT = 4.0             # seconds the page a fixed place is tapped on is given to be seen plain (a fade, a toast)
+RANK_LABEL_WAIT = 4.0       # seconds 排行榜's label is looked for on a plain map before its button's fixed place is used
 BOARD_SAME = 3.0            # px two looks' buttons may lie apart and still be the same
 VISIT_TH = 0.85             # a 参观 of the board: 0.92 on the podium's three (0.97 and more on the list's), and
                             # nothing else on the board from 0.85 on
@@ -362,7 +395,7 @@ ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设
 # (the draws first, the user's order, "两种抽奖转盘先做": 超级幸运星's two wheels, then 抽奖's two machines,
 # then the rest as it was)
 STEPS = ("star", "box", "gacha", "tv", "sign", "gift", "rank", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel")
+         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel", "stone")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -385,13 +418,22 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
-        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd")
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd", "stone_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
 def game_day():
     """The game's day (it turns at 0:00 Beijing time), whatever the clock's zone."""
     return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+
+
+@functools.lru_cache(maxsize=None)
+def fixed_picture(key):
+    """The picture `key`, read once (the checks at fixed places are made on every look)."""
+    picture = cv2.imread(single_find_map[key], 0)
+    if picture is None:
+        raise FileNotFoundError(single_find_map[key])
+    return picture
 
 
 def load_state(path=STATE_FILE):
@@ -578,6 +620,63 @@ class DailyTasks(ArenaFight):
     def at(self, key, gs, th=LABEL_TH):
         return get_center_with_path(single_find_map[key], gs, th)
 
+    def at_place(self, key, gs, place, th=LABEL_TH, slack=FIXED_SLACK):
+        """Where the picture `key` is when it lies at its fixed place `place` (its middle, within
+        `slack` px), else None. For what never moves the capture is not searched: it is only
+        asked whether the page is the one that has the picture there (the user's rule,
+        2026-12-29: "截图为验证，而不是去判断位置"). On the phone this takes under a millisecond,
+        a search of the whole capture 50."""
+        picture = fixed_picture(key)
+        h, w = picture.shape
+        pad = int(round(slack * self.sft))
+        x0 = max(int(round(place[0] * self.sft - w / 2)) - pad, 0)
+        y0 = max(int(round(place[1] * self.sft - h / 2)) - pad, 0)
+        box = gs[y0:y0 + h + 2 * pad, x0:x0 + w + 2 * pad]
+        if box.shape[0] < h or box.shape[1] < w:
+            return None
+        _, score, _, loc = cv2.minMaxLoc(cv2.matchTemplate(box, picture, cv2.TM_CCOEFF_NORMED))
+        if score < th:
+            return None
+        return Point((x0 + loc[0] + w / 2) / self.sft, (y0 + loc[1] + h / 2) / self.sft)
+
+    def tap_to(self, place, what, shown, frm=None, taps=3, wait=6.0, from_wait=FROM_WAIT):
+        """A button that never moves: tapped at its fixed place `place`. The capture only tells
+        whether the page is the one to tap on (`frm(gs)`, when given: looked for up to
+        `from_wait` seconds, a page fades in and a banner passes) and whether the tap did what
+        it is for (`shown(gs)`, looked for up to `wait` seconds after it); tapped again when it
+        did not, `taps` times at most. No tap goes out on a page that is not seen to be the one
+        to tap on. True once `shown` holds (also before any tap)."""
+        for n in range(taps + 1):
+            end = time.monotonic() + (wait if n else 0.0)
+            while True:
+                gs = self.look()[1]
+                if shown(gs):
+                    return True
+                if time.monotonic() >= end or self.stop_requested:
+                    break
+                pause(0.5)
+            if n == taps or self.stop_requested:
+                break
+            end = time.monotonic() + from_wait
+            while frm is not None and not frm(gs) and time.monotonic() < end and not self.stop_requested:
+                pause(0.5)
+                gs = self.look()[1]
+                if shown(gs):
+                    return True
+            if self.stop_requested or (frm is not None and not frm(gs)):
+                break
+            self.click(place[0], place[1], 1.0, what, force=True)
+        return False
+
+    def wait_plain(self, check, seconds=FROM_WAIT):
+        """(color, gray) of the first look on which `check(gs)` holds, within `seconds`; else of the last look."""
+        end = time.monotonic() + seconds
+        while True:
+            color, gs = self.look()
+            if check(gs) or time.monotonic() >= end or self.stop_requested:
+                return color, gs
+            pause(0.5)
+
     def all_at(self, key, gs, th=LABEL_TH):
         """Every place of the picture `key` on the capture, top to bottom, left to right."""
         pts = [Point(cx / self.sft, cy / self.sft) for cx, cy, _ in find_all_with_path(single_find_map[key], gs, th)]
@@ -620,6 +719,12 @@ class DailyTasks(ArenaFight):
         if self.visible("ZContinueHint", gs):
             c = self.at("ZContinueHint", gs, MATCH_TH)
             self.click(c.x, c.y + CONTINUE_TAP_DY, 1.5, "点击任意处继续", force=True)
+            return True
+        if self.stone_dialog(gs):
+            self.click(*DT["stone_x"], 1.5, "X (一键合成, left open)", force=True)
+            return True
+        if self.stone_page(gs):
+            self.click(*DT["stone_back"], 2.0, "返回 (猫神符石)", force=True)
             return True
         if self.visible("ZDtSkipAd", gs, LABEL_TH):
             if self.dry_run:                # (使用 spends a 广告券 and takes the gift; 不使用 plays the video)
@@ -1251,9 +1356,8 @@ class DailyTasks(ArenaFight):
             log("[DRY] 普通盲盒 is picked; 抽十次 would be tapped once")
             return True
         day = self.today()["day"]
-        sent = self.click(c.x, c.y, 1.0, "抽十次 (普通盲盒)", force=True)
-        self.mark("box", "tapped", day)     # (at once, also for a tap adb may have lost: a second one would be a second ten)
-        if not sent:
+        self.mark("box", "tapped", day)     # (before the tap, which may go out and still be reported lost: a second one would be a second ten)
+        if not self.click(c.x, c.y, 1.0, "抽十次 (普通盲盒)", force=True):
             return False
         if self.wait_seen(("ZDtBoxShare",), BOX_WAIT) is None:
             log("盲盒: the ten gifts' page (炫耀) did not come after 抽十次")
@@ -1284,9 +1388,8 @@ class DailyTasks(ArenaFight):
             log("[DRY] 扭50次 would be tapped once")
             return True
         day = self.today()["day"]
-        sent = self.click(c.x, c.y, 1.0, "扭50次", force=True)
-        self.mark("gacha", "tapped", day)   # (at once, also for a tap adb may have lost: a second one would be a second fifty)
-        if not sent:
+        self.mark("gacha", "tapped", day)   # (before the tap, which may go out and still be reported lost: a second one would be a second fifty)
+        if not self.click(c.x, c.y, 1.0, "扭50次", force=True):
             return False
         # the gifts come out one by one on the dimmed page; a tap beside them closes it
         end = time.monotonic() + GACHA_WAIT
@@ -3085,33 +3188,54 @@ class DailyTasks(ArenaFight):
             pause(0.7)
         return None
 
+    def visited_plain(self, gs):
+        """A map that is being visited, with nothing on it: its 回家, as bright as its picture."""
+        c = self.at("ZDtVisitHome", gs)
+        return c is not None and self.brightness("ZDtVisitHome", gs, c) >= BRIGHT
+
     def open_board(self):
         """The 排行榜 board, opened by the left column's button of the map in sight (our own or a
-        visited pair's); True when its title is seen. The button's label is looked for up to
-        MAP_WAIT seconds (a cloud drifts over it, something comes up on the map first), and a
-        tap is always followed by a look at what it opened: the looks without the label are not
-        the tries. (2026-12-27 and 12-29, both right after midnight: of three tries the first
+        visited pair's); True when its title is seen. The button never moves: with its label
+        covered (a cloud drifts over it) for RANK_LABEL_WAIT seconds on a map that is seen plain
+        all that time, it is tapped at its fixed place; a page that is neither is looked at for up to MAP_WAIT seconds (something comes
+        up on the map first), and a tap is always followed by a look at what it opened: the
+        looks without a tap are not the tries. (2026-12-27 and 12-29, both right after midnight: of three tries the first
         two went by without the label, the third tapped it, the board opened on 单人榜 and the
         step ended there without a look at it, "the 参观 of the pair ranked 1 is not found".)"""
         end = time.monotonic() + MAP_WAIT
-        taps, told = 0, False
+        taps, told, unseen = 0, False, None
         while not self.stop_requested:
             gs = self.look()[1]
             if self.visible("ZDtRbTitle", gs, LABEL_TH):
                 return True
             c = self.at("ZDtRealmRank", gs)
-            if c is None:
+            ours = c is None and self.realm_plain(gs)
+            plain = ours or (c is None and self.visited_plain(gs))
+            if not plain:
+                unseen = None
+            elif unseen is None:
+                unseen = time.monotonic()   # (the label's time on the plain map begins: a cloud drifts on)
+            if c is not None:
+                spot = (c.x, c.y + DT["rank_icon_dy"])
+            elif plain and time.monotonic() - unseen >= RANK_LABEL_WAIT:
+                spot = DT["rank_icon"] if ours else DT["rank_icon_visit"]   # (the button never moves)
+            elif plain:
+                pause(0.5)
+                continue
+            else:
                 if time.monotonic() >= end:
                     break
                 if not told:
-                    log("排行榜: its button is not in sight on the map yet; looked for")
+                    log("排行榜: neither its button nor a plain map is in sight yet; looked for")
                     told = True
                 self.realm_clear()
                 pause(1.0)
                 continue
             if taps >= 3:
                 break
-            self.click(c.x, c.y + DT["rank_icon_dy"], 1.5, "排行榜 (梦幻星域)", force=True)
+            if c is None:
+                log("排行榜: its label is not in sight on the plain map; the button is tapped at its fixed place")
+            self.click(spot[0], spot[1], 1.5, "排行榜 (梦幻星域)", force=True)
             taps += 1
             if self.wait_seen(("ZDtRbTitle",), PAGE_WAIT) is None:
                 log(f"排行榜: the board is not seen (tap {taps})")
@@ -3739,6 +3863,161 @@ class DailyTasks(ArenaFight):
         return not failed and not self.stop_requested
 
     # ------------------------------------------------------------------ the run
+    # ------------------------------------------------------------------ 猫神符石
+    def stone_page(self, gs):
+        """猫神符石 with nothing on it: 切石头 at its place, as bright as its picture."""
+        c = self.at_place("ZDtStoneCut", gs, DT["stone_cut"])
+        return c is not None and self.brightness("ZDtStoneCut", gs, c) >= BRIGHT
+
+    def stone_dialog_there(self, gs):
+        """一键合成's title is at its place, however dim (a dialog that closed shows none)."""
+        return self.at_place("ZDtStoneMerge", gs, DT["stone_title"])
+
+    def stone_dialog(self, gs):
+        """一键合成's dialog is open with nothing on it: its title at its place, as bright as its picture."""
+        c = self.stone_dialog_there(gs)
+        return c is not None and self.brightness("ZDtStoneMerge", gs, c) >= BRIGHT
+
+    def stone_level9(self, gs):
+        """The dialog, plain, with 9级及以下 in the head of its level list."""
+        return self.stone_dialog(gs) and self.at_place("ZDtStoneLevel9", gs, DT["stone_level"]) is not None
+
+    def stone_from_main(self, gs):
+        """The plain main page with 猫神符石's label at its place (a gift banner that crosses the
+        top row hides it: no tap goes through one)."""
+        return self.on_main(gs) and self.at_place("ZDtMainStone", gs, DT["stone_label"]) is not None
+
+    def stone_ticked(self, color):
+        """切50次 is ticked: the green tick in its box (the box is plain beige without it)."""
+        (x, y), (hx, hy) = DT["stone_tick"], DT["stone_tick_half"]
+        box = color[int((y - hy) * self.sft):int((y + hy) * self.sft),
+                    int((x - hx) * self.sft):int((x + hx) * self.sft)].astype(int)
+        if not box.size:
+            return False
+        r, g = box[..., 0], box[..., 1]
+        return float(((g > 150) & (r < 130) & (g - r > 60)).mean()) >= STONE_TICK_GREEN
+
+    def stone_list(self, gs):
+        x1, y1, x2, y2 = (int(v * self.sft) for v in DT["stone_list"])
+        return gs[y1:y2, x1:x2]
+
+    def stone_merges(self):
+        """一键合成 -> the level list -> 9级及以下 -> 确定, again and again (the user's way): the
+        dialog closes by itself when stones were merged, and stays as it is when none are left
+        to merge, which is the end; then its X. (rounds that merged, whether the end was seen.)
+        The level is picked from the list every time and read back in the list's head: a 确定
+        is tapped only with 9级及以下 there. A 确定 that changed nothing is tapped once more
+        before it counts as the end (a tap is lost now and then)."""
+        merged, ended = 0, False
+        while merged < STONE_ROUNDS and not self.stop_requested:
+            if not self.tap_to(DT["stone_merge"], "一键合成", self.stone_dialog, frm=self.stone_page):
+                log("猫神符石: 一键合成's dialog did not open")
+                break
+            chosen = False
+            for _ in range(3):
+                self.click(*DT["stone_levels"], 1.0, "the level list (一键合成)", force=True)
+                self.click(*DT["stone_level9"], 1.0, "9级及以下", force=True)
+                chosen = self.stone_level9(self.look()[1])
+                if chosen:
+                    break
+            if not chosen:
+                log("猫神符石: 9级及以下 is not seen chosen in 一键合成: no 确定")
+                break
+            if self.dry_run:
+                log("[DRY] 一键合成: 9级及以下 is chosen; 确定 would be tapped, again and again until it changes nothing")
+                ended = True
+                break
+            closed = odd = False
+            for _ in range(2):
+                gs = self.look()[1]         # (a fresh look before each 确定: under a dialog that closed lie the stones)
+                closed = self.stone_dialog_there(gs) is None
+                if closed:
+                    break
+                if not self.stone_level9(gs):
+                    odd = True
+                    break
+                self.click(*DT["stone_ok"], 1.0, "确定 (一键合成)", force=True)
+                end = time.monotonic() + STONE_MERGE_WAIT
+                while not closed and time.monotonic() < end:
+                    closed = self.stone_dialog_there(self.look()[1]) is None
+                    if not closed:
+                        pause(0.5)
+                if closed:
+                    break
+            if odd:
+                log("猫神符石: something lies on 一键合成's dialog: no 确定")
+                break
+            if not closed:
+                ended = True                # (确定 changes nothing: no stones are left to merge)
+                break
+            merged += 1
+        else:
+            ended = merged >= STONE_ROUNDS  # (as many rounds as a run makes: the rest waits for the next day)
+        if not self.tap_to(DT["stone_x"], "X (一键合成)", lambda gs: self.stone_dialog_there(gs) is None, frm=self.stone_dialog):
+            log("猫神符石: 一键合成's dialog did not close by its X")
+            ended = False
+        return merged, ended
+
+    def step_stone(self):
+        """猫神符石 (the main page's top row): the stones are merged (stone_merges), then 切50次 is
+        ticked and 切石头 tapped once. Every button is tapped at its fixed place; the captures
+        tell which page is open, whether the box is ticked and whether the cut put new stones
+        into the list. The cut is one a day (3550 of the raw stones): that it was made is kept
+        for the day, and a tap whose stones were not seen is not sent a second time."""
+        made = self.draw_made("stone", "猫神符石: 切石头 (切50次)")
+        if made is not None:
+            return made
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not self.tap_to(DT["stone_icon"], "猫神符石", self.stone_page, frm=self.stone_from_main, wait=PAGE_WAIT,
+                           from_wait=BANNER_WAIT + 4):
+            log("猫神符石: its page did not open from the main page")
+            self.save_debug("stone_odd")
+            return False
+        merged, ended = self.stone_merges()
+        color, gs = self.wait_plain(self.stone_page)
+        if not ended or not self.stone_page(gs):
+            log(f"猫神符石: the merging did not come to its end ({merged} rounds merged): no stone is cut")
+            self.save_debug("stone_odd")
+            return False
+        if not self.dry_run:
+            log(f"猫神符石: 一键合成 merged in {merged} rounds; nothing is left to merge")
+        for _ in range(3):
+            if self.stone_ticked(color):
+                break
+            self.click(*DT["stone_tick"], 1.0, "切50次 (its box)", force=True)
+            color, gs = self.look()
+        if not self.stone_ticked(color) or not self.stone_page(gs):
+            log("猫神符石: 切50次 is not seen ticked: no stone is cut")
+            self.save_debug("stone_odd")
+            return False
+        if self.dry_run:
+            log("[DRY] 猫神符石: 切50次 is ticked; 切石头 would be tapped once")
+            return True
+        before = self.stone_list(gs).copy()
+        day = self.today()["day"]
+        self.mark("stone", "tapped", day)   # (before the tap, which may go out and still be reported lost: a second one would be a second fifty)
+        if not self.click(*DT["stone_cut_tap"], 1.5, "切石头 (切50次)", force=True):
+            return False
+        changed = lambda gs: self.stone_page(gs) and self.frame_diff(before, self.stone_list(gs)) >= STONE_NEW
+        end = time.monotonic() + STONE_CUT_WAIT
+        new = False
+        while not new and time.monotonic() < end:
+            new = changed(self.look()[1])
+            if new:                         # (new stones stay in the list; a toast over it passes)
+                time.sleep(STONE_NEW_STAYS)
+                new = changed(self.look()[1])
+            else:
+                pause(0.5)
+        if not new:
+            log("猫神符石: the list did not change after 切石头: the cut is not seen made, and is not tapped again today")
+            self.save_debug("stone_odd")
+            return False
+        self.mark("stone", True, day)
+        log("猫神符石: 切石头 made, fifty at once")
+        return True
+
     def one_step(self, name):
         """The step `name`; True when it did what the day asks of it (or had nothing to do)."""
         for _ in range(ELSEWHERE_MAX + 1):

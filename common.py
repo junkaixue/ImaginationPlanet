@@ -533,6 +533,10 @@ single_find_map = {
     "ZDtRbOnPair": get_image_path("zone/dt_rb_on_pair.png"),    # "双人榜" while it is the open one
     "ZDtRbVisit": get_image_path("zone/dt_rb_visit.png"),       # "参观" of a row (0.92 on the podium's three)
     "ZDtVisitHome": get_image_path("zone/dt_visit_home.png"),   # "回家" of a map that is being visited
+    "ZDtMainStone": get_image_path("zone/dt_main_stone.png"),   # "猫神符石", the label in the main page's top row (0.78 under a gift banner)
+    "ZDtStoneCut": get_image_path("zone/dt_stone_cut.png"),     # "切石头" of 猫神符石: the page, at its fixed place
+    "ZDtStoneMerge": get_image_path("zone/dt_stone_merge.png"), # "一键合成", the title of its dialog
+    "ZDtStoneLevel9": get_image_path("zone/dt_stone_level9.png"),# "9级及以下" as the dialog's chosen level
     "ZDtVisitLike": get_image_path("zone/dt_visit_like.png"),   # "点赞" under the thumb there (orange; grey once the like is given: told by colour)
     "ZDtMainList": get_image_path("zone/dt_main_list.png"),     # the list button at the top right of the main page: its side menu
     "ZDtMenuFriend": get_image_path("zone/dt_menu_friend.png"), # "好友" in that menu
