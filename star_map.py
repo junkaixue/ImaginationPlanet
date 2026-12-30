@@ -25,9 +25,11 @@ cell is still under fog (its colour), and the coordinates.
 The dice go first (the user, 2026-12-30: "骰子跑完就开"): while the game's dice run is on, or
 visiting another planet, the script only looks, without a tap, every DICE_POLL seconds; the
 map is opened once the run is over (the dice at rest on the main page, or 更多骰子: none left).
-It never ends a dice run. Between two rounds it is back on the main page and looks at the
-fleets every POLL seconds, and waits again when a dice run was started meanwhile (a timed
-task's, the user's). What was sent where and when is kept in star_map.json beside this
+It never ends a dice run, and it starts one itself when it finds dice left and the run off
+(the game ends a run with a visit; dice that came back meanwhile): the map's turn is when the
+dice are used up. Between two rounds it is back on the main page and looks at the fleets
+every POLL seconds, and waits again when a dice run was started meanwhile (a timed task's,
+the user's, its own). What was sent where and when is kept in star_map.json beside this
 script; a block that is no fog any more is open, whoever opened it.
 """
 import argparse
@@ -202,6 +204,21 @@ class StarMap(DailyTasks):
             if not self.nap(DICE_POLL if over is False else 15):
                 return False
         return False
+
+    def dice_left(self):
+        """The dice are at rest on the plain main page with dice still to throw (the button is
+        bright, not faint): the dice run is started, and True when it is on; the map waits for
+        it again. False when there is nothing to throw (no such page, a faint button, 更多骰子
+        after the press: closed, nothing bought) or the run did not start."""
+        if self.dice_over(self.look()[1]) is not True or not self.home():
+            return False                    # (a run that began meanwhile is not ended by the way home; no main page)
+        # (the plain main page: what lay on it, an offer, a card, is left by the way home, and a gift banner
+        # over its labels has passed; one look at a page under such a thing would say "nothing to throw")
+        if self.find_attack_button(self.look()[1]) is None:
+            return False
+        log("Dice are left and the dice run is off: it is started first, the map waits for it")
+        self.owe_dice()
+        return bool(self.resume_dice())
 
     # ------------------------------------------------------------------ the page
     def battle(self, gs):
@@ -575,8 +592,11 @@ class StarMap(DailyTasks):
         status, made = 0, 0
         try:
             while not self.stop_requested:
-                if not self.dry_run and not self.wait_dice():
-                    break
+                if not self.dry_run:
+                    if not self.wait_dice():
+                        break
+                    if self.dice_left():
+                        continue            # (the dice run is on again: waited for as any other)
                 self.visit_end = None       # (the time a run has for visits: for each visit of the map anew)
                 if not self.enter():
                     status = 1

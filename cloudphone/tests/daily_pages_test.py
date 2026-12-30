@@ -954,6 +954,16 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     check("the dice go first: a dice run that is on, or on a visit, is not over; the main page with the dice at rest (bright or faint), 更多骰子 and "
           "the map page itself are; another page says neither",
           [m.dice_over(s.show(p)) for p in (RUN, VISIT, MAIN, "main_few", GONE, STAR("map_battle"), "stone")], [False, False, True, True, True, True, None])
+    m = MapFilm([MAIN], on_tap=[RUN])
+    left = (m.dice_left(), m.holds, m.taps)
+    m = MapFilm(["main_few"])
+    faint = (m.dice_left(), m.holds)
+    wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
+    m = MapFilm(["card_wealth"], on_tap=[MAIN], then=[[RUN]])
+    check("... dice that are left with the run off are thrown first (the dice button is pressed, the run is on); a faint button has none to throw: no press; "
+          "under a card that lies on the main page the dice are not taken for used up: the card is closed, then the press",
+          (left, faint, m.dice_left(), m.holds), ((True, [(246, 742, 1500)], []), (False, []), True, [(246, 742, 1500)]))
+    world_boss.GAME_WAIT = wait
     m = MapFilm([RUN, RUN, VISIT, MAIN])
     check("... the map waits for the dice run without a tap, a look now and then, until the dice are at rest", (m.wait_dice(), m.taps, m.holds, m.naps), (True, [], [], 3))
     m = MapFilm([STAR("map_tl_sent2")])
