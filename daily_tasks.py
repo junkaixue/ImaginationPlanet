@@ -235,6 +235,9 @@ DT = {
     "stone_levels": (232.0, 381.0),     # the dialog's level list, its head ...
     "stone_level9": (232.0, 518.0),     # ... its last line, 9级及以下 (5级 to 9级, 27 px a line) ...
     "stone_level": (222.5, 383.0),      # ... and the chosen level's words in the head (where 9级及以下's picture is)
+    "stone_nine": (191.75, 383.0),      # ... their digit (where the picture of the 9 is)
+    "stone_opt9": (233.0, 518.0),       # the open list's last line (where its picture is)
+    "stone_note": (238.0, 429.5),       # the middle of the note under the head: in sight only with the list closed
     "stone_ok": (248.0, 566.0),         # the dialog's 确定
     "stone_x": (420.0, 305.0),          # the dialog's X
     "stone_tick": (276.0, 784.5),       # the box of 切50次 ...
@@ -384,6 +387,9 @@ FUEL_HOURS = ("11:30 - 14:30", "18:30 - 20:30")     # when 燃料补给站's two
                                                     # as its cards say: the page decides, not this)
 BOARD_WAIT = 12             # seconds 双人榜's rows are given to stand still after the board or its tab opened
 FIXED_SLACK = 6.0           # px a picture may lie from its fixed place and still be the one that is checked there
+STONE_NINE_TH = 0.92        # the digit of the chosen level is a 9: 1.00; an 8 scores 0.85 there, a 6 0.77, a 5 0.74, a 7 0.51
+STONE_LIST_SETTLE = 0.5     # seconds an open list is left alone before its line is tapped (it comes in with a move)
+STONE_LIST_WAIT = 3.0       # seconds the level list is given to open after a tap on its head, and to close on a choice
 STONE_ROUNDS = 12           # 一键合成 at most (the user's "多点几次": four did it after a cut of fifty)
 STONE_MERGE_WAIT = 3.0      # seconds a 确定 of 一键合成 is given to close the dialog (it closes when stones were merged)
 STONE_CUT_WAIT = 8          # seconds the new stones are given to show in the list after 切石头
@@ -3899,8 +3905,54 @@ class DailyTasks(ArenaFight):
         return c is not None and self.brightness("ZDtStoneMerge", gs, c) >= BRIGHT
 
     def stone_level9(self, gs):
-        """The dialog, plain, with 9级及以下 in the head of its level list."""
-        return self.stone_dialog(gs) and self.at_place("ZDtStoneLevel9", gs, DT["stone_level"]) is not None
+        """The dialog, plain, with 9级及以下 in the head of its level list and the list closed. The
+        level is told by its digit alone: the words' picture scores 0.97 on 5级及以下 as well,
+        which is what a game that was started anew shows (jx 2026-12-30, the game's 8.0.0: the
+        day before the head still read 9级 from an earlier choice, and the taps that were to
+        choose it had never been seen to do anything)."""
+        return (self.stone_dialog(gs) and self.at_place("ZDtStoneLevel9", gs, DT["stone_level"]) is not None
+                and self.at_place("ZDtStoneNine", gs, DT["stone_nine"], STONE_NINE_TH) is not None
+                and self.stone_list_closed(gs))
+
+    def stone_list_open(self, gs):
+        """The dialog's level list is open: its last line, 9级及以下, at its place."""
+        return self.at_place("ZDtStoneOpt9", gs, DT["stone_opt9"]) is not None
+
+    def stone_list_closed(self, gs):
+        """The level list is closed: the middle of the dialog's note, which an open list covers,
+        is in sight. (A list that is neither seen open nor seen closed is on its way: its head is
+        not tapped then, the tap would close a list that is opening.)"""
+        return self.at_place("ZDtStoneNote", gs, DT["stone_note"]) is not None
+
+    def stone_choose9(self):
+        """9级及以下 in the dialog's level list, by its place (the user: "可以用位置确定"): the list's
+        head, then the list's last line, which is that level. The captures only tell when: the
+        head is tapped on a list that is seen closed, the line on one that is seen open and has
+        stood for STONE_LIST_SETTLE (the list comes in with a move: a tap sent at once goes
+        into the dialog and chooses nothing, which is what the step did before), and the head
+        is read back with the list closed again. A head that reads 9 already is left as it is.
+        True when 9级及以下 is chosen."""
+        for _ in range(3):
+            gs = self.wait_plain(lambda g: self.stone_dialog(g) and (self.stone_list_open(g) or self.stone_list_closed(g)),
+                                 STONE_LIST_WAIT)[1]
+            if self.stone_dialog_there(gs) is None:
+                return False                # (no dialog)
+            if self.stone_level9(gs):
+                return True
+            if not self.stone_dialog(gs):
+                continue                    # (something lies on it for the moment)
+            if self.stone_list_closed(gs):
+                self.click(*DT["stone_levels"], 0.5, "the level list (一键合成)", force=True)
+                gs = self.wait_plain(self.stone_list_open, STONE_LIST_WAIT)[1]
+            if not self.stone_list_open(gs):
+                continue                    # (not seen open: the next look says whether it is closed or on its way)
+            time.sleep(STONE_LIST_SETTLE)
+            if not self.stone_list_open(self.look()[1]):
+                continue
+            self.click(*DT["stone_level9"], 0.5, "9级及以下", force=True)
+            if self.stone_level9(self.wait_plain(self.stone_level9, STONE_LIST_WAIT)[1]):
+                return True
+        return False
 
     def stone_from_main(self, gs):
         """The plain main page with 猫神符石's label at its place (a gift banner that crosses the
@@ -3933,14 +3985,7 @@ class DailyTasks(ArenaFight):
             if not self.tap_to(DT["stone_merge"], "一键合成", self.stone_dialog, frm=self.stone_page):
                 log("猫神符石: 一键合成's dialog did not open")
                 break
-            chosen = False
-            for _ in range(3):
-                self.click(*DT["stone_levels"], 1.0, "the level list (一键合成)", force=True)
-                self.click(*DT["stone_level9"], 1.0, "9级及以下", force=True)
-                chosen = self.stone_level9(self.look()[1])
-                if chosen:
-                    break
-            if not chosen:
+            if not self.stone_choose9():
                 log("猫神符石: 9级及以下 is not seen chosen in 一键合成: no 确定")
                 break
             if self.dry_run:
@@ -3949,7 +3994,9 @@ class DailyTasks(ArenaFight):
                 break
             closed = odd = False
             for _ in range(2):
-                gs = self.look()[1]         # (a fresh look before each 确定: under a dialog that closed lie the stones)
+                # (a fresh look before each 确定: under a dialog that closed lie the stones; one look that does
+                # not read 9级及以下, a banner passing, is given a moment)
+                gs = self.wait_plain(lambda g: self.stone_dialog_there(g) is None or self.stone_level9(g), 2.0)[1]
                 closed = self.stone_dialog_there(gs) is None
                 if closed:
                     break
