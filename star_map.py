@@ -87,6 +87,14 @@ MIN_DRAG = 2.5 * CELL       # no drag is shorter than this: the game took one of
                             # the cell under the finger came up, at the map's right end where the last bit to go was that short)
 SIDE_X = 424.0              # the buttons at the page's right side begin here (启明探索礼, 通缉榜, 任务榜): they lie over the right part
                             # of the 探索 of a cell at the map's right end (jx, 2026-12-30: 任务榜 over that of the cell 7103,8542)
+DRAG_STARTS = ((245.0, 420.0), (205.0, 540.0), (300.0, 330.0), (160.0, 300.0), (330.0, 560.0), (250.0, 620.0))
+                            # where a drag of the map may begin: tried in turn, a spot with nothing on it first. Around our
+                            # base the open cells are full of things (chests, ships, buildings), and a finger put down on one
+                            # does not move the map (jx, 2026-12-30: whole drags lost, the view 8 and 4 rows off)
+PLAIN_STD = 10.0            # a spot has nothing on it: its colours vary less than this (fog, an empty open cell, a grid line)
+UNMOVED_PHASE = 0.1         # the grid's lines stand where they did, to this part of a cell, after a drag: it was not taken
+                            # (a drag that is taken moves the map as far as the finger, to 0.2 px in ten drags measured on jx,
+                            # and no drag is nearer than OFF_GRID, 0.3 of a cell, to a whole number of cells)
 NUDGE = 3.5 * CELL          # where less than MIN_DRAG is left to go and the cell cannot be tapped where it is: this far back
                             # first, so that the way there is a drag again
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
@@ -636,6 +644,26 @@ class StarMap(DailyTasks):
         return all(self.in_clear(*self.spot(c, r)) for r in range(max(row - half, 0), min(row + half, self.rows - 1) + 1)
                    for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1))
 
+    def drag_ends(self, color, axis, move, used=()):
+        """Where a drag of `move` px along `axis` begins and ends: the first of DRAG_STARTS that
+        was not `used` (the spots of drags that were not taken), has nothing on it (PLAIN_STD)
+        and room for the whole drag in the part of the page that shows only map; without a plain
+        one, the first unused with room; with none unused, any with room."""
+        def room(a):
+            b = (a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move)
+            return b if CLEAR[0] + 6 <= b[0] <= CLEAR[2] - 6 and CLEAR[1] + 6 <= b[1] <= CLEAR[3] - 20 else None
+        def plain(a):
+            h = int(12 * self.sft)
+            x, y = int(a[0] * self.sft), int(a[1] * self.sft)
+            return float(color[max(y - h, 0):y + h, max(x - h, 0):x + h, :3].reshape(-1, 3).astype(float).std(0).max()) < PLAIN_STD
+        fits = [a for a in DRAG_STARTS if room(a) is not None]
+        if not fits:                        # (a move longer than any start has room for: from the far side of the page)
+            a = (CLEAR[2] - 20 if move < 0 else CLEAR[0] + 20, 420.0) if axis == 0 else (245.0, CLEAR[3] - 30 if move < 0 else CLEAR[1] + 15)
+            return a, ((a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move))
+        fresh = [a for a in fits if a not in used] or fits
+        a = next((a for a in fresh if plain(a)), fresh[0])
+        return a, room(a)
+
     def bring(self, col, row, exact=False):
         """The cell (col, row) is brought into the part of the page where it can be tapped; its
         place there, or None. The map is dragged along one axis at a time (next_move: no drag
@@ -646,7 +674,7 @@ class StarMap(DailyTasks):
         seen = self.plain_map()
         if seen is None:
             return None
-        before, unmoved, nudged = self.map_part(seen[1]).astype(int), 0, False
+        before, unmoved, nudged, lost = self.map_part(seen[1]).astype(int), 0, False, set()
         for _ in range(24):
             if self.stop_requested:
                 return None
@@ -659,10 +687,8 @@ class StarMap(DailyTasks):
             move, nudged = next_move(delta[axis], not exact and self.near_enough(x, y), nudged)
             if move is None:
                 break                       # (as near as the map's edge lets it come)
-            a = SM["drag_from"]
-            b = (a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move)
-            if axis == 1 and move > 0:      # (downwards the finger would run into the zoom: from higher up)
-                a, b = (a[0], a[1] - 120), (b[0], b[1] - 120)
+            a, b = self.drag_ends(seen[0], axis, move, lost)
+            lines = self.grid_phase(seen[1])[axis]
             drag(*self.to_real(*a), *self.to_real(*b))
             pause(0.8)
             seen = self.plain_map()         # (a cell's popup that the drag brought, taken for a tap, is closed)
@@ -671,13 +697,18 @@ class StarMap(DailyTasks):
             gs = seen[1]
             part = self.map_part(gs).astype(int)
             self.verified = False
-            if float(np.abs(part - before).mean()) < 0.5:
+            # (not taken: the picture is the same; or, with things moving on the map, the grid's lines stand where
+            # they did, which no drag of this script leaves them at: its moves are never a whole number of cells)
+            step = CELL * self.sft
+            shift = abs(((self.grid_phase(gs)[axis] - lines + step / 2) % step) - step / 2)
+            if float(np.abs(part - before).mean()) < 0.5 or shift < UNMOVED_PHASE * step:
                 unmoved += 1                # (the game did not take the drag: the view is where it was)
-                if unmoved >= 3:
-                    log("The map does not move under three drags in a row")
+                lost.add(a)                 # (... and the next one begins elsewhere)
+                if unmoved >= 4:
+                    log("The map does not move under four drags in a row")
                     return None
                 continue
-            before, unmoved = part, 0
+            before, unmoved, lost = part, 0, set()
             guess = (self.origin[0] + move, self.origin[1]) if axis == 0 else (self.origin[0], self.origin[1] + move)
             self.origin = self.measure(gs, guess)
         x, y = self.spot(col, row)
@@ -800,37 +831,58 @@ class StarMap(DailyTasks):
         want = (self.x0 + c, self.y0 + r)
         x, y = self.spot(c, r)
         self.click(x, y, 1.0, f"the cell {want}", force=True)
-        shown = lambda g: self.explore_shown(g, x, y)
+        shown = lambda g: self.explore_shown(g, x, y) or self.near_popup(g, x, y) is not None
         color, gs = self.wait_plain(shown, 3.0)
-        if not shown(gs):
+        # (where the popup's own cell is: by its 探索. The tap may have fallen off the cell's middle, by up to half a
+        # cell after the view was put right by a cell's coordinates alone, and 探索 stands off its place by as much)
+        at = (x, y) if self.explore_shown(gs, x, y) else self.near_popup(gs, x, y)
+        if at is None:
             log(f"The cell {want}: no 探索 came (not a cell under fog, or the tap fell beside it)")
             self.save_debug("zs_odd")       # (kept: what the tap brought instead)
             if not self.on_zone(gs):
                 self.close_cell_popup(x, y)
             return "blank"
-        chars = read_chars(color, x, y, self.sheet, self.sft)
+        cx, cy = at
+        chars = read_chars(color, cx, cy, self.sheet, self.sft)
         m = re.fullmatch(r"x(\d{3,5}),y(\d{3,5}),z\d{3,5}", chars)
         got = (int(m.group(1)), int(m.group(2))) if m else None
         if got == want:
+            self.settle_origin(cx - x, cy - y)
             self.verified = True
-            return x, y
-        if got is None and self.cut_off(x) and self.verified:
-            # (what is left of the line has to say the row, and the column's last digits as far as they show)
+            return cx, cy
+        if got is None and self.cut_off(cx) and self.verified and abs(cx - x) < CELL / 2 and abs(cy - y) < CELL / 2:
+            # (what is left of the line has to say the row, and the column's last digits as far as they show; the
+            # popup has to be the tapped cell's own, not its neighbour's: the line would not tell them apart)
             rest = re.search(r"(\d*),y(\d+),z\d+$", chars)
             if rest is not None and int(rest.group(2)) == want[1] and str(want[0]).endswith(rest.group(1)):
-                return x, y
+                self.settle_origin(cx - x, cy - y)
+                return cx, cy
         if got is None:
-            self.close_cell_popup(x, y)
+            self.close_cell_popup(cx, cy)
             log(f"The cell {want}: its coordinates are not read")
             return None
         # (the view is a cell or more off: the cell under the tap says where the map really is)
         log(f"The cell at the tap is {got}, not {want} (the view's origin was believed at ({self.origin[0]:.1f}, {self.origin[1]:.1f})): "
             f"the view is taken from that")
         self.save_debug("zs_odd")           # (kept: what the page showed when the view was found off)
-        self.close_cell_popup(x, y)
-        self.origin = (x - (got[0] - self.x0 + 0.5) * CELL, y - (got[1] - self.y0 + 0.5) * CELL)
+        self.close_cell_popup(cx, cy)
+        self.origin = (cx - (got[0] - self.x0 + 0.5) * CELL, cy - (got[1] - self.y0 + 0.5) * CELL)
         self.verified = True
         return "moved"
+
+    def settle_origin(self, dx, dy):
+        """The view's origin is put right by (dx, dy), the part of a cell it was off by; the last
+        capture of the plain map shows the same view still."""
+        same = self.plain_origin is not None and self.plain_origin == self.origin
+        self.origin = (self.origin[0] + dx, self.origin[1] + dy)
+        if same:
+            self.plain_origin = self.origin
+
+    def near_popup(self, gs, x, y):
+        """The middle of the cell whose popup is open, when that cell is the one tapped at (x, y)
+        or lies less than a cell from the tap (popup_cell: by its 探索); else None."""
+        c = self.popup_cell(gs)
+        return c if c is not None and abs(c[0] - x) < CELL and abs(c[1] - y) < CELL else None
 
     def bear_out(self, color, skip=()):
         """The view is borne out by the coordinates of a cell under fog in sight whose line fits

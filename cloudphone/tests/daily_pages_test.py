@@ -1006,6 +1006,42 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
           (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # (jx, 2026-12-30: after the view was put right by a cell's coordinates alone it stayed off by a part of a cell; the next cell's 探索 then
+    # stood 9 px off its place and counted as "no 探索")
+    m = MapFilm([STAR("coord_7048_8537")])
+    m.origin = (sm.ORIGIN_TL[0] + 9.0, sm.ORIGIN_TL[1] - 7.0)        # (the view believed 9 px to the right and 7 px up of where it is)
+    at = m.read_cell(2, 2)
+    p = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")])
+    p.origin = (sm.ORIGIN_TL[0] + 9.0, sm.ORIGIN_TL[1] - 7.0)
+    p.plain_map()
+    p.read_cell(2, 2)
+    check("a tap that falls off a cell's middle (the view off by a part of a cell): the popup's own cell is found by its 探索, its coordinates are "
+          "read there, and the view is put right by what it was off by; the capture of the plain map stays the one to choose a fog cell from",
+          (at is not None and at != "blank" and [round(v) for v in at], [round(v, 1) for v in m.origin], m.verified, len(m.taps),
+           p.plain_origin == p.origin, [round(v) for v in p.away_spot(155, 193)] != [285, 383]),
+          ([155, 193], [103.2, 141.2], True, 1, True, True))
+    # (jx, 2026-12-30: around our base, where the open cells are full of things, whole drags were lost: the view 8 and 4 rows off)
+    m = MapFilm([STAR("map_base")])
+    s.show(STAR("map_base")); base = s.color
+    s.show(STAR("map_06")); fog = s.color
+    ends = [m.drag_ends(fog, 0, -155.4), m.drag_ends(fog, 1, 155.4), m.drag_ends(fog, 1, -155.4), m.drag_ends(fog, 0, -155.4, used={(245.0, 420.0)}), m.drag_ends(fog, 0, 331.6)]
+    h = int(12 * 2)
+    def plain(color, a):
+        return float(color[int(a[1] * 2) - h:int(a[1] * 2) + h, int(a[0] * 2) - h:int(a[0] * 2) + h, :3].reshape(-1, 3).astype(float).std(0).max()) < sm.PLAIN_STD
+    s.show(STAR("map_all_away")); things = s.color
+    thing = cv2.imread(os.path.join(PAGES, STAR("map_all_away") + ".png"))
+    thing[840 - 60:840 + 60, 490 - 60:490 + 60] = thing[324 - 60:324 + 60, 366 - 60:366 + 60]     # (a chest of the top rows put where drags begin)
+    MADE["map_thing"] = thing
+    s.show("map_thing"); busy = s.color
+    check("a drag of the map begins on a spot with nothing on it and has room for all of its way on the map; after a drag that was not taken another "
+          "spot is used; a move longer than any spot has room for begins at the page's far side; with a thing where drags used to begin, the next spot",
+          ([(round(a[0]), round(a[1]), round(b[0]), round(b[1])) for a, b in ends], plain(things, (245.0, 420.0)), plain(things, (183.0, 162.0)),
+           all(sm.CLEAR[0] <= b[0] <= sm.CLEAR[2] and sm.CLEAR[1] <= b[1] <= sm.CLEAR[3] for _, b in ends[:4]),
+           [round(v) for v in m.drag_ends(busy, 0, -100.0)[0]], [round(v) for v in m.drag_ends(base, 0, -100.0)[0]],
+           [round(v) for v in m.drag_ends(busy, 0, -100.0, used={(205.0, 540.0)})[0]],
+           [round(v) for v in m.drag_ends(fog, 0, -100.0, used=set(sm.DRAG_STARTS))[0]]),
+          ([(245, 420, 90, 420), (245, 420, 245, 575), (245, 420, 245, 265), (300, 330, 145, 330), (94, 420, 426, 420)], True, False, True, [205, 540], [245, 420],
+           [300, 330], [245, 420]))
     # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
     # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
     m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],
