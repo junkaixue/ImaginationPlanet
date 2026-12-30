@@ -867,7 +867,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("map_battle", "map_06", "galaxy", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
@@ -875,6 +875,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             Film.__init__(self, pages, on_tap, then)
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
+            self.plain_color = self.plain_origin = None
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -950,7 +951,92 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(33, 821)]))
     f = Film([STAR("coord_7048_8537")], on_tap=[STAR("corner_tl")], then=[[MAIN]])
     check("... under a cell's popup (探索 on it) the map is tapped first; under the list of fleets, which this way does not know, nothing",
-          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], Film([STAR("dispatch_far")]).main_page(), ), (True, [(245, 420), (33, 821)], False))
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], Film([STAR("dispatch_far")]).main_page(), ), (True, [(285, 382), (33, 821)], False))
+    # (jx, 2026-12-30: a drag of 12 px at the map's right end was taken for a tap; the popup of the cell under it came up, and thirty taps
+    # on that very cell, where popups used to be closed, left it open: the page of that moment)
+    f = Film([STAR("popup_mid")], on_tap=[STAR("map_battle")], then=[[MAIN]])
+    m = MapFilm([STAR("popup_mid")], on_tap=[STAR("map_battle")])
+    h = MapFilm([STAR("popup_mid")])
+    h.step_home(h.shot()[1])
+    check("a popup whose cell lies where popups used to be closed by a tap: every way closes it by a tap well away from its own cell (the way to the main "
+          "page, the map script before it reads the map, the map script's way home)",
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], m.plain_map() is not None, [(round(x), round(y)) for x, y, _ in m.taps],
+           [(round(x), round(y)) for x, y, _ in h.taps], [round(v) for v in h.popup_cell(h.shot()[1])]),
+          (True, [(285, 610), (33, 821)], True, [(285, 610)], [(285, 610)], [238, 420]))
+    # (jx, 2026-12-30: 启明探索礼, 里程5千万礼包, came up over the map in the middle of a drag; the script did not know it and could not go home.
+    # The user: such things differ from time to time, and are known by the 点券 mark on their price: a tap on the blank part closes them)
+    f = Film([STAR("offer_explore")], on_tap=[STAR("map_battle")], then=[[MAIN]])
+    m = MapFilm([STAR("offer_explore")], on_tap=[STAR("map_battle")])
+    h = MapFilm([STAR("offer_explore")])
+    h.step_home(h.shot()[1])
+    c = MapFilm([STAR("offer_explore")])
+    c.close_cell_popup(300, 300)
+    check("a thing for sale over the map (the 点券 mark on its price: 启明探索礼) is closed by a tap on its 点击空白处关闭 (the blank part), never on its "
+          "price, by every way: to the main page, before the map is read, the map script's way home; a cell's popup is not closed by a tap on the map while "
+          "it lies there; no other page of 星际探险 is one",
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], m.plain_map() is not None, [(round(x), round(y)) for x, y, _ in m.taps],
+           [(round(x), round(y)) for x, y, _ in h.taps], [(round(x), round(y)) for x, y, _ in c.taps],
+           [m.offer(s.show(STAR(p))) for p in ("offer_explore", "map_battle", "popup_mid", "galaxy", "shop", "shop_buy", "shop_reward", "dispatch_far", "fog_popup")]),
+          (True, [(248, 581), (33, 821)], True, [(248, 581)], [(248, 581)], [(248, 581)], [True] + [False] * 8))
+    blank = cv2.imread(os.path.join(PAGES, STAR("offer_explore") + ".png"))
+    blank[1130:1190, 300:700] = blank[1230:1290, 300:700]       # (the same thing without its 点击空白处关闭)
+    MADE["offer_no_hint"] = blank
+    m = MapFilm(["offer_no_hint"])
+    m.step_home(m.shot()[1])
+    a = MapFilm(["ad_package"])
+    a.step_home(a.shot()[1])
+    check("... one that does not say where its blank part is gets no tap from the map script (a prompt of the game's: left alone), nor on the way to the main "
+          "page; the two that come over the main page carry the same mark and are not the map script's: no tap of its own on 特惠礼包, whose 我全都要 is "
+          "where 启明探索礼 had nothing",
+          ([(round(x), round(y)) for x, y, _ in m.taps], m.offer(m.shot()[1]), [s.sale_blank(s.show(p), (1, 2)) is not None for p in ("ad_package", "chess_offer", MAIN, GONE, RUN)],
+           s.board_event(s.show("offer_no_hint")), s.board_event(s.show(os.path.join("..", "worldboss", "buy_confirm"))),
+           a.offer(a.shot()[1]), [(round(x), round(y)) for x, y, _ in a.taps if 600 < y < 760]),
+          ([], False, [True, True, False, False, False], None, None, False, []))
+    m = MapFilm([STAR("map_tl_sent2")])
+    m.origin = sm.ORIGIN_TL
+    short = MapFilm([STAR("map_tl_sent2")])
+    short.origin = (sm.ORIGIN_TL[0] - 2 * sm.CELL, sm.ORIGIN_TL[1])
+    o = MapFilm([STAR("map_battle")])
+    o.origin, o.verified, o.all_read, asked = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL), True, (lambda col, row: False), []
+    bring = o.bring
+    o.bring = lambda col, row, exact=False: (asked.append(exact), bring(col, row, exact))[1]
+    check("a block is called open only when all of it was read, or the view is as far as the map's edge lets it (the top row under the page's bar is never "
+          "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
+          "looked at once more with the view taken all the way",
+          (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # (jx, 2026-12-30: at the map's right end the page's side button 任务榜 lies over the right part of a cell's 探索: the cell 7103,8542)
+    m = MapFilm([STAR("popup_edge")])
+    g = m.shot()[1]
+    check("a cell at the map's right end, its 探索 half under a button of the page's side: known by the left half, the popup's cell found by it, and 探索 "
+          "tapped on its left part; elsewhere 探索 is tapped in its middle, and half a picture is not looked for",
+          (m.at_place("ZZsExplore", g, (347.7 + 83.5, 296.0), slack=8.0) is None, m.explore_shown(g, 347.7, 296.5), [round(v) for v in m.popup_cell(g)],
+           [round(v) for v in m.explore_spot(347.7, 296.5)], [round(v) for v in m.explore_spot(155.0, 193.3)], m.explore_shown(g, 155.0, 193.3),
+           sm.read_coords(m.color, 347.7, 296.5, sheet)),
+          (True, True, [348, 296], [417, 296], [238, 193], False, (7103, 8542)))
+    m = MapFilm([STAR("corner_tl")])
+    m.origin = sm.ORIGIN_TL
+    m.plain_map()
+    spot = m.away_spot(155, 193)
+    m.origin = (sm.ORIGIN_TL[0] - 62.0, sm.ORIGIN_TL[1])
+    check("... with a capture of the plain map at hand the tap goes to the middle of a cell under fog with fog all around (a thing in an open cell would "
+          "open at a tap), well away from the popup; not by a capture of another view",
+          ([round(v) for v in spot], m.fog(m.plain_color, *spot), abs(spot[1] - 193) >= 4 * sm.CELL, [round(v) for v in m.away_spot(155, 193)]),
+          ([279, 380], True, True, [285, 383]))
+    C = sm.CELL
+    moves = [sm.next_move(d * C, near, nudged) for d, near, nudged in ((-46, False, False), (-8.49, False, False), (-0.99, True, False), (-0.99, False, False),
+                                                                        (-0.99, False, True), (0.2, False, False), (5, False, False), (2.5, False, False), (-7.6, False, False))]
+    check("no drag is too short to be one (12 px were taken for a tap): the long drags first, what is left shared by the last two, a short way left alone when "
+          "the cell can be tapped where it is, else gone back on once",
+          [(None if mv is None else round(mv / C, 2), n) for mv, n in moves],
+          [(-7.5, False), (-3.6, False), (None, False), (3.5, True), (None, True), (None, False), (4.6, False), (2.5, False), (-3.6, False)])
+    pos, way = 0.0, []
+    while len(way) < 12:
+        mv, _ = sm.next_move(-46 * C - pos, False, False)
+        if mv is None or abs(mv) < sm.MIN_DRAG - 0.4 * C - 0.01:
+            break
+        way.append(round(mv / C, 2)); pos += mv
+    check("... the whole way from one end of the map to the other: every drag long enough, the view within a part of a cell of where it should be",
+          (min(abs(v) for v in way) >= 2.1, abs(-46 * C - pos) < 0.45 * C, len(way)), (True, True, 7))
     m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("corner_tl")]])
     m.origin, m.dry_run = sm.ORIGIN_TL, True
     at = m.pick(2, 2)
@@ -1109,7 +1195,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           (sm.read_coords(s.color, 134.5, 193.3, sheet), sm.read_chars(s.color, 134.5, 193.3, sheet)[-13:], cut_cell(False), cut_cell(True), cut_cell(True, 8534),
            cut_cell(True, page="coord_cut_blank")),
           (None, "8,y8537,z6966", (False, 2), (True, 1), (False, 2), (False, 2)))
-    for page, want, what in ((STAR("dispatch_far"), (440, 100), "above 派遣舰队"), (STAR("coord_7048_8537"), (245, 420), "the map (a cell's popup)"),
+    for page, want, what in ((STAR("dispatch_far"), (440, 100), "above 派遣舰队"), (STAR("coord_7048_8537"), (285, 383), "the map away from the popup's cell"),
                              (STAR("corner_tl"), (33, 821), "the map's <")):
         m = MapFilm([page])
         m.step_home(m.shot()[1])
@@ -1268,8 +1354,10 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
     f = BossFilm([name])
     if f.board_event(f.shot()[1]) is not None:
         found.append(name)
-check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer page, which is one",
-      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))])
+check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer pages, which are: the two over the main "
+      "page, the card, and the thing for sale over the 星际探险 map (the 点券 mark on its price and 点击空白处关闭); the fights' 购买确认 is not",
+      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))]
+      + [os.path.join("..", "star", "offer_explore")])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"

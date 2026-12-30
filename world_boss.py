@@ -83,7 +83,7 @@ WB = {
     "chess_x": (205.5, -87.0),          # the X of the 棋子招募 offer, from the middle of its title
     "zs_bar_shop": (231.5, 820.0),      # the new 星际探险 map page: 商店 of its bottom bar (where its picture is) ...
     "zs_back": (33.0, 821.0),           # ... its < ...
-    "zs_map_blank": (245.0, 420.0),     # ... and the map's middle
+    "zs_map_blank": (245.0, 420.0),     # ... and the map's middle (a popup is closed 40 px right of it, above or below its cell)
     "offer_line": (242.0, 189.5),       # the 特惠礼包 offer page: where its "只能进行一次购买！" is ...
     "offer_blank": (246.0, 842.0),      # ... and a blank spot under its prices (the lowest, 我全都要, ends at 735)
     "zone_back_dx": -28.0, "zone_back_dy": 789.3,   # "<" of the 星际探险 map, from its ZBase icon
@@ -109,7 +109,9 @@ MAINT_TH = 0.9              # the server's maintenance notice, its words at thei
 RELAUNCH_TIMEOUT = 600      # seconds restart_game.py is given when a run starts the game anew for that notice: more
                             # than its own limits together (the start 300, a login begun at their end 120, the dice 60)
 OFFER_TH = 0.9              # the offer page's line of words, at its place (1.0 there; 0.33 at most on other pages)
+COUPON_TH = 0.8             # the 点券 mark on a price (1.0 on 启明探索礼, 0.96 on 特惠礼包, 0.85 on 棋子招募; 0.46 at most elsewhere)
 OFFER_WHAT = "beside the 特惠礼包 offer (the blank under its prices: nothing is bought)"
+SALE_WHAT = "the blank part of a page with a thing for sale (点券 on its price; nothing is bought)"
 DICE_GUARD = 600            # seconds a dice run that was just started is looked at, on a day whose 特惠礼包 offer was
                             # not dealt with yet: it comes once a day, at no fixed time but within ten minutes
                             # (the user's words, 2026-12-30; that night 38 s after the press), and stops the run
@@ -476,8 +478,14 @@ class WorldBoss(ZoneExplore):
                     log("On the 星际探险 map: back to the main page")
                     self.click(*WB["zs_back"], 2.0, "< (leave 星际探险)", force=True)
                     self.wait_for("ZWbPlay", PAGE_WAIT)
-                elif self.visible("ZZsExplore", gs, OFFER_TH):
-                    self.click(*WB["zs_map_blank"], 1.5, "the map (closes a cell's popup)", force=True)
+                elif self.sale_blank(gs, None) is not None:
+                    # (a thing for sale that the game put over the map by itself: closed by its 点击空白处关闭)
+                    at = self.sale_blank(gs, None)
+                    self.click(at.x, at.y, 1.5, SALE_WHAT, force=True)
+                elif get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH) is not None:
+                    # (a tap on the popup's own cell, left of its 探索, keeps it open: a spot well above or below)
+                    at = get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH)
+                    self.click(WB["zs_map_blank"][0] + 40, at.y + 190 if at.y < 430 else at.y - 190, 1.5, "the map (closes a cell's popup)", force=True)
                 else:
                     pause(1.0)
             elif k == "ZExplore":
@@ -682,6 +690,23 @@ class WorldBoss(ZoneExplore):
         self.event_of, self.event = gs, self.board_event_on(gs)
         return self.event
 
+    def sale_blank(self, gs, default):
+        """Where a tap closes a thing for sale that the game put over the page by itself, or None
+        when there is none. The user's rule (2026-12-30, after 启明探索礼's 里程5千万礼包 came up
+        over the 星际探险 map in the middle of a drag: "这是一次性的，但是以后会有不同的，让脚本
+        看到有点卷标识的就点空白处"): such a thing is known by the 点券 mark on its price, whatever
+        it is called, and left by a tap on the blank part of the page; its price is never
+        tapped. The blank part is where its 点击空白处关闭 stands when it shows that (those words
+        are written on it: under 启明探索礼, under 探索手册, whose 补给礼包 has such prices), else
+        at `default` (None: only a page that says so itself counts; the fights' own 购买确认
+        carries the mark too, and is the fights' to close)."""
+        if get_center_with_path(single_find_map["ZZsCoupon"], gs, COUPON_TH) is None:
+            return None
+        hint = get_center_with_path(single_find_map["ZCloseHint"], gs, MATCH_TH)
+        if hint is None:
+            return None if default is None else Point(*default)
+        return Point(hint.x, hint.y)
+
     def board_event_on(self, gs):
         dice = Point(*WB["dice"])
         # the 特惠礼包 offer as the phone shows it (jx 2026-12-30: a page of its own, three prices and 我全都要
@@ -718,6 +743,11 @@ class WorldBoss(ZoneExplore):
             c = get_center_with_path(single_find_map["ZRunConfirm"], gs, RUN_TH)
             if c is not None:
                 return [c], "确定 (请求次数过多)"
+        # any other thing for sale over the page (none of the ones above): by the 点券 mark on its price, when
+        # the page itself says 点击空白处关闭
+        c = self.sale_blank(gs, None)
+        if c is not None:
+            return [c], SALE_WHAT
         return None
 
     def play_game(self, gs, events=False):

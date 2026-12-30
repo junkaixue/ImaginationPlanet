@@ -60,6 +60,7 @@ from adb_device import AdbLost
 from common import single_find_map
 from daily_tasks import BANNER_WAIT, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag, fixed_picture
 from log_helper import log
+from world_boss import SALE_WHAT
 from zone_explore import PlayedElsewhere, pause
 
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
@@ -77,6 +78,12 @@ DRAG_MAX = 7.5 * CELL       # a drag moves the map this far at most (measured af
 OFF_GRID = 0.3              # ... and never by a whole number of cells, nor nearer to one than this part of a cell: under fog
                             # all cells look alike, and such a move could not be told from a drag the game did not take
 CORNER_DRAG = (11.5 * CELL, 14.5 * CELL)    # a drag towards a corner of the map, for the same reason
+MIN_DRAG = 2.5 * CELL       # no drag is shorter than this: the game took one of 12 px for a tap (jx, 2026-12-30: the popup of
+                            # the cell under the finger came up, at the map's right end where the last bit to go was that short)
+SIDE_X = 424.0              # the buttons at the page's right side begin here (启明探索礼, 通缉榜, 任务榜): they lie over the right part
+                            # of the 探索 of a cell at the map's right end (jx, 2026-12-30: 任务榜 over that of the cell 7103,8542)
+NUDGE = 3.5 * CELL          # where less than MIN_DRAG is left to go and the cell cannot be tapped where it is: this far back
+                            # first, so that the way there is a drag again
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
@@ -97,6 +104,7 @@ GALAXY_TH = 0.93            # a zone's number in its label on the galaxy's page 
                             # number scores 0.85 at the most there)
 LABEL_DIGIT = (59, 76)      # ... the columns of the label's picture that hold the number's second digit
 ISLAND_DY = 38.0            # a zone's island on the galaxy's page, under its label
+HALF_TH = 0.85              # the left half of 探索 (the other half under a button of the page's right side)
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
                             # more than that (two counts that differ in one digit: some hundred)
@@ -142,6 +150,23 @@ def off_grid(move):
     elif part > 1 - OFF_GRID:
         cells = whole + 0.6
     return cells * CELL if move >= 0 else -cells * CELL
+
+
+def next_move(d, near, nudged):
+    """The next drag along an axis when the view is `d` px from where it should be: (the move
+    in px or None for no drag, nudged). Never shorter than MIN_DRAG nor longer than DRAG_MAX,
+    never a whole number of cells: what is left after the long drags is shared by the last two
+    where it would be too short for one; a way that is too short from the start is left alone
+    when the cell can be tapped where it is (`near`), else gone back on by NUDGE once."""
+    size = abs(d)
+    if size < OFF_GRID * CELL:
+        return None, nudged
+    if size < MIN_DRAG:
+        if near or nudged:
+            return None, nudged
+        return off_grid(-NUDGE if d > 0 else NUDGE), True
+    move = size if size <= DRAG_MAX else size / 2 if size < DRAG_MAX + MIN_DRAG else DRAG_MAX
+    return off_grid(move if d > 0 else -move), nudged
 
 
 def load_state(path=None):
@@ -247,6 +272,7 @@ class StarMap(DailyTasks):
         self.refused = None                 # the dice count and the multiplier as they were when a press of the dice
                                             # button was last answered by 更多骰子 (gray crops)
         self.misses = 0                     # rounds in which the zone's grid could not be measured
+        self.plain_color = self.plain_origin = None     # the last capture of the plain map, and the view's origin then
 
     def set_zone(self, zone):
         """The zone this run opens: its rules, its part of the state and its grid as far as it is
@@ -405,16 +431,38 @@ class StarMap(DailyTasks):
             self.title = self.cut_title(gs)
         return True
 
+    def offer(self, gs):
+        """A thing for sale that the game put over the map by itself (jx, 2026-12-30: 启明探索礼's
+        里程5千万礼包, when the fleets' way reached that mark, in the middle of a drag): known by
+        the 点券 mark on its price, whatever it is (the user: "以后会有不同的，让脚本看到有点卷标识
+        的就点空白处"; WorldBoss.sale_blank). Only on a page of 星际探险 (the bar's 商店 at its place,
+        dimmed: over the main page such things have other blank parts, and 特惠礼包 has a price
+        where this one had none; those are board_event's), and only one that says itself where
+        its blank part is, by 点击空白处关闭: a prompt of the game's that does not is left alone."""
+        return (self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None and not self.zs_map(gs)
+                and self.sale_blank(gs, None) is not None)
+
+    def close_offer(self, gs):
+        """... left by a tap on its 点击空白处关闭; its price is never tapped."""
+        at = self.sale_blank(gs, None)
+        if at is not None:
+            self.click(at.x, at.y, 1.5, SALE_WHAT, force=True)
+
     def step_home(self, gs):
-        """(the way home) 派遣舰队 is closed by a tap above it, a cell's popup by a tap on the map;
-        then the routine's own way (the map's <)."""
+        """(the way home) 派遣舰队 is closed by a tap above it, a cell's popup by a tap on the map,
+        the game's offer by a tap under it; then the routine's own way (the map's <)."""
+        if self.offer(gs):
+            self.close_offer(gs)
+            return True
         if self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
             self.click(*SM["list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
             return True
-        if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None and self.visible("ZZsExplore", gs, LABEL_TH):
+        if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
             # (a cell's popup, known by its 探索; another thing over the map, a prompt of the game's, gets no tap)
-            self.click(*SM["drag_from"], 1.5, "the map (closes a cell's popup)", force=True)
-            return True
+            at = self.popup_cell(gs)
+            if at is not None:
+                self.close_cell_popup(*at)
+                return True
         return super().step_home(gs)
 
     def enter(self):
@@ -422,10 +470,16 @@ class StarMap(DailyTasks):
         if not self.home():
             log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
             return False
-        if not self.tap_to(DT["zs_icon"], "星际探险", self.zs_map, frm=self.on_main, wait=PAGE_WAIT):
+        opened = lambda gs: self.zs_map(gs) or self.offer(gs)
+        if not self.tap_to(DT["zs_icon"], "星际探险", opened, frm=self.on_main, wait=PAGE_WAIT):
             log("星际探险 did not open from the main page")
             self.save_debug("zs_odd")
             return False
+        for _ in range(3):                  # (a thing for sale may lie over the map as it opens)
+            gs = self.look()[1]
+            if not self.offer(gs):
+                break
+            self.close_offer(gs)
         self.origin = None
         if not self.on_zone(self.look()[1]) and not self.open_zone():
             return False                    # (another zone's map was on the page, and the zone's own did not come)
@@ -465,9 +519,10 @@ class StarMap(DailyTasks):
         for _ in range(40):
             if self.stop_requested:
                 return None
-            color, gs = self.look()
-            if not self.on_zone(gs):
+            seen = self.plain_map()         # (what came up over the map meanwhile, a popup, the game's offer, is closed)
+            if seen is None:
                 return None
+            color, gs = seen
             part = self.map_part(gs).astype(int)
             still = still + 1 if prev is not None and float(np.abs(part - prev).mean()) < 0.5 else 0
             if still >= 2 and self.at_corner(color, br):
@@ -514,15 +569,29 @@ class StarMap(DailyTasks):
         """Where the middle of the cell (col, row) is on the screen, by the view's origin."""
         return self.origin[0] + (col + 0.5) * CELL, self.origin[1] + (row + 0.5) * CELL
 
-    def bring(self, col, row):
+    def near_enough(self, x, y):
+        """A cell at (x, y) can be tapped there, though it is not where cells are brought to (a
+        block at the map's edge cannot come further in)."""
+        return CLEAR[0] <= x <= SAFE[2] + 60 and CLEAR[1] - 15 <= y <= CLEAR[3]
+
+    def all_read(self, col, row):
+        """Every cell of the block around (col, row) lies in the part of the page whose colours
+        are read (block_fog leaves the others out)."""
+        half = self.reveal // 2
+        return all(self.in_clear(*self.spot(c, r)) for r in range(max(row - half, 0), min(row + half, self.rows - 1) + 1)
+                   for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1))
+
+    def bring(self, col, row, exact=False):
         """The cell (col, row) is brought into the part of the page where it can be tapped; its
-        place there, or None. The map is dragged along one axis at a time, a drag of DRAG_MAX at
-        the most, and measured after each one."""
+        place there, or None. The map is dragged along one axis at a time (next_move: no drag
+        too short to be one, none a whole number of cells long), and measured after each.
+        `exact`: as far as the map's edge lets it, also when the cell could be tapped before
+        that (the block's outer cells may lie outside what is read until then)."""
         low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
         seen = self.plain_map()
         if seen is None:
             return None
-        before, unmoved = self.map_part(seen[1]).astype(int), 0
+        before, unmoved, nudged = self.map_part(seen[1]).astype(int), 0, False
         for _ in range(24):
             if self.stop_requested:
                 return None
@@ -532,8 +601,8 @@ class StarMap(DailyTasks):
             want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
             delta = [want[i] - self.origin[i] for i in (0, 1)]
             axis = 0 if abs(delta[0]) >= abs(delta[1]) else 1
-            move = off_grid(max(-DRAG_MAX, min(DRAG_MAX, delta[axis])))
-            if abs(move) < OFF_GRID * CELL:
+            move, nudged = next_move(delta[axis], not exact and self.near_enough(x, y), nudged)
+            if move is None:
                 break                       # (as near as the map's edge lets it come)
             a = SM["drag_from"]
             b = (a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move)
@@ -541,9 +610,10 @@ class StarMap(DailyTasks):
                 a, b = (a[0], a[1] - 120), (b[0], b[1] - 120)
             drag(*self.to_real(*a), *self.to_real(*b))
             pause(0.8)
-            gs = self.look()[1]
-            if not self.on_zone(gs):
+            seen = self.plain_map()         # (a cell's popup that the drag brought, taken for a tap, is closed)
+            if seen is None:
                 return None
+            gs = seen[1]
             part = self.map_part(gs).astype(int)
             self.verified = False
             if float(np.abs(part - before).mean()) < 0.5:
@@ -555,8 +625,8 @@ class StarMap(DailyTasks):
             before, unmoved = part, 0
             guess = (self.origin[0] + move, self.origin[1]) if axis == 0 else (self.origin[0], self.origin[1] + move)
             self.origin = self.measure(gs, guess)
-        x, y = self.spot(col, row)          # (a block at the map's edge cannot come further in: its cells are still in sight)
-        return (x, y) if CLEAR[0] <= x <= SAFE[2] + 60 and CLEAR[1] - 15 <= y <= CLEAR[3] else None
+        x, y = self.spot(col, row)
+        return (x, y) if self.near_enough(x, y) else None
 
     # ------------------------------------------------------------------ a cell
     def fog(self, color, x, y):
@@ -568,9 +638,76 @@ class StarMap(DailyTasks):
             return False
         return all(abs(float(box[:, i].mean()) - FOG_RGB[i]) <= FOG_SLACK[i] for i in range(3))
 
+    def popup_cell(self, gs):
+        """Where the cell is whose popup is open (by its 探索, 83.5 px right of it), or None. A
+        探索 under the buttons at the page's right side is known by its left half."""
+        c = self.at("ZZsExplore", gs, LABEL_TH)
+        if c is not None:
+            return c.x - SM["explore"][0], c.y - SM["explore"][1]
+        picture = fixed_picture("ZZsExplore")
+        half = picture[:, :picture.shape[1] // 2]
+        x1 = int((SIDE_X - 40) * self.sft)
+        res = cv2.matchTemplate(gs[:, x1:], half, cv2.TM_CCOEFF_NORMED)
+        _, score, _, loc = cv2.minMaxLoc(res)
+        if score < HALF_TH:
+            return None
+        return ((x1 + loc[0] + picture.shape[1] / 2) / self.sft - SM["explore"][0], (loc[1] + picture.shape[0] / 2) / self.sft - SM["explore"][1])
+
+    def explore_shown(self, gs, x, y):
+        """探索 of the popup of the cell at (x, y) is at its place: the whole of it, or, where the
+        buttons at the page's right side lie over its right part, its left half."""
+        button = (x + SM["explore"][0], y + SM["explore"][1])
+        if self.at_place("ZZsExplore", gs, button, slack=8.0) is not None:
+            return True
+        picture = fixed_picture("ZZsExplore")
+        if button[0] + picture.shape[1] / 2 / self.sft < SIDE_X:
+            return False
+        half = picture[:, :picture.shape[1] // 2]
+        pad = int(8 * self.sft)
+        x1 = int(round(button[0] * self.sft - picture.shape[1] / 2))
+        y1 = int(round(button[1] * self.sft - picture.shape[0] / 2))
+        box = gs[max(y1 - pad, 0):y1 + half.shape[0] + pad, max(x1 - pad, 0):x1 + half.shape[1] + pad]
+        return (box.shape[0] >= half.shape[0] and box.shape[1] >= half.shape[1]
+                and float(cv2.matchTemplate(box, half, cv2.TM_CCOEFF_NORMED).max()) >= HALF_TH)
+
+    def explore_spot(self, x, y):
+        """Where the 探索 of the cell at (x, y) is tapped: its middle, or its left part where the
+        buttons at the page's right side lie over the rest."""
+        bx = x + SM["explore"][0]
+        return (bx if bx + fixed_picture("ZZsExplore").shape[1] / 2 / self.sft < SIDE_X else bx - 14.0), y + SM["explore"][1]
+
+    def away_spot(self, x, y):
+        """Where a tap closes the popup of the cell at (x, y). A tap on that cell itself keeps the
+        popup open (jx, 2026-12-30: thirty taps), one on a thing in an open cell would open
+        that thing: the middle of a cell under fog with fog all around it, well above or below
+        the popup, by the last capture of the plain map when the view is still the one it
+        showed; without such a cell a spot 190 px above or below."""
+        aim = (SM["drag_from"][0] + 40, y + 190 if y < 430 else y - 190)
+        color = self.plain_color
+        if color is None or self.origin is None or self.plain_origin is None or max(abs(a - b) for a, b in zip(self.origin, self.plain_origin)) > 0.01:
+            return aim
+        best = None
+        c0, r0 = int((CLEAR[0] - self.origin[0]) // CELL), int((CLEAR[1] - self.origin[1]) // CELL)
+        for r in range(r0, r0 + 28):
+            for c in range(c0, c0 + 18):
+                sx, sy = self.spot(c, r)
+                if abs(sy - y) < 4 * CELL or not all(self.in_clear(sx + dx * CELL, sy + dy * CELL) and self.fog(color, sx + dx * CELL, sy + dy * CELL)
+                                                     for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
+                    continue
+                d = abs(sx - aim[0]) + abs(sy - aim[1])
+                if best is None or d < best[0]:
+                    best = (d, sx, sy)
+        return aim if best is None else (best[1], best[2])
+
     def close_cell_popup(self, x, y):
-        """A cell's popup is closed by a tap on the map away from it."""
-        self.click(SM["drag_from"][0] + 40, y + 190 if y < 430 else y - 190, 1.0, "the map (closes the cell's popup)", force=True)
+        """The popup of the cell at (x, y) is closed by a tap on the map away from it (away_spot).
+        Not with a thing for sale over the page: that is closed instead, and no tap goes to
+        where its things are."""
+        gs = self.look()[1]
+        if self.offer(gs):
+            self.close_offer(gs)
+            return
+        self.click(*self.away_spot(x, y), 1.0, "the map (closes the cell's popup)", force=True)
 
     def in_clear(self, x, y, button=False):
         """(x, y) lies where the page shows only map (`button`: and a cell there has room for its
@@ -605,8 +742,7 @@ class StarMap(DailyTasks):
         want = (self.x0 + c, self.y0 + r)
         x, y = self.spot(c, r)
         self.click(x, y, 1.0, f"the cell {want}", force=True)
-        button = (x + SM["explore"][0], y + SM["explore"][1])
-        shown = lambda g: self.at_place("ZZsExplore", g, button, slack=8.0) is not None
+        shown = lambda g: self.explore_shown(g, x, y)
         color, gs = self.wait_plain(shown, 3.0)
         if not shown(gs):
             log(f"The cell {want}: no 探索 came (not a cell under fog, or the tap fell beside it)")
@@ -624,12 +760,15 @@ class StarMap(DailyTasks):
             rest = re.search(r"(\d*),y(\d+),z\d+$", chars)
             if rest is not None and int(rest.group(2)) == want[1] and str(want[0]).endswith(rest.group(1)):
                 return x, y
-        self.close_cell_popup(x, y)
         if got is None:
+            self.close_cell_popup(x, y)
             log(f"The cell {want}: its coordinates are not read")
             return None
         # (the view is a cell or more off: the cell under the tap says where the map really is)
-        log(f"The cell at the tap is {got}, not {want}: the view is taken from that")
+        log(f"The cell at the tap is {got}, not {want} (the view's origin was believed at ({self.origin[0]:.1f}, {self.origin[1]:.1f})): "
+            f"the view is taken from that")
+        self.save_debug("zs_odd")           # (kept: what the page showed when the view was found off)
+        self.close_cell_popup(x, y)
         self.origin = (x - (got[0] - self.x0 + 0.5) * CELL, y - (got[1] - self.y0 + 0.5) * CELL)
         self.verified = True
         return "moved"
@@ -655,8 +794,9 @@ class StarMap(DailyTasks):
         last drag (a view that slipped shows other cells there: a block is not called open on
         its colour alone); "unsure" when nothing in sight could bear the view out; None when no
         cell could be picked (said in the log)."""
-        for attempt in range(5):
-            if self.bring(col, row) is None:
+        exact = False
+        for attempt in range(6):
+            if self.bring(col, row, exact) is None:
                 log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
                 return None
             seen = self.plain_map()
@@ -665,7 +805,13 @@ class StarMap(DailyTasks):
             cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True)]
             if not cells or (self.cut_off(self.spot(*cells[0])[0]) and not self.verified):
                 if not cells and self.verified:
-                    return "open"
+                    if exact or self.all_read(col, row):
+                        return "open"
+                    # (cells of the block lie outside the part of the page that is read: the view is taken as
+                    # far as the map's edge lets it, and the block is looked at again; what is still not read
+                    # then, the top row under the page's bar, cannot be)
+                    exact = True
+                    continue
                 # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
                 # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
                 if not self.bear_out(seen[0]):
@@ -702,7 +848,7 @@ class StarMap(DailyTasks):
     def send(self, x, y, fleet, what):
         """探索 of the cell whose popup is open at (x, y), and the card of `fleet` in 派遣舰队.
         True when the fleet is under way. A dry run closes the list instead."""
-        self.click(x + SM["explore"][0], y + SM["explore"][1], 1.0, f"探索 ({what})", force=True)
+        self.click(*self.explore_spot(x, y), 1.0, f"探索 ({what})", force=True)
         listed = lambda g: self.at_place("ZZsListTitle", g, SM["list_title"]) is not None
         gs = self.wait_plain(listed, 5.0)[1]
         if not listed(gs):
@@ -722,7 +868,11 @@ class StarMap(DailyTasks):
             return False
         self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
-        gs = self.wait_plain(gone, 6.0)[1]
+        gs = self.wait_plain(lambda g: gone(g) or self.offer(g), 6.0)[1]
+        if self.offer(gs):                  # (a thing for sale came up over the map: closed, then the fleet is looked for)
+            self.save_debug("zs_odd")       # (kept as it was before the tap)
+            self.close_offer(gs)
+            gs = self.wait_plain(gone, 4.0)[1]
         if gone(gs):
             return True
         # (the actions may have run out: what the game asks then is not known yet; the page is kept)
@@ -741,14 +891,21 @@ class StarMap(DailyTasks):
     def plain_map(self):
         """(color, gray) of the zone's plain map page; a cell's popup that was left open is closed
         first. None when the page is another one."""
-        for _ in range(3):
+        for _ in range(4):
             color, gs = self.look()
             if self.on_zone(gs):
+                self.plain_color, self.plain_origin = color, self.origin
                 return color, gs
+            if self.offer(gs):
+                self.close_offer(gs)
+                continue
             c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
             if c is None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
                 break
-            self.click(*SM["drag_from"], 1.0, "the map (closes a cell's popup that was left open)", force=True)
+            at = self.popup_cell(gs)
+            if at is None:
+                break                       # (not a cell's popup: a thing of the game's that gets no tap from here)
+            self.close_cell_popup(*at)
         return None
 
     # ------------------------------------------------------------------ the zone's grid
@@ -769,8 +926,7 @@ class StarMap(DailyTasks):
             tried.add(at)
             x, y = self.spot(*at)
             self.click(x, y, 1.0, "a cell under fog (asked for its coordinates)", force=True)
-            button = (x + SM["explore"][0], y + SM["explore"][1])
-            shown = lambda g: self.at_place("ZZsExplore", g, button, slack=8.0) is not None
+            shown = lambda g: self.explore_shown(g, x, y)
             color, gs = self.wait_plain(shown, 3.0)
             got = read_place(color, x, y, self.sheet, self.sft) if shown(gs) else None
             if not self.on_zone(gs):

@@ -130,6 +130,14 @@ debugging on in the phone's 开发者选项.
   one at the bottom-right) and kept in star_map.json. A cell's popup has its text left of the cell, beginning 148 px
   from the cell's middle: for a cell nearer than that to the screen's left edge the coordinate line is cut off (the
   first column of a numbered zone; assumed from the battlefield's popups, not seen).
+  On the map (jx, 2026-12-30, each seen once): a drag of 12 px is taken for a tap and opens the popup of the cell under
+  the finger; a tap on a popup's own cell keeps the popup open (thirty taps), one on another fog cell closes it; things
+  (chests, ships, buildings) lie in open cells and would open at a tap; at the map's right end the page's side buttons
+  lie over the right half of a cell's 探索; the game puts things for sale over the map by itself (启明探索礼's
+  里程5千万礼包, 点击空白处关闭): the user's rule is to tap the blank part whenever a 点券 mark is on a price. The map
+  moves exactly as far as the finger (within 0.2 px, both ways; measured with ten drags against cells' coordinates).
+  探索手册 (left side of the map page): 手册任务 (daily and era tasks, 未达成 until reached), 集结啦星友圈 (点击充能 with
+  cans, rewards at marks of energy), 补给礼包 (纪元卡's daily 领取; packs for 点券, never bought); closed by 点击空白处关闭.
   The dice multiplier (倍数: a tap on it opens a row x1 x2 x5 x10 x15 x20 x28 x36 x50) is the user's and is never
   changed; 更多骰子 opens when the dice left are fewer than the multiplier takes for one throw (3 dice at x5), and
   those dice stay unthrown.
