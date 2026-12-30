@@ -140,8 +140,9 @@ debugging on in the phone's 开发者选项.
   y 347.5 and no further right than x 362 (not at the map's own top and right ends; down to y 690 and left to x 144
   nothing moves; measured 2026-12-30 20:30: a tap at y 284 left the cell at 347.5, the map 64 px lower). Until this was
   known the script's view was rows off above our base for a whole evening, and drag starts, lost drags and settling
-  were suspected in turn. Cells are tapped inside (124, 395, 300, 663) only (`SAFE`, `pan_free`), a popup is looked
-  for where it stands and the view is taken from it (`settle_origin`). A view that was only put right by a fraction of
+  were suspected in turn. A block's middle cell is brought inside (124, 395, 300, 663) (`SAFE`) and its cells that
+  the game does not move the map for are tapped first (`pan_free`); any other cell is tapped all the same, its popup
+  looked for where it stands and the view taken from it (`settle_origin` in `read_cell`). A view that was only put right by a fraction of
   a pixel is the same view: comparing origins exactly made a pick drag again after every check, ten times a block.
   A finger put down on a thing does not drag the map: with the view known, drags begin in the middle of a cell with
   nothing in it. A card's tap in 派遣舰队 was not taken once (21:53, the list stayed as it was): tapped again, three

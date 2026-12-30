@@ -1184,8 +1184,10 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     n.pick = lambda col, row: None
     n.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10), (6, 9), (5, 9))}}
     check("a block that could not be brought into view or picked is put off for half an hour, like one whose cells give no 探索, once a block after it "
-          "was reached: the visit after this one does not begin with it again. Three in a row are no fault of theirs: the visit ends, none is put off",
-          (came, sorted(m.plan.get("stuck", {})), "5,10" in m.plan["open"], n.round(), n.plan.get("stuck", {})), ("none", ["6,10"], True, "none", {}))
+          "was reached: the visit after this one does not begin with it again. Three in a row are no fault of theirs: the visit ends, none is put off, "
+          "and the view they have in common is not kept (the next visit begins at the corner)",
+          (came, sorted(m.plan.get("stuck", {})), "5,10" in m.plan["open"], m.origin is not None, n.round(), n.plan.get("stuck", {}), n.origin),
+          ("none", ["6,10"], True, True, "none", {}, None))
     # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
     # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
     m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],

@@ -1519,6 +1519,7 @@ class StarMap(DailyTasks):
                     if len(failed) >= 3:
                         log("Three blocks in a row could not be reached: this visit ends here")
                         failed = []
+                        self.origin = None  # (what the three have in common is the view: from the corner on the next visit)
                         break
                 else:
                     failed = self.put_off(failed)
