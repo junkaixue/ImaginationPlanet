@@ -1006,6 +1006,27 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
           (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # (jx, 2026-12-30: above our base a drag went wrong more often than not, and each try to bring a block to the usual place undid the
+    # view that a cell's coordinates had just borne out)
+    m = MapFilm([STAR("map_battle")])
+    m.origin, m.verified = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL), True
+    stay = m.bring(32, 46)
+    m.verified = False
+    drags = []
+    sm.drag = lambda *a: drags.append(a)
+    m.bring(32, 46)
+    sm.drag = dt.drag
+    rest = MapFilm([STAR("corner_tl"), STAR("corner_tl")]).settled() is not None
+    still = MapFilm([STAR("corner_tl"), STAR("map_battle"), STAR("map_all_away"), STAR("map_all_away")])
+    came = still.settled()
+    edge = MapFilm([STAR("map_battle")])
+    edge.origin, edge.verified = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL), True
+    check("on a view that coordinates bore out, a block whose cells can all be read and tapped where they are gets no drag for the sake of the usual "
+          "place (not one with a column too far right for its 探索); after a drag the map is looked at until it rests (two looks with the grid's lines at "
+          "the same place and the same picture)",
+          (stay is not None and [round(v) for v in stay], len(drags) > 0, rest, came is not None, len(still.pages),
+           edge.all_tappable(32, 46), edge.all_tappable(33, 46), edge.near_enough(*edge.spot(33, 46))),
+          ([300, 431], True, True, True, 1, True, False, True))
     # (jx, 2026-12-30: after the view was put right by a cell's coordinates alone it stayed off by a part of a cell; the next cell's 探索 then
     # stood 9 px off its place and counted as "no 探索")
     m = MapFilm([STAR("coord_7048_8537")])

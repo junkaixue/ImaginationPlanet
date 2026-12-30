@@ -92,6 +92,11 @@ DRAG_STARTS = ((245.0, 420.0), (205.0, 540.0), (300.0, 330.0), (160.0, 300.0), (
                             # base the open cells are full of things (chests, ships, buildings), and a finger put down on one
                             # does not move the map (jx, 2026-12-30: whole drags lost, the view 8 and 4 rows off)
 PLAIN_STD = 10.0            # a spot has nothing on it: its colours vary less than this (fog, an empty open cell, a grid line)
+REST_DIFF = 2.0             # two looks show the map at rest: their pictures differ by less than this (fleets flying over it
+                            # make a fraction of that; a move of the map 13 and more)
+SETTLE_LOOKS, SETTLE_GAP = 5, 0.4   # after a drag the map may still be moving (jx, 2026-12-30: above our base it went back
+                            # by itself, a cell, after the look that measured it): looked at until two looks show the grid's
+                            # lines at the same place, this many at the most, this many seconds apart
 UNMOVED_PHASE = 0.1         # the grid's lines stand where they did, to this part of a cell, after a drag: it was not taken
                             # (a drag that is taken moves the map as far as the finger, to 0.2 px in ten drags measured on jx,
                             # and no drag is nearer than OFF_GRID, 0.3 of a cell, to a whole number of cells)
@@ -664,6 +669,35 @@ class StarMap(DailyTasks):
         a = next((a for a in fresh if plain(a)), fresh[0])
         return a, room(a)
 
+    def settled(self):
+        """(color, gray) of the plain map once it has come to rest after a drag: two looks in a
+        row with the grid's lines at the same place and the same picture, but for what flies
+        over the map (the lines alone would not tell a move of a whole cell); the last look when
+        it does not rest in SETTLE_LOOKS. None when the page is another one."""
+        seen = self.plain_map()
+        for _ in range(SETTLE_LOOKS - 1):
+            if seen is None:
+                return None
+            lines, part = self.grid_phase(seen[1]), self.map_part(seen[1]).astype(int)
+            pause(SETTLE_GAP)
+            again = self.plain_map()
+            if again is None:
+                return None
+            now = self.grid_phase(again[1])
+            step = CELL * self.sft
+            if (all(abs(((a - b + step / 2) % step) - step / 2) < 1.0 for a, b in zip(lines, now))
+                    and float(np.abs(self.map_part(again[1]).astype(int) - part).mean()) < REST_DIFF):
+                return again
+            seen = again
+        return seen
+
+    def all_tappable(self, col, row):
+        """Every cell of the block around (col, row) lies where pick takes cells from (read, and
+        with room for its 探索)."""
+        half = self.reveal // 2
+        return all(self.in_clear(*self.spot(c, r), button=True) for r in range(max(row - half, 0), min(row + half, self.rows - 1) + 1)
+                   for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1))
+
     def bring(self, col, row, exact=False):
         """The cell (col, row) is brought into the part of the page where it can be tapped; its
         place there, or None. The map is dragged along one axis at a time (next_move: no drag
@@ -681,6 +715,10 @@ class StarMap(DailyTasks):
             x, y = self.spot(col, row)
             if SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3]:
                 return x, y
+            if self.verified and not exact and self.near_enough(x, y) and self.all_tappable(col, row):
+                # (the view is borne out and the whole block can be read and tapped where it is: no drag for the
+                # sake of the usual place. Above our base drags go wrong often, and each one has to be borne out anew)
+                return x, y
             want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
             delta = [want[i] - self.origin[i] for i in (0, 1)]
             axis = 0 if abs(delta[0]) >= abs(delta[1]) else 1
@@ -691,7 +729,7 @@ class StarMap(DailyTasks):
             lines = self.grid_phase(seen[1])[axis]
             drag(*self.to_real(*a), *self.to_real(*b))
             pause(0.8)
-            seen = self.plain_map()         # (a cell's popup that the drag brought, taken for a tap, is closed)
+            seen = self.settled()           # (a cell's popup that the drag brought, taken for a tap, is closed)
             if seen is None:
                 return None
             gs = seen[1]
@@ -701,7 +739,22 @@ class StarMap(DailyTasks):
             # they did, which no drag of this script leaves them at: its moves are never a whole number of cells)
             step = CELL * self.sft
             shift = abs(((self.grid_phase(gs)[axis] - lines + step / 2) % step) - step / 2)
-            if float(np.abs(part - before).mean()) < 0.5 or shift < UNMOVED_PHASE * step:
+            same = float(np.abs(part - before).mean()) < 0.5
+            if not same and shift < UNMOVED_PHASE * step:
+                # (the picture is another one, and the grid's lines stand where they did: things flew over a map
+                # that did not move, or the map sprang back and rests a whole number of cells from where it was.
+                # A cell's coordinates say which)
+                was = self.origin
+                if not self.bear_out(seen[0]):
+                    return None
+                seen = self.plain_map()
+                if seen is None:
+                    return None
+                same = max(abs(a - b) for a, b in zip(self.origin, was)) < CELL / 2
+                if not same:
+                    before, unmoved, lost = self.map_part(seen[1]).astype(int), 0, set()
+                    continue
+            if same:
                 unmoved += 1                # (the game did not take the drag: the view is where it was)
                 lost.add(a)                 # (... and the next one begins elsewhere)
                 if unmoved >= 4:
