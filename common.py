@@ -576,8 +576,6 @@ single_find_map = {
     "ZDtMainStone": get_image_path("zone/dt_main_stone.png"),   # "猫神符石", the label in the main page's top row (0.78 under a gift banner)
     "ZDtStoneCut": get_image_path("zone/dt_stone_cut.png"),     # "切石头" of 猫神符石: the page, at its fixed place
     "ZDtStoneMerge": get_image_path("zone/dt_stone_merge.png"), # "一键合成", the title of its dialog
-    "ZDtStoneLevel9": get_image_path("zone/dt_stone_level9.png"),# "9级及以下" as the dialog's chosen level (0.97 on 5级及以下 too: not what tells them apart)
-    "ZDtStoneNine": get_image_path("zone/dt_stone_nine.png"),   # the "9" of the chosen level (0.85 on an 8, less on 5, 6, 7)
     "ZDtStoneOpt9": get_image_path("zone/dt_stone_opt9.png"),   # "9级及以下", the last line of the open level list
     "ZDtStoneNote": get_image_path("zone/dt_stone_note.png"),   # the middle of the dialog's note, which the open list covers
     "ZDtVisitLike": get_image_path("zone/dt_visit_like.png"),   # "点赞" under the thumb there (orange; grey once the like is given: told by colour)

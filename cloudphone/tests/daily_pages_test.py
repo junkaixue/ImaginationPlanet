@@ -578,11 +578,10 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     reads = []
     for page in ("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banner", MAIN, "board", "realm_map"):
         gs = s.show(page)
-        reads.append((s.stone_page(gs), s.stone_dialog(gs), s.stone_ticked(s.color),
-                      s.at_place("ZDtStoneLevel9", gs, dt.DT["stone_level"]) is not None))
-    check("猫神符石's pages by their pictures at fixed places: (the plain page, the dialog, 切50次 ticked, 9级及以下 chosen)",
-          reads, [(True, False, False, False), (True, False, True, False), (False, True, False, True), (False, True, False, True),
-                  (False, True, False, True), (False, False, False, False), (False, False, False, False), (False, False, False, False)])
+        reads.append((s.stone_page(gs), s.stone_dialog(gs), s.stone_ticked(s.color)))
+    check("猫神符石's pages by their pictures at fixed places: (the plain page, the dialog, 切50次 ticked)",
+          reads, [(True, False, False), (True, False, True), (False, True, False), (False, True, False),
+                  (False, True, False), (False, False, False), (False, False, False), (False, False, False)])
     gs = s.show("stone")
     check("a picture is looked for at its place only: 切石头 is not found a little beside it",
           (s.at_place("ZDtStoneCut", gs, (dt.DT["stone_cut"][0] + 30, dt.DT["stone_cut"][1])), near([s.at_place("ZDtStoneCut", gs, dt.DT["stone_cut"])], 250, 821, 1)),
@@ -594,15 +593,16 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     saved, dt.save_state = dt.save_state, lambda state, path=None: None
     waits, dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT = (dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT), 0.2, 0.5
     DAY = {"day": dt.game_day(), "done": {}, "arena_fights": 0}
-    OPEN = [["stone_merge"]]                # 一键合成: its dialog, 9级及以下 chosen already (the level's taps: further down)
+    # 一键合成: its dialog; the level list's head: the list open; its last line: the list closed again (the level is chosen every time)
+    OPEN = [["stone_merge"], ["stone_levels"], ["stone_merge"]]
     P = dt.DT
     spot = lambda k: (round(P[k][0]), round(P[k][1]))
-    ROUND = [spot("stone_merge"), spot("stone_ok")]
+    ROUND = [spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_ok")]
     f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"]] + OPEN + [["stone_merge"], ["stone_merge"], ["stone"], ["stone_tick"], ["stone_new"]])
     f.state = dict(DAY, done={})
     got = f.step_stone()
     check("猫神符石: one round merges (the dialog closes), the next 确定 changes nothing and is tapped once more, then X, the tick, one cut; "
-          "every tap at its fixed place; the cut is kept for the day",
+          "every tap at its fixed place, the level list opened and its 9级及以下 tapped in every dialog; the cut is kept for the day",
           (got, [(round(x), round(y)) for x, y, _ in f.taps], f.state["done"]),
           (True, [spot("stone_icon")] + ROUND + ROUND + [spot("stone_ok"), spot("stone_x"), (276, 784), spot("stone_cut_tap")], {"stone": True}))
     check("... a second run on that day taps nothing", (f.step_stone(), f.taps[len(f.taps):]), (True, []))
@@ -635,19 +635,15 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     check("... and tapped once the banner has passed", (f.step_stone(), [(round(x), round(y)) for x, y, _ in f.taps][:1]), (True, [spot("stone_icon")]))
     dt.BANNER_WAIT = wait
     if have("stone_merge5", "stone_levels5"):
-        reads = [(s.stone_level9(s.show(p)), s.stone_list_open(s.gray), s.stone_list_closed(s.gray))
+        reads = [(s.stone_ready(s.show(p)), s.stone_list_open(s.gray), s.stone_list_closed(s.gray))
                  for p in ("stone_merge", "stone_merge_banner", "stone_merge5", "stone_levels", "stone_levels5", "stone")]
-        check("the level of 一键合成 is told by its digit (the words' picture passes on 5级及以下 too), the open list by its last line, the closed one "
-              "by the note it would cover: (9级及以下 chosen and the list closed, the list open, the list closed)",
-              (reads, s.at_place("ZDtStoneLevel9", s.show("stone_merge5"), dt.DT["stone_level"]) is not None),
-              ([(True, False, True), (True, False, True), (False, False, True), (False, True, False), (False, True, False), (False, False, False)], True))
-        if have("stone_merge6", "stone_merge7", "stone_merge8"):
-            check("... a head that reads 6, 7 or 8 (as chosen by hand) is not taken for 9 either",
-                  [s.stone_level9(s.show(p)) for p in ("stone_merge6", "stone_merge7", "stone_merge8")], [False, False, False])
+        check("一键合成's level list is seen open by its last line at its place and closed by the note it would cover; the dialog is ready for 确定 "
+              "with the list closed, whatever its head reads (the user: the digits are too small to go by): (ready, the list open, the list closed)",
+              reads, [(True, False, True), (True, False, True), (True, False, True), (False, True, False), (False, True, False), (False, False, False)])
         f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"], ["stone_tick"], ["stone_new"]])
         f.state = dict(DAY, done={})
         got = f.step_stone()
-        check("... a dialog that opens on 5级及以下 (a game started anew): the list's head, the list seen open, its last line, 9 read back, and only then 确定",
+        check("... a dialog that opens on 5级及以下 (a game started anew): the list's head, the list seen open, its last line, the list seen closed, and only then 确定",
               (got, [(round(x), round(y)) for x, y, _ in f.taps][:5]),
               (True, [spot("stone_icon"), spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_ok")]))
         f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_merge5"], ["stone_merge5"], ["stone_merge5"], ["stone"]])
@@ -657,6 +653,20 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
         check("... a list that does not open: its last line is never tapped, no 确定 at another level, no cut",
               (got, spot("stone_level9") in [(round(x), round(y)) for x, y, _ in f.taps], spot("stone_ok") in [(round(x), round(y)) for x, y, _ in f.taps],
                spot("stone_cut_tap") in [(round(x), round(y)) for x, y, _ in f.taps]), (False, False, False, False))
+        f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"],
+                                                 ["stone_tick"], ["stone_new"]])
+        f.state = dict(DAY, done={})
+        got = f.step_stone()
+        lost = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_levels5"], ["stone_levels5"], ["stone_levels5"], ["stone"]])
+        lost.state = dict(DAY, done={})
+        none = lost.step_stone()
+        at = lambda film: [(round(x), round(y)) for x, y, _ in film.taps]
+        check("... the level counts as chosen when the list closes on the tap on its line: a tap that left the list open is made again, on the open "
+              "list (its head is not tapped: that would close it), and after three such taps there is no 确定 and no cut",
+              (got, at(f)[:6], none, at(lost).count(spot("stone_level9")), at(lost).count(spot("stone_levels")), spot("stone_ok") in at(lost),
+               spot("stone_cut_tap") in at(lost)),
+              (True, [spot("stone_icon"), spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_level9"), spot("stone_ok")],
+               False, 3, 1, False, False))
         dt.STONE_LIST_WAIT = wait
     f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_tick"]])
     f.state = dict(DAY, done={})
@@ -673,6 +683,18 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     dt.PAGE_WAIT = wait
     dt.save_state = saved
     dt.STONE_MERGE_WAIT, dt.STONE_CUT_WAIT = waits
+
+# ---- 生命树's orders: a refresh after which the order looks the same
+saved = (dt.TREE_COINS, dt.TREE_REFRESHES, dt.TREE_ROW_WAIT)
+dt.TREE_COINS, dt.TREE_REFRESHES, dt.TREE_ROW_WAIT = 900, 6, 0.2      # (both saved orders pay less than this: each is refreshed)
+f = Film(["tree"], on_tap=["tree"], then=[["tree"], ["tree_514"], ["tree_514"], ["tree_514"], ["tree"]])
+done = f.tree_orders()
+g = Film(["tree"], on_tap=["tree"])
+dead = g.tree_orders()
+dt.TREE_COINS, dt.TREE_REFRESHES, dt.TREE_ROW_WAIT = saved
+check("生命树: an order that looks the same after a refresh counts in a row only (jx, 2026-12-31: three such among 36 refreshes ended the day's orders "
+      "at four of fifteen): two, another order, two more do not end the orders; three in a row do",
+      (done, len(f.taps), dead, len(g.taps)), (False, 6, False, 3))
 
 # ---- 星域收骰子: after its step the dice run is started, was it on before or not (--start-dice)
 def ending(start_dice, dry=False, done=True):

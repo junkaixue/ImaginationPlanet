@@ -255,8 +255,6 @@ DT = {
     "stone_title": (245.5, 320.0),      # its dialog's title (where its picture is)
     "stone_levels": (232.0, 381.0),     # the dialog's level list, its head ...
     "stone_level9": (232.0, 518.0),     # ... its last line, 9级及以下 (5级 to 9级, 27 px a line) ...
-    "stone_level": (222.5, 383.0),      # ... and the chosen level's words in the head (where 9级及以下's picture is)
-    "stone_nine": (191.75, 383.0),      # ... their digit (where the picture of the 9 is)
     "stone_opt9": (233.0, 518.0),       # the open list's last line (where its picture is)
     "stone_note": (238.0, 429.5),       # the middle of the note under the head: in sight only with the list closed
     "stone_ok": (248.0, 566.0),         # the dialog's 确定
@@ -413,7 +411,7 @@ ZS_MAX_PURPLE = 40          # 最大 of the shop's 购买确认 can still be rai
 ZS_BAR_OPEN = 200           # the blue of a tile's price bar while the tile can be bought (255; 125 once it is bought out)
 ZS_TILES = ("ZZsItemFree", "ZZsItemCoin50", "ZZsItemCoin100", "ZZsItemSmall", "ZZsItemMedium", "ZZsItemLarge")  # row by row
 ZS_WAIT = 6.0               # seconds 购买确认, or the gift of a purchase, is given to come
-STONE_NINE_TH = 0.92        # the digit of the chosen level is a 9: 1.00; an 8 scores 0.85 there, a 6 0.77, a 5 0.74, a 7 0.51
+STONE_GONE_LOOKS = 2        # looks in a row that show the level list closed after the tap on its line (the user: "判断2-3次")
 STONE_LIST_SETTLE = 0.5     # seconds an open list is left alone before its line is tapped (it comes in with a move)
 STONE_LIST_WAIT = 3.0       # seconds the level list is given to open after a tap on its head, and to close on a choice
 STONE_ROUNDS = 12           # 一键合成 at most (the user's "多点几次": four did it after a cut of fifty)
@@ -3147,10 +3145,16 @@ class DailyTasks(ArenaFight):
                 break
             self.click(arrows.x, arrows.y, 1.0, f"refresh (the order pays {coins} 星域币)", force=True)
             refreshes += 1
-            if not self.tree_next(sub, row):
-                stale += 1                  # (the same order still: the tap was lost, or the page is slow)
+            if self.tree_next(sub, row):
+                stale = 0
+            else:
+                # (the same order still: the tap was lost, the page is slow, or the next order looks like this
+                # one. Three in a row are a refresh that does nothing. Counted over the whole run until
+                # 2026-12-31: that day three of jx's 36 refreshes ended the orders at four of fifteen)
+                stale += 1
+                log(f"生命树: the order looks the same after a refresh ({stale} in a row)")
                 if stale >= 3:
-                    log("生命树: the order did not change after a refresh three times; left as it is")
+                    log("生命树: the order did not change after a refresh three times in a row; left as it is")
                     break
         log(f"生命树: the orders were left at 今日提交 {last if last is not None else 'not read'} "
             f"({submits} submitted in this run, {refreshes} refreshes)")
@@ -3936,16 +3940,6 @@ class DailyTasks(ArenaFight):
         c = self.stone_dialog_there(gs)
         return c is not None and self.brightness("ZDtStoneMerge", gs, c) >= BRIGHT
 
-    def stone_level9(self, gs):
-        """The dialog, plain, with 9级及以下 in the head of its level list and the list closed. The
-        level is told by its digit alone: the words' picture scores 0.97 on 5级及以下 as well,
-        which is what a game that was started anew shows (jx 2026-12-30, the game's 8.0.0: the
-        day before the head still read 9级 from an earlier choice, and the taps that were to
-        choose it had never been seen to do anything)."""
-        return (self.stone_dialog(gs) and self.at_place("ZDtStoneLevel9", gs, DT["stone_level"]) is not None
-                and self.at_place("ZDtStoneNine", gs, DT["stone_nine"], STONE_NINE_TH) is not None
-                and self.stone_list_closed(gs))
-
     def stone_list_open(self, gs):
         """The dialog's level list is open: its last line, 9级及以下, at its place."""
         return self.at_place("ZDtStoneOpt9", gs, DT["stone_opt9"]) is not None
@@ -3956,24 +3950,45 @@ class DailyTasks(ArenaFight):
         not tapped then, the tap would close a list that is opening.)"""
         return self.at_place("ZDtStoneNote", gs, DT["stone_note"]) is not None
 
+    def stone_ready(self, gs):
+        """一键合成's dialog, plain, with its level list closed: the note the list would cover is in
+        sight, the list's last line is not."""
+        return self.stone_dialog(gs) and self.stone_list_closed(gs) and not self.stone_list_open(gs)
+
+    def stone_list_gone(self):
+        """After a tap on a line of the level list: the list is seen closed on the plain dialog
+        in STONE_GONE_LOOKS looks in a row, within STONE_LIST_WAIT."""
+        end, seen = time.monotonic() + STONE_LIST_WAIT, 0
+        while not self.stop_requested:
+            seen = seen + 1 if self.stone_ready(self.look()[1]) else 0
+            if seen >= STONE_GONE_LOOKS:
+                return True
+            if time.monotonic() >= end and not seen:
+                return False
+            pause(0.4)
+        return False
+
     def stone_choose9(self):
-        """9级及以下 in the dialog's level list, by its place (the user: "可以用位置确定"): the list's
-        head, then the list's last line, which is that level. The captures only tell when: the
-        head is tapped on a list that is seen closed, the line on one that is seen open and has
-        stood for STONE_LIST_SETTLE (the list comes in with a move: a tap sent at once goes
-        into the dialog and chooses nothing, which is what the step did before), and the head
-        is read back with the list closed again. A head that reads 9 already is left as it is.
-        True when 9级及以下 is chosen."""
+        """9级及以下 in the dialog's level list, by its place, every time the dialog was opened (the
+        user, 2026-12-31: "点开5-9级合成的列表，然后按照坐标点击9级，如果点击完列表消失了（判断2-3次），
+        就算成功了，不然5-9数字太小，点击完验证太难，用大的，容易验证的state去验证"). The list's head is
+        tapped on a list that is seen closed; its last line, which is that level, on a list that
+        is seen open and has stood for STONE_LIST_SETTLE (the list comes in with a move: a tap
+        sent at once goes into the dialog and chooses nothing); and the choice is made when the
+        list is seen closed again, in STONE_GONE_LOOKS looks in a row. The level's digit in the
+        head is not read: it is small, and an 8 scores 0.85 where a 9 scores 1.00. A line whose
+        tap was lost leaves the list open: it is tapped again, three times in all.
+        True when the list closed on the tap."""
         for _ in range(3):
             gs = self.wait_plain(lambda g: self.stone_dialog(g) and (self.stone_list_open(g) or self.stone_list_closed(g)),
                                  STONE_LIST_WAIT)[1]
             if self.stone_dialog_there(gs) is None:
                 return False                # (no dialog)
-            if self.stone_level9(gs):
-                return True
             if not self.stone_dialog(gs):
                 continue                    # (something lies on it for the moment)
-            if self.stone_list_closed(gs):
+            if not self.stone_list_open(gs):
+                if not self.stone_list_closed(gs):
+                    continue                # (on its way: a tap on its head would close a list that is opening)
                 self.click(*DT["stone_levels"], 0.5, "the level list (一键合成)", force=True)
                 gs = self.wait_plain(self.stone_list_open, STONE_LIST_WAIT)[1]
             if not self.stone_list_open(gs):
@@ -3982,7 +3997,7 @@ class DailyTasks(ArenaFight):
             if not self.stone_list_open(self.look()[1]):
                 continue
             self.click(*DT["stone_level9"], 0.5, "9级及以下", force=True)
-            if self.stone_level9(self.wait_plain(self.stone_level9, STONE_LIST_WAIT)[1]):
+            if self.stone_list_gone():
                 return True
         return False
 
@@ -4009,16 +4024,17 @@ class DailyTasks(ArenaFight):
         """一键合成 -> the level list -> 9级及以下 -> 确定, again and again (the user's way): the
         dialog closes by itself when stones were merged, and stays as it is when none are left
         to merge, which is the end; then its X. (rounds that merged, whether the end was seen.)
-        The level is picked from the list every time and read back in the list's head: a 确定
-        is tapped only with 9级及以下 there. A 确定 that changed nothing is tapped once more
-        before it counts as the end (a tap is lost now and then)."""
+        The level is picked from the list every time the dialog was opened (stone_choose9: the
+        list that closes on the tap says it was), and a 确定 is tapped only on the plain dialog
+        with that list closed. A 确定 that changed nothing is tapped once more before it counts
+        as the end (a tap is lost now and then)."""
         merged, ended = 0, False
         while merged < STONE_ROUNDS and not self.stop_requested:
             if not self.tap_to(DT["stone_merge"], "一键合成", self.stone_dialog, frm=self.stone_page):
                 log("猫神符石: 一键合成's dialog did not open")
                 break
             if not self.stone_choose9():
-                log("猫神符石: 9级及以下 is not seen chosen in 一键合成: no 确定")
+                log("猫神符石: the level list of 一键合成 did not close on a tap on its 9级及以下: no 确定")
                 break
             if self.dry_run:
                 log("[DRY] 一键合成: 9级及以下 is chosen; 确定 would be tapped, again and again until it changes nothing")
@@ -4027,12 +4043,12 @@ class DailyTasks(ArenaFight):
             closed = odd = False
             for _ in range(2):
                 # (a fresh look before each 确定: under a dialog that closed lie the stones; one look that does
-                # not read 9级及以下, a banner passing, is given a moment)
-                gs = self.wait_plain(lambda g: self.stone_dialog_there(g) is None or self.stone_level9(g), 2.0)[1]
+                # not show the plain dialog, a banner passing, is given a moment)
+                gs = self.wait_plain(lambda g: self.stone_dialog_there(g) is None or self.stone_ready(g), 2.0)[1]
                 closed = self.stone_dialog_there(gs) is None
                 if closed:
                     break
-                if not self.stone_level9(gs):
+                if not self.stone_ready(gs):
                     odd = True
                     break
                 self.click(*DT["stone_ok"], 1.0, "确定 (一键合成)", force=True)

@@ -430,7 +430,11 @@ debugging on in the phone's 开发者选项.
   2026-12-29 for buttons that never move, to be followed in new code and where old code is
   touched; a check at a fixed place costs under 1 ms on the phone, a search of the whole capture
   50, a screenshot 220): 一键合成 with 9级及以下 until its 确定 changes nothing, then one 切石头 with
-  切50次 ticked, once a day; the one before it, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
+  切50次 ticked, once a day. The level is chosen every time the dialog opens and counts as chosen when the list
+  closes on the tap on its last line (the user's rule of 2026-12-31: an effect is told by a state that is big and
+  easy to see, a list that is gone, a page that changed, not by small digits: the 9 of the list's head scores 0.85
+  on an 8). The cut is told by the first page of the stones' list changing, which a first page full of level-10
+  stones does not do (jx 2026-12-31: "the cut is not seen made"; where the new stones go then was not looked at); the one before it, 燃料补给, is also the list's entry `fuel`, for timed slots: 星球活动's
   last tab, two cards of fifty dice, each with a button at a fixed place that is yellow 领取
   only in its hours, 11:30-14:30 and 18:30-20:30 Beijing time, 未解锁 before and 已领取 after;
   the entry runs with `--any-game`, the user wants no 重启游戏 ahead of it; a dice run of the
