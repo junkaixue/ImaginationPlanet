@@ -1005,6 +1005,34 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
           (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # (jx, 2026-12-30: a cell that looked like fog gave no 探索, five taps a visit, half a minute each time)
+    m = MapFilm([STAR("map_tl_sent2")])
+    m.origin, m.verified = sm.ORIGIN_TL, True
+    got = m.pick(7, 12)
+    cells = [what for _, _, what in m.taps]
+    key = "1,2"
+    m.plan = {"sent": {}, "open": {}}
+    before = (1, 2) in list(m.blocks())
+    m.plan["stuck"] = {key: time.time()}
+    later = dict(m.plan, stuck={key: time.time() - sm.STUCK_TRUST - 5})
+    skipped = (1, 2) in list(m.blocks())
+    m.plan = later
+    u = MapFilm([STAR("map_tl_sent2")])
+    u.origin = sm.ORIGIN_TL
+    unsure = u.pick(7, 12)
+    block = {(c, r) for c in range(5, 10) for r in range(10, 15)}
+    asked = [w for _, _, w in u.taps][3:]
+    d = MapFilm([STAR("map_tl_sent2")])
+    d.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) != (1, 2)}, "stuck": {"1,2": time.time()}}
+    put_off = (d.round(), d.round_idle > 0)
+    d.plan["open"]["1,2"] = time.time()
+    check("a block whose cells look like fog but give no 探索 (a fleet's picture passing, a building of ours in the fog): another cell of the block is "
+          "tried after one that gave none, three in all, no cell twice; then the block is left alone for half an hour and looked at again after that. "
+          "On a view that nothing bore out a cell outside the block is asked first (not one of its own), and without an answer nothing is said of the block. "
+          "Blocks that are only put off do not end the run as done",
+          (got, len(cells), len(set(cells)), before, skipped, (1, 2) in list(m.blocks()), unsure, len(asked),
+           all(f"({sm.X0 + c}, {sm.Y0 + r})" not in w for w in asked for c, r in block), put_off, d.round()),
+          ("stuck", 3, 3, True, False, True, "unsure", 1, True, ("none", True), "done"))
     # (jx, 2026-12-30: with no 星际指令 left the game asks 是否花费150幻想币购买星际指令×5?; the user's rule from the start: bought for 幻想币.
     # 确定 -> 恭喜获得 星际指令×5 -> the cell's popup is still open under it -> 探索 and the card again)
     m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],

@@ -105,6 +105,10 @@ DICE_UNKNOWN = 300          # seconds a page that is neither the dice run nor th
                             # map is gone to all the same (the way to the main page sorts it out, or says why not)
 RESEND = 45 * 60            # a block that a fleet was sent to and that is still fog after this long gets another
 OPEN_TRUST = 3 * 86400      # a block that was seen open is looked at again after this long (the fog may be back)
+STUCK_TRUST = 30 * 60       # a block whose cells look like fog but gave no 探索 is left alone this long (jx, 2026-12-30: the
+                            # same cell was tapped five times a visit, half a minute each time; a fleet's picture was passing
+                            # over it, or a building of ours stands in the fog there)
+STUCK_CELLS = 3             # ... after this many of its cells were tapped for nothing
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "star_map.json")
 GLYPHS = "0123456789xyz,"
 GLYPH_H, GLYPH_W = 24, 14
@@ -194,6 +198,8 @@ def load_state(path=None):
         out = {"sent": dict(d.get("sent", {})), "open": dict(seen)}
         if isinstance(d.get("grid"), dict):
             out["grid"] = dict(d["grid"])
+        if isinstance(d.get("stuck"), dict):
+            out["stuck"] = dict(d["stuck"])
         return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
@@ -772,8 +778,8 @@ class StarMap(DailyTasks):
         """The cell (c, r), believed at its spot, is tapped and its popup read: (x, y) of its
         place with the popup open when 探索 is on it and its coordinates are the ones meant
         (the view is borne out then); "moved" when the coordinates were another cell's (the
-        view is put right by them, the popup closed); None when no 探索 came or the line was not
-        read (the popup closed). A cell so near the screen's left edge that its line is cut off
+        view is put right by them, the popup closed); "blank" when no 探索 came; None when the
+        line was not read (the popup closed). A cell so near the screen's left edge that its line is cut off
         there is taken on a view that another cell's coordinates bore out since the last drag,
         when what is left of its line says its row and the end of its column."""
         want = (self.x0 + c, self.y0 + r)
@@ -783,9 +789,10 @@ class StarMap(DailyTasks):
         color, gs = self.wait_plain(shown, 3.0)
         if not shown(gs):
             log(f"The cell {want}: no 探索 came (not a cell under fog, or the tap fell beside it)")
+            self.save_debug("zs_odd")       # (kept: what the tap brought instead)
             if not self.on_zone(gs):
                 self.close_cell_popup(x, y)
-            return None
+            return "blank"
         chars = read_chars(color, x, y, self.sheet, self.sft)
         m = re.fullmatch(r"x(\d{3,5}),y(\d{3,5}),z\d{3,5}", chars)
         got = (int(m.group(1)), int(m.group(2))) if m else None
@@ -810,15 +817,16 @@ class StarMap(DailyTasks):
         self.verified = True
         return "moved"
 
-    def bear_out(self, color):
+    def bear_out(self, color, skip=()):
         """The view is borne out by the coordinates of a cell under fog in sight whose line fits
         on the screen (its popup is closed again). True when the view is known for sure now
-        (also when it was put right by them); False when no such cell gave its coordinates."""
-        other = self.fog_in_sight(color, line=True)
+        (also when it was put right by them); False when no such cell gave its coordinates.
+        `skip`: cells that are not asked."""
+        other = self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip)
         if other is None:
             return False
         at = self.read_cell(*other)
-        if at is None:
+        if at is None or at == "blank":
             return False
         if at != "moved":
             self.close_cell_popup(*at)
@@ -829,17 +837,36 @@ class StarMap(DailyTasks):
         with its popup open, 探索 on it and its coordinates read back: (x, y, the cell). "open"
         when no cell of the block is fog and the view is borne out by coordinates read since the
         last drag (a view that slipped shows other cells there: a block is not called open on
-        its colour alone); "unsure" when nothing in sight could bear the view out; None when no
+        its colour alone); "unsure" when nothing in sight could bear the view out; "stuck" when
+        cells of the block look like fog but gave no 探索, on a view that is borne out (another
+        cell of the block is tried after one that gave none, STUCK_CELLS in all); None when no
         cell could be picked (said in the log)."""
-        exact = False
-        for attempt in range(6):
+        exact, tried, half = False, set(), self.reveal // 2
+        block = {(c, r) for r in range(row - half, row + half + 1) for c in range(col - half, col + half + 1)}
+        for attempt in range(10):
             if self.bring(col, row, exact) is None:
                 log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
                 return None
             seen = self.plain_map()
             if seen is None:
                 return None
-            cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True)]
+            seen_at = self.origin
+            cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True) and (c, r) not in tried]
+            if tried and (not cells or len(tried) >= STUCK_CELLS):
+                if not cells and len(tried) < STUCK_CELLS and not exact and not self.all_read(col, row):
+                    exact = True            # (more cells of the block may come into the part that is read)
+                    continue
+                # (taps on cells that look like fog brought no 探索: with the view where it is believed, something
+                # stands on them; else the taps fell beside the cells, and they are tried again on the view put
+                # right. The view is borne out by a cell outside the block: its own cells are the doubtful ones)
+                if self.verified:
+                    return "stuck"
+                if not self.bear_out(seen[0], tried | block):
+                    return "unsure"
+                if self.verified and self.origin == seen_at:
+                    return "stuck"
+                tried = set()
+                continue
             if not cells or (self.cut_off(self.spot(*cells[0])[0]) and not self.verified):
                 if not cells and self.verified:
                     if exact or self.all_read(col, row):
@@ -851,13 +878,21 @@ class StarMap(DailyTasks):
                     continue
                 # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
                 # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
-                if not self.bear_out(seen[0]):
+                if not self.bear_out(seen[0], tried):
                     return "unsure"
+                if self.origin != seen_at:
+                    tried = set()           # (the view was put right: what was tapped before was another cell)
                 continue
             c, r = cells[0]
             at = self.read_cell(c, r)
-            if at == "moved" or at is None:
+            if at == "blank":
+                tried.add((c, r))           # (not this cell again: another one of the block)
                 continue
+            if at == "moved":
+                tried = set()
+                continue
+            if at is None:
+                continue                    # (探索 came, its line was not read: the same cell once more)
             return at[0], at[1], (c, r)
         log(f"The block around {(self.x0 + col, self.y0 + row)}: no cell was picked; left for a later round")
         return None
@@ -1120,6 +1155,8 @@ class StarMap(DailyTasks):
             key = f"{a},{b}"
             if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
                 continue
+            if now - self.plan.get("stuck", {}).get(key, 0) < STUCK_TRUST:
+                continue
             yield a, b
 
     def round(self):
@@ -1135,6 +1172,10 @@ class StarMap(DailyTasks):
         idle = self.free_fleets(gs)
         left = list(self.blocks())
         if not left:
+            now = time.time()
+            if any(now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST for key, t in self.plan.get("stuck", {}).items()):
+                self.round_idle = max(len(idle), 1)     # (blocks are only put off: looked at again later, from the main page)
+                return "none"
             return "done"
         self.round_idle = len(idle)
         log(f"Fleets idle: {', '.join(str(k + 1) for k in idle) or 'none'}; blocks not known open: "
@@ -1153,6 +1194,12 @@ class StarMap(DailyTasks):
             if at == "open":
                 self.plan["open"][key] = time.time()
                 self.plan["sent"].pop(key, None)
+                self.plan.get("stuck", {}).pop(key, None)
+                save_state(self.state)
+                continue
+            if at == "stuck":
+                log(f"The block around {(self.x0 + col, self.y0 + row)}: its cells look like fog but give no 探索; left alone for {STUCK_TRUST // 60} min")
+                self.plan.setdefault("stuck", {})[key] = time.time()
                 save_state(self.state)
                 continue
             if at in (None, "unsure"):
@@ -1165,11 +1212,12 @@ class StarMap(DailyTasks):
             went = self.send(x, y, fleet, what)
             if went == "again":             # (星际指令 were bought, and the cell's popup went with the gift page)
                 at = self.pick(col, row)
-                went = at not in (None, "open", "unsure") and self.send(at[0], at[1], fleet, what, bought=True) is True
+                went = isinstance(at, tuple) and self.send(at[0], at[1], fleet, what, bought=True) is True
             if went is True:
                 log(f"Fleet {fleet + 1} is under way to {what}")
                 sent += 1
                 self.plan["sent"][key] = time.time()
+                self.plan.get("stuck", {}).pop(key, None)
                 save_state(self.state)
             elif not self.dry_run and not self.blocked:
                 self.skip_fleets.add(fleet) # (not asked again on this visit: the others are not held up by it)
