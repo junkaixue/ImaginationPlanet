@@ -1112,9 +1112,13 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         return w.spot(col, row)
     w.bring = drags_each_time
     w.block_fog = lambda color, col, row: []
-    w.bear_out = lambda color, skip=(): setattr(w, "verified", True) or True
+    def borne(color, skip=()):              # (as read_cell leaves it: the view put right by a fraction of a pixel, and borne out)
+        w.origin, w.verified = (w.origin[0] + 0.3, w.origin[1] - 0.2), True
+        return True
+    w.bear_out = borne
     w.all_read = lambda col, row: True
-    check("a view that another cell has just borne out is not dragged again in the same pick: the block is looked at as it stands",
+    check("a view that another cell has just borne out is not dragged again in the same pick: the block is looked at as it stands; a correction of "
+          "a fraction of a pixel is no new view",
           (w.pick(30, 51), calls), ("open", [False]))
     # (jx, 2026-12-30 evening: above our base a block could not be reached in try after try, and was the first one tried again on every visit)
     m = MapFilm([STAR("map_tl_sent2")])

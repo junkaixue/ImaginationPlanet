@@ -1059,7 +1059,7 @@ class StarMap(DailyTasks):
                     return "stuck"
                 if not self.bear_out(seen[0], tried | block):
                     return "unsure"
-                if self.verified and self.origin == seen_at:
+                if self.verified and max(abs(a - b) for a, b in zip(self.origin, seen_at)) < CELL / 2:
                     return "stuck"
                 log(f"The block around {name}: the view was put right by another cell; its cells are tried again (try {attempt + 1})")
                 tried = set()
@@ -1074,12 +1074,16 @@ class StarMap(DailyTasks):
                 # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
                 if not self.bear_out(seen[0], tried):
                     return "unsure"
-                if self.origin != seen_at:
+                off = max(abs(a - b) for a, b in zip(self.origin, seen_at))
+                if off >= CELL / 2:
                     tried = set()           # (the view was put right: what was tapped before was another cell)
-                    log(f"The block around {name}: the view was put right by another cell (try {attempt + 1})")
+                    log(f"The block around {name}: the view was put right by another cell, by ({self.origin[0] - seen_at[0]:+.1f}, "
+                        f"{self.origin[1] - seen_at[1]:+.1f}) px (try {attempt + 1})")
                 else:
+                    # (borne out, to a part of a cell: the block is looked at as the view stands, with no drag
+                    # between; a correction of a pixel is no new view)
                     log(f"The block around {name}: the view was borne out by another cell (try {attempt + 1})")
-                    stay = True
+                stay = True
                 continue
             c, r = cells[0]
             at = self.read_cell(c, r)       # (what came of it is in the log: no 探索, not read, the view put right)
