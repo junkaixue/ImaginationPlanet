@@ -1063,6 +1063,37 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
            [round(v) for v in m.drag_ends(fog, 0, -100.0, used=set(sm.DRAG_STARTS))[0]]),
           ([(245, 420, 90, 420), (245, 420, 245, 575), (245, 420, 245, 265), (300, 330, 145, 330), (94, 420, 426, 420)], True, False, True, [205, 540], [245, 420],
            [300, 330], [245, 420]))
+    # (jx, 2026-12-30 20:30, the cause of an evening's trouble above our base: the game itself moves the map when a cell's popup opens, so
+    # that the cell stands no higher than y 347.5 and no further right than x 362; the script did not know, and its view was 8 to 13 rows off)
+    TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)
+    m = MapFilm([STAR("coord_7073_8586")])
+    m.origin = (TRUE[0], TRUE[1] - 63.5)                 # (the cell is tapped 63.5 px higher: the page shows it where the game moved it to)
+    at = m.read_cell(27, 51)
+    mid = MapFilm([STAR("map_battle")])
+    mid.origin = TRUE
+    top = MapFilm([STAR("corner_tl")])
+    top.origin = sm.ORIGIN_TL
+    s.show(STAR("map_battle"))
+    high = mid.fog_in_sight(s.color)
+    check("the game moves the map for a popup that would not fit: a cell tapped higher than it may stand is found where it stands with its popup open, "
+          "and the view is moved with it; cells are tapped where nothing moves (below y 348, left of x 362), but at the map's own top and right ends, "
+          "where it cannot move",
+          (at is not None and at != "blank" and [round(v) for v in at], [round(v, 1) for v in m.origin] == [round(v, 1) for v in TRUE], m.verified,
+           [mid.pan_free(200, 300), mid.pan_free(200, 360), mid.pan_free(380, 450), top.pan_free(200, 200)],
+           high is not None and mid.spot(*high)[1] >= sm.PAN_TOP, sm.SAFE[1] - 2 * sm.CELL >= sm.PAN_TOP),
+          ([196, 534], True, True, [False, True, False, True], True, True))
+    g = MapFilm([STAR("dispatch_far")])
+    g.origin = TRUE
+    check("... a pick on a page that is not the plain map says so: no fault of the block", g.pick(30, 51), "page")
+    # (jx, 2026-12-30 evening: above our base a block could not be reached in try after try, and was the first one tried again on every visit)
+    m = MapFilm([STAR("map_tl_sent2")])
+    m.origin, m.verified = sm.ORIGIN_TL, True
+    m.pick = lambda col, row: None
+    m.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10))}}
+    came = m.round()
+    check("a block that could not be brought into view or picked is put off for half an hour like one whose cells give no 探索: the next one is tried, "
+          "and the visit after this one does not begin with it again",
+          (came, sorted(m.plan.get("stuck", {})), list(m.blocks())), ("none", ["5,10", "6,10"], []))
     # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
     # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
     m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],
@@ -1319,7 +1350,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     asked = iter([(2, 2), (9, 1), None])
     m.fog_in_sight = lambda color, line=False, skip=None: next(asked)
     check("... two cells that do not agree on the first cell: no grid", (m.survey(), m.origin), (None, None))
-    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("corner_tl")], [STAR("coord_7048_8537")], [STAR("corner_tl")]])
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("corner_tl")], then=[[STAR("coord_7048_8537")], [STAR("corner_tl")]])
     m.origin = sm.ORIGIN_TL
     asked, skips = iter([(3, 7), (2, 2)]), []
     def scripted(color, line=False, skip=None):
@@ -1328,7 +1359,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         return at
     m.fog_in_sight = scripted
     check("... a cell that does not give its coordinates: another one is asked, the first not again",
-          (m.ask(), skips, len(m.taps)), ((2, 2, (7048, 8537, 6966)), [(False, False), (True, False)], 4))
+          (m.ask(), skips, len(m.taps)), ((2, 2, (7048, 8537, 6966)), [(False, False), (True, False)], 3))
     s.show(STAR("corner_tl")); tl = s.color
     s.show(STAR("corner_br")); br = s.color
     s.show(STAR("map_battle")); mid = s.color
