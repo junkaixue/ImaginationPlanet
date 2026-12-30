@@ -692,8 +692,8 @@ class StarMap(DailyTasks):
         if self.origin is not None:
             cells = []
             c0, r0 = int((CLEAR[0] - self.origin[0]) // CELL) + 1, int((CLEAR[1] - self.origin[1]) // CELL) + 1
-            for r in range(r0, r0 + 27):
-                for c in range(c0, c0 + 17):
+            for r in range(max(r0, 0), min(r0 + 27, self.rows)):        # (cells of the map only: beyond its frame is no map)
+                for c in range(max(c0, 0), min(c0 + 17, self.cols)):
                     a = self.spot(c, r)
                     if self.in_clear(*a) and a[1] <= CLEAR[3] - 20 and room(a) is not None and fresh(a, 3.5) and plain(a):
                         cells.append((abs(a[0] - 245.0) + abs(a[1] - 420.0), a))
@@ -796,6 +796,7 @@ class StarMap(DailyTasks):
                 if seen is None:
                     return None
                 same = max(abs(a - b) for a, b in zip(self.origin, was)) < CELL / 2
+                asked = True                # (the view has just been asked: not again for the drags that are lost)
                 if not same:
                     before, unmoved, lost = self.map_part(seen[1]).astype(int), 0, set()
                     continue
@@ -817,9 +818,14 @@ class StarMap(DailyTasks):
                     held = self.bear_out(seen[0])
                     seen = self.plain_map()
                     if seen is None:
+                        # (the tap that asked, made by a view that is in doubt, brought a page that is not closed
+                        # here: no fault of the block, and the view is not known)
+                        self.bring_why = "view"
                         return None
                     before = self.map_part(seen[1]).astype(int)
-                    if held == "moved" or (held and max(abs(a - b) for a, b in zip(self.origin, was)) >= CELL / 2):
+                    if held == "moved" or max(abs(a - b) for a, b in zip(self.origin, was)) >= CELL / 2:
+                        # (also when the cell's line was not read and the game moved the map for its popup: the
+                        # view is another one, and the spots of the lost drags show other cells now)
                         log(f"Two drags were not taken, and the view was not the one believed: put right by "
                             f"({self.origin[0] - was[0]:+.1f}, {self.origin[1] - was[1]:+.1f}) px")
                         unmoved, lost = 0, set()

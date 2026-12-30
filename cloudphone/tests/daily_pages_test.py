@@ -1081,11 +1081,17 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     second = g.drag_ends(busy, 0, -100.0, used={first})[0]
     cell = [(first[i] - g.origin[i]) / sm.CELL - 0.5 for i in (0, 1)]
     inner = lambda a: float(busy[int(a[1] * 2) - 14:int(a[1] * 2) + 14, int(a[0] * 2) - 14:int(a[0] * 2) + 14, :3].reshape(-1, 3).astype(float).std(0).max()) < sm.PLAIN_STD
+    g.origin = (260.0, 300.0)                 # (the map's corner in the page's middle: the nearest cell's middle is beyond its frame)
+    flat = busy * 0 + 30                      # (a page of one colour: every cell is free)
+    edge = g.drag_ends(flat, 1, 100.0)[0]
+    g.origin = sm.ORIGIN_TL
     check("with the view known a drag begins in the middle of a cell with nothing in it, the nearest to the page's middle with room for the drag (six "
-          "fixed spots are few where most cells hold a thing); after a drag that was not taken, more than three cells from where that one began",
+          "fixed spots are few where most cells hold a thing); after a drag that was not taken, more than three cells from where that one began; "
+          "never beyond the map's frame",
           (max(abs(v - round(v)) for v in cell) < 0.01, inner(first), inner(second), abs(first[0] - 245) < 3 * sm.CELL and abs(first[1] - 420) < 3 * sm.CELL,
-           max(abs(first[0] - second[0]), abs(first[1] - second[1])) > 3.5 * sm.CELL, first[0] - 100.0 >= sm.CLEAR[0]),
-          (True, True, True, True, True, True))
+           max(abs(first[0] - second[0]), abs(first[1] - second[1])) > 3.5 * sm.CELL, first[0] - 100.0 >= sm.CLEAR[0],
+           [round((edge[0] - 260.0) / sm.CELL - 0.5, 2), round((edge[1] - 300.0) / sm.CELL - 0.5, 2)]),
+          (True, True, True, True, True, True, [0.0, 5.0]))
     TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)          # (the view of the page map_battle: the cell (27, 51) at (196.5, 534.5))
     drags, asks = [], []
     sm.drag = lambda *a: drags.append(a)
@@ -1103,13 +1109,23 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     n.bear_out = lambda color, skip=(): held.append(len(drags)) or True
     before = len(drags)
     none = n.bring(27, 51)
+    made, spots = len(drags) - before, len({(round(a[0]), round(a[1])) for a in drags[before:]})
+    u = MapFilm([STAR("map_battle")])
+    u.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    u.bear_out = lambda color, skip=(): setattr(u, "origin", TRUE) or False      # (the line was not read, and the game moved the map for the popup)
+    unread = u.bring(27, 51)
+    o = MapFilm([STAR("map_battle")])
+    o.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    o.bear_out = lambda color, skip=(): setattr(o, "plain_map", lambda: None) or True     # (the tap that asked opened a page of its own)
+    other = (o.bring(27, 51), o.bring_why)
     sm.drag = dt.drag
     check("two drags in a row that the map did not make: a cell's coordinates are asked, once; with the view put right by them the block is where "
           "it can be tapped, and no further drag is made; with the view as it was believed two more are tried from other spots, then the block is "
-          "given up (the page is kept)",
-          (asks, got is not None and [round(v) for v in got], len(drags) - before, [h - before for h in held], none, n.bring_why,
-           len({(round(a[0]), round(a[1])) for a in drags[before:]})),
-          ([2], [196, 534], 4, [2], None, "reach", 4))
+          "given up (the page is kept); a map that the asking itself moved is a new view also when the cell's line was not read; a page that the "
+          "asking tap brought is no fault of the block",
+          (asks, got is not None and [round(v) for v in got], made, [h - before for h in held], none, n.bring_why, spots,
+           unread is not None and [round(v) for v in unread], other),
+          ([2], [196, 534], 4, [2], None, "reach", 4, [196, 534], (None, "view")))
     # (jx, 2026-12-30 20:30, the cause of an evening's trouble above our base: the game itself moves the map when a cell's popup opens, so
     # that the cell stands no higher than y 347.5 and no further right than x 362; the script did not know, and its view was 8 to 13 rows off)
     TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)
