@@ -867,7 +867,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("handbook", "handbook_claim", "handbook_gift", "handbook_packs", "map_base", "map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
@@ -877,6 +877,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
             self.skip_fleets, self.round_idle, self.buys, self.no_icon = set(), 0, 0, False
+            self.book_after = self.book_due = 0.0
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1005,6 +1006,34 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
           (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
+    # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
+    m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],
+                then=[[STAR("handbook_gift")], [STAR("handbook")], [STAR("handbook_packs")], [STAR("map_base")]])
+    taken = m.claim_book()
+    n = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")], then=[[STAR("handbook_claim")], [STAR("handbook_packs")], [STAR("map_base")]])
+    none = (n.claim_book(), [w.split(" (")[0] for _, _, w in n.taps])
+    s.show(STAR("handbook")); tabs1 = [m.book_tab(s.color, x) for x, _ in sm.SM["book_tabs"]]
+    s.show(STAR("handbook_packs")); tabs3 = [m.book_tab(s.color, x) for x, _ in sm.SM["book_tabs"]]
+    s.show(STAR("map_all_away")); dot = m.book_dot(s.color)
+    s.show(STAR("map_base")); no_dot = m.book_dot(s.color)
+    quiet = MapFilm([STAR("map_base")])
+    quiet.book_after, quiet.book_due = 0.0, time.monotonic() + 600
+    quiet.maybe_book()
+    h = MapFilm([STAR("handbook_packs")])
+    h.step_home(h.shot()[1])
+    check("探索手册: a task that is reached is claimed by its 领取, the gift page closed; nothing else is tapped there, and on 补给礼包, with its packs for "
+          "点券, nothing at all when 纪元卡's gift is taken; the handbook is closed by its 点击空白处关闭. Its button's red dot says when to look; "
+          "without it, and before the time is up, no look. On a way home the handbook is closed",
+          (taken, [w.split(" (")[0] for _, _, w in m.taps], [(round(x), round(y)) for x, y, _ in m.taps][1], dot, no_dot, quiet.taps,
+           [m.book_open(s.show(STAR(p))) for p in ("handbook", "handbook_claim", "handbook_gift", "handbook_packs", "map_base")],
+           len(m.lit("ZZsBookClaim", s.show(STAR("handbook_claim")))), len(m.lit("ZZsBookClaim", s.show(STAR("handbook_gift")))),
+           len(m.lit("ZZsBookClaim", s.show(STAR("handbook_packs")))), [(round(x), round(y)) for x, y, _ in h.taps]),
+          (1, ["探索手册", "领取", "点击任意处继续", "补给礼包", "点击空白处关闭"], (380, 306), True, False, [],
+           [True, True, False, True, False], 2, 0, 0, [(248, 810)]))
+    check("... a 领取 counts when its gift page came: one that brings none is not tapped again, and nothing is counted; a tab is tapped only when it is "
+          "not the chosen one (told by its orange button)",
+          (none, tabs1, tabs3), ((0, ["探索手册", "领取", "补给礼包", "点击空白处关闭"]), [True, False], [False, True]))
     # (jx, 2026-12-30: a cell that looked like fog gave no 探索, five taps a visit, half a minute each time)
     m = MapFilm([STAR("map_tl_sent2")])
     m.origin, m.verified = sm.ORIGIN_TL, True

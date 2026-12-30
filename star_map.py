@@ -98,6 +98,11 @@ MAP_STAY = 600              # seconds the script stays on the map page with the 
                             # again (the user, 2026-12-30: "为什么卡在主界面了", "先开完主图": a fleet that is back is sent
                             # on at once, not at the next look five minutes later)
 FLEET_POLL = 15             # ... seconds between two looks at the fleets there
+BOOK_EVERY = 30 * 60        # seconds between two looks into 探索手册 while its button shows no red dot; and how long a red dot
+                            # is not gone by after a look that found nothing to claim (集结啦星友圈's 点击充能 keeps it lit)
+BOOK_SOON = 120             # ... after a look that claimed something, the dot is gone by again this soon
+BOOK_CLAIMS = 30            # 领取 taps in one look at the most (a task goes on to its next mark and can be claimed again)
+DOT_PIXELS = 150            # the red dot on 探索手册's button: so many of its box's pixels are red (460 with it, none without)
 ENTER_TRIES, ENTER_NAP = 4, 20      # 星际探险 that did not open from the main page (a row of gift banners over the labels
                             # that tell the page, jx 2026-12-30 18:28) is tried again this often, this many seconds apart
 DICE_POLL = 60              # seconds between two looks at a dice run that is on: the map waits for it to be over
@@ -133,6 +138,12 @@ SM = {
     "zone_sub": (72.0, 106.0),          # 彼岸0 of another zone's title, 彼岸0N区 (where its picture is) ...
     "zone_digit": (93.0, 97.0, 104.5, 115.0),   # ... and the box of the N after it: x1, y1, x2, y2
     "galaxy_title": (210.25, 106.5),    # 彼岸星河, the title of the galaxy's page (where its picture is)
+    "book": (38.0, 652.0),              # 探索手册 at the map page's left side (where it is tapped) ...
+    "book_dot": (55.0, 611.0, 77.0, 634.0),     # ... the box of its red dot ...
+    "book_title": (248.0, 154.0),       # ... the handbook's title (where its picture is) ...
+    "book_tabs": ((137.0, "手册任务"), (360.0, "补给礼包")), "book_tab_y": 208.0,   # ... the tabs with things to claim ...
+    "book_list": (330.0, 240.0, 430.0, 730.0),  # ... where a 领取 may stand in them: x1, y1, x2, y2 ...
+    "book_hint": (248.0, 810.0),        # ... and its 点击空白处关闭
     "buy_ask": (244.0, 410.0),          # 是否花费150幻想币购买星际指令×5? (where its picture is) ...
     "buy_ok": (353.0, 551.0), "buy_cancel": (143.0, 551.0),     # ... and that prompt's 确定 and 取消
     "dice_count": (215.0, 810.0, 310.0, 828.0), # the main page: the count of dice under the dice button ("3/1678") ...
@@ -297,6 +308,7 @@ class StarMap(DailyTasks):
         self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
         self.buys = 0                       # times this run bought five 星际指令 for 150 幻想币
         self.no_icon = False                # the last enter() failed at the tap on 星际探险 (the main page was there)
+        self.book_after = self.book_due = 0.0       # 探索手册 is looked into: not before the one, at the latest at the other
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
 
     def set_zone(self, zone):
@@ -485,6 +497,9 @@ class StarMap(DailyTasks):
             return True
         if self.buy_ask(gs):
             self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought on the way home)", force=True)
+            return True
+        if self.book_open(gs):
+            self.click(*SM["book_hint"], 1.5, "点击空白处关闭 (探索手册)", force=True)
             return True
         if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
             # (a cell's popup, known by its 探索; another thing over the map, a prompt of the game's, gets no tap)
@@ -1232,6 +1247,96 @@ class StarMap(DailyTasks):
         return not (self.on_zone(gs) or self.popup_cell(gs) is not None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None
                     or self.offer(gs) or self.buy_ask(gs) or self.zs_gift(gs))
 
+    # ------------------------------------------------------------------ 探索手册
+    def book_dot(self, color):
+        """The red dot on 探索手册's button: something can be claimed there."""
+        x1, y1, x2, y2 = (int(round(v * self.sft)) for v in SM["book_dot"])
+        box = color[y1:y2, x1:x2, :3].astype(int)
+        return int(((box[:, :, 0] > 200) & (box[:, :, 1] < 90) & (box[:, :, 2] < 110)).sum()) >= DOT_PIXELS
+
+    def book_open(self, gs):
+        """探索手册 as the top thing on the page: its title at its place, as bright as its picture."""
+        c = self.at_place("ZZsBookTitle", gs, SM["book_title"])
+        return c is not None and self.brightness("ZZsBookTitle", gs, c) >= BRIGHT
+
+    def book_tab(self, color, x):
+        """The handbook's tab at x is the chosen one: its button is orange (the others are the
+        panel's dark blue)."""
+        y, k = SM["book_tab_y"], self.sft
+        r, g, b = color[int((y + 9) * k):int((y + 12) * k), int((x - 28) * k):int((x + 28) * k), :3].astype(float).reshape(-1, 3).mean(0)
+        return r > 200 and g > 80 and b < 60
+
+    def claim_book(self):
+        """探索手册's rewards that can be claimed are claimed (the user, 2026-12-30: "探索手册如果有可以
+        领取的奖励及时领取"): on 手册任务 every task that is reached (领取 where 未达成 was; such
+        rows come first, and a task goes on to its next mark and may be claimed again), on 补给礼包
+        纪元卡's daily gift when it shows 领取. A 领取 counts when its gift page came (恭喜获得),
+        which is closed again; one that brings none ends the tab. Only a 领取 at its picture's
+        brightness is tapped, on a tab that is seen chosen: the packs for 点券 on 补给礼包 never.
+        集结啦星友圈 is left alone (点击充能 spends 充能电池: not asked for). The handbook is closed
+        by its 点击空白处关闭. How many were claimed."""
+        if not self.tap_to(SM["book"], "探索手册", self.book_open, frm=self.on_zone, wait=PAGE_WAIT):
+            log("探索手册 did not open")
+            return 0
+        x1, y1, x2, y2 = SM["book_list"]
+        taken = 0
+        for x, name in SM["book_tabs"]:
+            color, gs = self.look()
+            if self.zs_gift(gs):
+                self.zs_close_gift()
+                color, gs = self.look()
+            if not self.book_open(gs):
+                break
+            if not self.book_tab(color, x):
+                self.click(x, SM["book_tab_y"], 1.0, f"{name} (探索手册)", force=True)
+                color, gs = self.look()
+                if not (self.book_open(gs) and self.book_tab(color, x)):
+                    log(f"探索手册: {name} is not seen chosen; nothing is tapped on it")
+                    continue
+            while taken < BOOK_CLAIMS and not self.stop_requested:
+                spots = [c for c in self.lit("ZZsBookClaim", gs, LABEL_TH) if x1 <= c.x <= x2 and y1 <= c.y <= y2]
+                if not spots:
+                    break
+                self.click(spots[0].x, spots[0].y, 1.0, f"领取 ({name}, 探索手册)", force=True)
+                gs = self.wait_plain(self.zs_gift, 5.0)[1]
+                if not self.zs_gift(gs):
+                    log(f"探索手册: a 领取 on {name} brought no gift; the tab is left")
+                    break
+                taken += 1
+                if not self.zs_close_gift():
+                    break
+                color, gs = self.look()
+                if not (self.book_open(gs) and self.book_tab(color, x)):
+                    break
+        for _ in range(6):
+            gs = self.look()[1]
+            if self.on_zone(gs):
+                break
+            if self.zs_gift(gs):
+                self.zs_close_gift()
+            elif self.book_open(gs):
+                self.click(*SM["book_hint"], 1.5, "点击空白处关闭 (探索手册)", force=True)
+            else:
+                break
+        if not self.on_zone(self.look()[1]):
+            log("探索手册 is not seen closed")
+            self.save_debug("zs_odd")
+        log(f"探索手册: {taken} reward(s) claimed" if taken else "探索手册: nothing to claim")
+        return taken
+
+    def maybe_book(self):
+        """A look into 探索手册 when its button shows the red dot, or none was taken for BOOK_EVERY;
+        from the plain map, between two dispatches. Not in a dry run."""
+        now = time.monotonic()
+        if self.dry_run or now < self.book_after:
+            return
+        seen = self.plain_map()
+        if seen is None or not (self.book_dot(seen[0]) or now >= self.book_due):
+            return
+        taken = self.claim_book()
+        now = time.monotonic()
+        self.book_after, self.book_due = now + (BOOK_SOON if taken else BOOK_EVERY), now + BOOK_EVERY
+
     def wait_fleet(self, until):
         """On the map page with the fleets under way: a look every FLEET_POLL seconds until one
         that can be sent is idle again ("idle"). "time" when the time is up (`until`,
@@ -1272,6 +1377,8 @@ class StarMap(DailyTasks):
                 while True:
                     came = self.round()
                     made += 1
+                    if came in ("sent", "none", "done") and not self.stop_requested:
+                        self.maybe_book()   # (between two dispatches, on the plain map: the handbook's rewards)
                     if came not in ("sent", "none") or self.dry_run or made == self.rounds or self.stop_requested:
                         break
                     if came == "none" and self.round_idle:
