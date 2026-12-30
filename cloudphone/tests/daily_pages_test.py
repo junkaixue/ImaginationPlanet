@@ -867,7 +867,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("handbook", "handbook_claim", "handbook_gift", "handbook_packs", "map_base", "map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("popup_panned", "handbook", "handbook_claim", "handbook_gift", "handbook_packs", "map_base", "map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
@@ -876,7 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
-            self.skip_fleets, self.round_idle, self.buys, self.no_icon = set(), 0, 0, False
+            self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why = set(), 0, 0, False, "page"
             self.book_after = self.book_due = 0.0
             self.set_zone(zone)
 
@@ -1066,9 +1066,14 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     # (jx, 2026-12-30 20:30, the cause of an evening's trouble above our base: the game itself moves the map when a cell's popup opens, so
     # that the cell stands no higher than y 347.5 and no further right than x 362; the script did not know, and its view was 8 to 13 rows off)
     TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)
-    m = MapFilm([STAR("coord_7073_8586")])
-    m.origin = (TRUE[0], TRUE[1] - 63.5)                 # (the cell is tapped 63.5 px higher: the page shows it where the game moved it to)
-    at = m.read_cell(27, 51)
+    m = MapFilm([STAR("popup_panned")])                   # (the page kept on the phone: the cell 7069,8569 with its popup, on the line)
+    cell = m.popup_cell(m.shot()[1])
+    m.origin = (cell[0] - 23.5 * sm.CELL, cell[1] - 63.5 - 34.5 * sm.CELL)     # (the cell is tapped 63.5 px higher than the page shows it)
+    believed = m.origin
+    at = m.read_cell(23, 34)
+    far = MapFilm([STAR("coord_7073_8586")])
+    far.origin = (TRUE[0], TRUE[1] - 63.5)               # (a popup 63.5 px under the tap, and not on the game's line: not the tapped cell's)
+    other = far.read_cell(27, 51)
     mid = MapFilm([STAR("map_battle")])
     mid.origin = TRUE
     top = MapFilm([STAR("corner_tl")])
@@ -1078,22 +1083,29 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     check("the game moves the map for a popup that would not fit: a cell tapped higher than it may stand is found where it stands with its popup open, "
           "and the view is moved with it; cells are tapped where nothing moves (below y 348, left of x 362), but at the map's own top and right ends, "
           "where it cannot move",
-          (at is not None and at != "blank" and [round(v) for v in at], [round(v, 1) for v in m.origin] == [round(v, 1) for v in TRUE], m.verified,
+          (at is not None and at != "blank" and [round(v) for v in at], [round(m.origin[0] - believed[0], 1), round(m.origin[1] - believed[1], 1)], m.verified,
            [mid.pan_free(200, 300), mid.pan_free(200, 360), mid.pan_free(380, 450), top.pan_free(200, 200)],
-           high is not None and mid.spot(*high)[1] >= sm.PAN_TOP, sm.SAFE[1] - 2 * sm.CELL >= sm.PAN_TOP),
-          ([196, 534], True, True, [False, True, False, True], True, True))
+           high is not None and mid.spot(*high)[1] >= sm.PAN_TOP, sm.SAFE[1] - 2 * sm.CELL >= sm.PAN_TOP, other,
+           [mid.own_popup((200.0, 347.5), 200.0, 284.0), mid.own_popup((200.0, 347.5), 212.0, 284.0), mid.own_popup((362.0, 450.0), 400.0, 450.0),
+            mid.own_popup((200.0, 460.0), 200.0, 450.0), mid.own_popup((200.0, 470.0), 200.0, 450.0)]),
+          ([round(cell[0]), round(cell[1])], [0.0, 63.5], True, [False, True, False, True], True, True, "blank", [True, False, True, True, False]))
     g = MapFilm([STAR("dispatch_far")])
     g.origin = TRUE
     check("... a pick on a page that is not the plain map says so: no fault of the block", g.pick(30, 51), "page")
     # (jx, 2026-12-30 evening: above our base a block could not be reached in try after try, and was the first one tried again on every visit)
     m = MapFilm([STAR("map_tl_sent2")])
     m.origin, m.verified = sm.ORIGIN_TL, True
-    m.pick = lambda col, row: None
+    answers = iter([None, "open"])
+    m.pick = lambda col, row: next(answers)
     m.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10))}}
     came = m.round()
-    check("a block that could not be brought into view or picked is put off for half an hour like one whose cells give no 探索: the next one is tried, "
-          "and the visit after this one does not begin with it again",
-          (came, sorted(m.plan.get("stuck", {})), list(m.blocks())), ("none", ["5,10", "6,10"], []))
+    n = MapFilm([STAR("map_tl_sent2")])
+    n.origin, n.verified = sm.ORIGIN_TL, True
+    n.pick = lambda col, row: None
+    n.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10), (6, 9), (5, 9))}}
+    check("a block that could not be brought into view or picked is put off for half an hour, like one whose cells give no 探索, once a block after it "
+          "was reached: the visit after this one does not begin with it again. Three in a row are no fault of theirs: the visit ends, none is put off",
+          (came, sorted(m.plan.get("stuck", {})), "5,10" in m.plan["open"], n.round(), n.plan.get("stuck", {})), ("none", ["6,10"], True, "none", {}))
     # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
     # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
     m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],

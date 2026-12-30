@@ -329,6 +329,7 @@ class StarMap(DailyTasks):
         self.no_icon = False                # the last enter() failed at the tap on 星际探险 (the main page was there)
         self.book_after = self.book_due = 0.0       # 探索手册 is looked into: not before the one, at the latest at the other
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
+        self.bring_why = "page"             # why the last bring() gave up
 
     def set_zone(self, zone):
         """The zone this run opens: its rules, its part of the state and its grid as far as it is
@@ -712,7 +713,8 @@ class StarMap(DailyTasks):
         `exact`: as far as the map's edge lets it, also when the cell could be tapped before
         that (the block's outer cells may lie outside what is read until then)."""
         low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
-        seen = self.plain_map()
+        self.bring_why = "page"             # (why None came back: the page was another one, or a stop; "view": the view could
+        seen = self.plain_map()             # not be borne out; "reach": the map did not go there)
         if seen is None:
             return None
         before, unmoved, nudged, lost = self.map_part(seen[1]).astype(int), 0, False, set()
@@ -729,7 +731,9 @@ class StarMap(DailyTasks):
             want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
             delta = [want[i] - self.origin[i] for i in (0, 1)]
             axis = 0 if abs(delta[0]) >= abs(delta[1]) else 1
-            move, nudged = next_move(delta[axis], not exact and self.near_enough(x, y), nudged)
+            calm = all(self.pan_free(*self.spot(c, r)) for c in range(col - self.reveal // 2, col + self.reveal // 2 + 1)
+                       for r in range(row - self.reveal // 2, row + self.reveal // 2 + 1))
+            move, nudged = next_move(delta[axis], not exact and calm and self.near_enough(x, y), nudged)
             if move is None:
                 break                       # (as near as the map's edge lets it come)
             a, b = self.drag_ends(seen[0], axis, move, lost)
@@ -753,6 +757,7 @@ class StarMap(DailyTasks):
                 # A cell's coordinates say which)
                 was = self.origin
                 if not self.bear_out(seen[0]):
+                    self.bring_why = "view"
                     return None
                 seen = self.plain_map()
                 if seen is None:
@@ -766,12 +771,14 @@ class StarMap(DailyTasks):
                 lost.add(a)                 # (... and the next one begins elsewhere)
                 if unmoved >= 4:
                     log("The map does not move under four drags in a row")
+                    self.bring_why = "reach"
                     return None
                 continue
             before, unmoved, lost = part, 0, set()
             guess = (self.origin[0] + move, self.origin[1]) if axis == 0 else (self.origin[0], self.origin[1] + move)
             self.origin = self.measure(gs, guess)
         x, y = self.spot(col, row)
+        self.bring_why = "reach"
         return (x, y) if self.near_enough(x, y) else None
 
     # ------------------------------------------------------------------ a cell
@@ -918,6 +925,9 @@ class StarMap(DailyTasks):
                 self.settle_origin(cx - x, cy - y)
                 return cx, cy
         if got is None:
+            if abs(cx - x) >= CELL / 2 or abs(cy - y) >= CELL / 2:
+                self.settle_origin(cx - x, cy - y)      # (the game moved the map for the popup: by this much, if the
+                self.verified = False                   # popup is the tapped cell's; nothing bears that out)
             self.close_cell_popup(cx, cy)
             log(f"The cell {want}: its coordinates are not read")
             return None
@@ -935,14 +945,27 @@ class StarMap(DailyTasks):
         capture of the plain map shows the same view still."""
         same = self.plain_origin is not None and self.plain_origin == self.origin
         self.origin = (self.origin[0] + dx, self.origin[1] + dy)
-        if same:
-            self.plain_origin = self.origin
+        if same:                            # (after a move of the map the capture shows another view: not gone by any more)
+            self.plain_origin = self.origin if abs(dx) < CELL / 2 and abs(dy) < CELL / 2 else None
 
     def near_popup(self, gs, x, y):
         """The middle of the cell whose popup is open after a tap at (x, y), wherever it stands
         (popup_cell: by its 探索): the tap may have fallen off the cell's middle, and the game
         moves the map for a popup that would not fit (PAN_TOP, PAN_RIGHT). None without one."""
-        return self.popup_cell(gs)
+        c = self.popup_cell(gs)
+        if c is None:
+            return None
+        dx, dy = c[0] - x, c[1] - y
+        moved_down = dy > 0 and abs(c[1] - PAN_TOP) < CELL / 2 + 2      # (the game put the cell on its line)
+        moved_left = dx < 0 and abs(c[0] - PAN_RIGHT) < CELL / 2 + 2
+        return c if (abs(dx) < CELL or moved_left) and (abs(dy) < CELL or moved_down) else None
+
+    def own_popup(self, c, x, y):
+        """The popup whose cell stands at `c` is that of the cell tapped at (x, y), not of the one
+        beside it: on each axis within half a cell of the tap, or moved there by the game."""
+        dx, dy = c[0] - x, c[1] - y
+        return ((abs(dx) < CELL / 2 or (dx < 0 and abs(c[0] - PAN_RIGHT) < CELL / 2 + 2))
+                and (abs(dy) < CELL / 2 or (dy > 0 and abs(c[1] - PAN_TOP) < CELL / 2 + 2)))
 
     def pan_free(self, x, y):
         """A cell at (x, y) can be tapped without the game moving the map for its popup: inside
@@ -956,7 +979,8 @@ class StarMap(DailyTasks):
         on the screen (its popup is closed again). True when the view is known for sure now
         (also when it was put right by them); False when no such cell gave its coordinates.
         `skip`: cells that are not asked."""
-        other = self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip)
+        other = (self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip)
+                 or self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip, anywhere=True))
         if other is None:
             return False
         at = self.read_cell(*other)
@@ -980,8 +1004,8 @@ class StarMap(DailyTasks):
         block = {(c, r) for r in range(row - half, row + half + 1) for c in range(col - half, col + half + 1)}
         for attempt in range(10):
             if self.bring(col, row, exact) is None:
-                if self.plain_map() is None:
-                    return "page"           # (the page is not the plain map: no fault of the block)
+                if self.bring_why != "reach":
+                    return "page" if self.bring_why == "page" else "unsure"     # (no fault of the block)
                 log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
                 return None
             seen = self.plain_map()
@@ -989,6 +1013,7 @@ class StarMap(DailyTasks):
                 return "page"
             seen_at = self.origin
             cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True) and (c, r) not in tried]
+            cells.sort(key=lambda cr: not self.pan_free(*self.spot(*cr)))      # (stable: first those the game does not move the map for)
             if tried and (not cells or len(tried) >= STUCK_CELLS):
                 if not cells and len(tried) < STUCK_CELLS and not exact and not self.all_read(col, row):
                     exact = True            # (more cells of the block may come into the part that is read)
@@ -1034,16 +1059,17 @@ class StarMap(DailyTasks):
         log(f"The block around {(self.x0 + col, self.y0 + row)}: no cell was picked; left for a later round")
         return None
 
-    def fog_in_sight(self, color, line=False, skip=None):
+    def fog_in_sight(self, color, line=False, skip=None, anywhere=False):
         """A cell under fog in the clear part of the page (with room for its 探索), the nearest to
-        the page's middle; None when none is in sight. `line`: only one whose coordinate line
-        fits on the screen; `skip(c, r)`: cells to leave out."""
+        the page's middle; None when none is in sight. Only one that the game does not move the
+        map for (pan_free), unless `anywhere`. `line`: only one whose coordinate line fits on the
+        screen; `skip(c, r)`: cells to leave out."""
         best = None
         c0, r0 = int((CLEAR[0] - self.origin[0]) // CELL), int((CLEAR[1] - self.origin[1]) // CELL)
         for r in range(max(r0, 0), min(r0 + 28, self.rows or 10 ** 6)):
             for c in range(max(c0, 0), min(c0 + 18, self.cols or 10 ** 6)):
                 x, y = self.spot(c, r)
-                if (self.in_clear(x, y, button=True) and x <= SAFE[2] and self.pan_free(x, y) and not (line and self.cut_off(x))
+                if (self.in_clear(x, y, button=True) and x <= SAFE[2] and (anywhere or self.pan_free(x, y)) and not (line and self.cut_off(x))
                         and not (skip and skip(c, r)) and self.fog(color, x, y)):
                     d = abs(x - PREFER[0]) + abs(y - PREFER[1])
                     if best is None or d < best[0]:
@@ -1197,8 +1223,13 @@ class StarMap(DailyTasks):
             color, gs = self.wait_plain(shown, 3.0)
             c = (x, y) if self.explore_shown(gs, x, y) else self.near_popup(gs, x, y)
             got = read_place(color, c[0], c[1], self.sheet, self.sft) if c is not None else None
-            if got is not None:
-                self.settle_origin(c[0] - x, c[1] - y)      # (the game may have moved the map for the popup)
+            if c is not None and c != (x, y):
+                if self.own_popup(c, x, y):
+                    self.settle_origin(c[0] - x, c[1] - y)  # (the game may have moved the map for the popup)
+                else:
+                    got = None              # (maybe the popup of the cell beside the one that was meant: not gone by)
+                if got is None:
+                    self.verified = False
             if not self.on_zone(gs):
                 self.close_cell_popup(*(c or (x, y)))
             if got is not None:
@@ -1299,6 +1330,16 @@ class StarMap(DailyTasks):
                 continue
             yield a, b
 
+    def put_off(self, keys):
+        """The blocks `keys`, which could not be reached while one after them could, are left
+        alone for STUCK_TRUST. An empty list for the next ones."""
+        for key in keys:
+            log(f"The block {key} could not be reached; left alone for {STUCK_TRUST // 60} min")
+            self.plan.setdefault("stuck", {})[key] = time.time()
+        if keys:
+            save_state(self.state)
+        return []
+
     def round(self):
         """One visit of the map: every idle fleet is sent to the next block. What came of it:
         "done" (no block is left), "sent" or "none" (fleets sent, or none idle or none could be
@@ -1325,19 +1366,21 @@ class StarMap(DailyTasks):
         if self.origin is None and not self.anchor_view():
             self.blocked = "the map could not be dragged to its top-left corner"
             return "blocked"
-        sent, fails = 0, 0
+        sent, failed = 0, []                # (failed: the blocks that could not be reached, one after the other)
         for a, b in left:
             if not idle or self.stop_requested or self.blocked:
                 break
             key, (col, row) = f"{a},{b}", self.middle(a, b)
             at = self.pick(col, row)
             if at == "open":
+                failed = self.put_off(failed)
                 self.plan["open"][key] = time.time()
                 self.plan["sent"].pop(key, None)
                 self.plan.get("stuck", {}).pop(key, None)
                 save_state(self.state)
                 continue
             if at == "stuck":
+                failed = self.put_off(failed)
                 log(f"The block around {(self.x0 + col, self.y0 + row)}: its cells look like fog but give no 探索; left alone for {STUCK_TRUST // 60} min")
                 self.plan.setdefault("stuck", {})[key] = time.time()
                 save_state(self.state)
@@ -1346,18 +1389,18 @@ class StarMap(DailyTasks):
                 if not self.on_zone(self.look()[1]):
                     break
                 if at is None and not self.stop_requested:
-                    # (the block could not be brought into view, or no cell of it could be picked in all the tries:
-                    # it is not the first one to be tried again on the next visit, with the others waiting behind it.
-                    # Three such blocks in a row: the fault is not theirs, the visit ends and nothing more is put off)
-                    fails += 1
-                    if fails >= 3:
+                    # (the block could not be brought into view, or no cell of it could be picked in all the tries.
+                    # It is put off, so that it is not the first one tried on the next visit, once a block after it
+                    # was reached: three in a row are no fault of theirs, the visit ends and none of them is put off)
+                    failed.append(key)
+                    if len(failed) >= 3:
                         log("Three blocks in a row could not be reached: this visit ends here")
+                        failed = []
                         break
-                    log(f"The block around {(self.x0 + col, self.y0 + row)} is left alone for {STUCK_TRUST // 60} min")
-                    self.plan.setdefault("stuck", {})[key] = time.time()
-                    save_state(self.state)
+                else:
+                    failed = self.put_off(failed)
                 continue
-            fails = 0
+            failed = self.put_off(failed)
             x, y, (c, r) = at
             what = f"block {a + 1},{b + 1} (cell {self.x0 + c},{self.y0 + r})"
             fleet = idle.pop(0)             # (a fleet whose dispatch failed is not tried on the blocks that follow)
