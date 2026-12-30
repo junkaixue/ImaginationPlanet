@@ -262,6 +262,7 @@ DT = {
     "stone_tick": (276.0, 784.5),       # the box of 切50次 ...
     "stone_tick_half": (12.0, 11.5),    # ... and half its size
     "stone_list": (15.0, 300.0, 482.0, 765.0),  # the stones' list (left, top, right, bottom)
+    "stone_next": (461.0, 786.0),       # the list's ▶ under it (at the last page a tap changes nothing: it does not go round)
     "menu_friend_dy": -25.0,            # the side menu's 好友 button, from the middle of its label
     "menu_blank": (300.0, 880.0),       # beside that menu, at the main page's bottom edge (nothing there): closes it
     "fr_third": (-160.0, 245.0),        # the third friend's avatar, from the middle of 朋友圈 (the user's rule: this
@@ -419,6 +420,7 @@ STONE_MERGE_WAIT = 3.0      # seconds a 确定 of 一键合成 is given to close
 STONE_CUT_WAIT = 8          # seconds the new stones are given to show in the list after 切石头
 STONE_TICK_GREEN = 0.08     # share of green in the box of 切50次 from which it is ticked (0.24 ticked, 0 not)
 STONE_NEW = 4.0             # grey levels the list differs by, on average, once a cut put its stones there (16 measured)
+STONE_PAGES = 8             # pages of the stones' list that ▶ is tapped through at most (49 stones a page; jx has two)
 STONE_NEW_STAYS = 1.5       # seconds the list has to stay changed (a toast over it passes)
 FROM_WAIT = 4.0             # seconds the page a fixed place is tapped on is given to be seen plain (a fade, a toast)
 RANK_LABEL_WAIT = 4.0       # seconds 排行榜's label is looked for on a plain map before its button's fixed place is used
@@ -3136,7 +3138,7 @@ class DailyTasks(ArenaFight):
                     fails += 1
                     continue
                 self.close_reward()
-                submits, fails = submits + 1, 0
+                submits, fails, stale = submits + 1, 0, 0   # (an order that was submitted: the refresh before it did bring one)
                 self.tree_next(sub, row)
                 continue
             if arrows is None or refreshes >= TREE_REFRESHES:
@@ -3969,7 +3971,7 @@ class DailyTasks(ArenaFight):
         return False
 
     def stone_choose9(self):
-        """9级及以下 in the dialog's level list, by its place, every time the dialog was opened (the
+        """9级及以下 in the dialog's level list, by its place, whatever its head reads (the
         user, 2026-12-31: "点开5-9级合成的列表，然后按照坐标点击9级，如果点击完列表消失了（判断2-3次），
         就算成功了，不然5-9数字太小，点击完验证太难，用大的，容易验证的state去验证"). The list's head is
         tapped on a list that is seen closed; its last line, which is that level, on a list that
@@ -4020,22 +4022,48 @@ class DailyTasks(ArenaFight):
         x1, y1, x2, y2 = (int(v * self.sft) for v in DT["stone_list"])
         return gs[y1:y2, x1:x2]
 
+    def stone_last_page(self):
+        """The stones' list is taken to its last page by ▶, which changes nothing there (jx,
+        2026-12-31: two pages, the second tap left the list as it was). New stones show at the
+        list's end, not on a first page that is full of level-10 stones: that day's cut was
+        "not seen made" by the first page. (the number of the page that is shown, from 1), or
+        None when the page is not 猫神符石 any more."""
+        gs = self.look()[1]
+        if not self.stone_page(gs):
+            return None
+        now, page = self.stone_list(gs).copy(), 1
+        for _ in range(STONE_PAGES):
+            self.click(*DT["stone_next"], 1.0, "▶ (the stones' list)", force=True)
+            gs = self.wait_plain(self.stone_page, 3.0)[1]
+            if not self.stone_page(gs):
+                return None
+            after = self.stone_list(gs).copy()
+            if self.frame_diff(now, after) < STONE_NEW:
+                break                       # (the list stayed: this is its last page)
+            now, page = after, page + 1
+        return page
+
     def stone_merges(self):
         """一键合成 -> the level list -> 9级及以下 -> 确定, again and again (the user's way): the
         dialog closes by itself when stones were merged, and stays as it is when none are left
         to merge, which is the end; then its X. (rounds that merged, whether the end was seen.)
-        The level is picked from the list every time the dialog was opened (stone_choose9: the
-        list that closes on the tap says it was), and a 确定 is tapped only on the plain dialog
-        with that list closed. A 确定 that changed nothing is tapped once more before it counts
+        The level is picked from the list in the first dialog of a run (stone_choose9: the list
+        that closes on the tap says it was), and a 确定 is tapped only on the plain dialog with
+        that list closed. A 确定 that changed nothing is tapped once more before it counts
         as the end (a tap is lost now and then)."""
-        merged, ended = 0, False
+        merged, ended, chosen = 0, False, False
         while merged < STONE_ROUNDS and not self.stop_requested:
             if not self.tap_to(DT["stone_merge"], "一键合成", self.stone_dialog, frm=self.stone_page):
                 log("猫神符石: 一键合成's dialog did not open")
                 break
-            if not self.stone_choose9():
+            # (the level is chosen in the run's first dialog; the game keeps it for the dialogs that follow, as it
+            # kept one over days until it was started anew. A list that is slow in the tenth round ends nothing)
+            if not chosen and not self.stone_choose9():
                 log("猫神符石: the level list of 一键合成 did not close on a tap on its 9级及以下: no 确定")
                 break
+            if not chosen:
+                log("猫神符石: 9级及以下's line was tapped on the open list, and the list closed (the level in the list's head is not read)")
+            chosen = True
             if self.dry_run:
                 log("[DRY] 一键合成: 9级及以下 is chosen; 确定 would be tapped, again and again until it changes nothing")
                 ended = True
@@ -4098,6 +4126,12 @@ class DailyTasks(ArenaFight):
             return False
         if not self.dry_run:
             log(f"猫神符石: 一键合成 merged in {merged} rounds; nothing is left to merge")
+        pages = self.stone_last_page()      # (where the new stones will show: before the box is ticked and looked at)
+        if pages is None:
+            log("猫神符石: its page is not seen after ▶ of the stones' list: no stone is cut")
+            self.save_debug("stone_odd")
+            return False
+        color, gs = self.look()
         for _ in range(3):
             if self.stone_ticked(color):
                 break
@@ -4126,8 +4160,16 @@ class DailyTasks(ArenaFight):
             else:
                 pause(0.5)
         if not new:
-            log("猫神符石: the list did not change after 切石头: the cut is not seen made, and is not tapped again today")
-            self.save_debug("stone_odd")
+            # (a last page that was full: the new stones made a page after it, and ▶ moves the list now)
+            self.save_debug("stone_odd")    # (kept: what the page showed after a cut that did not change the list)
+            self.click(*DT["stone_next"], 1.0, "▶ (the stones' list, after the cut)", force=True)
+            new = changed(self.look()[1])
+            if new:
+                time.sleep(STONE_NEW_STAYS)
+                new = changed(self.look()[1])
+        if not new:
+            log(f"猫神符石: the stones' list, on its last page ({pages}), did not change after 切石头 and no page came after it: the cut is "
+                f"not seen made (a bag that is full takes no new stones: {pages} pages of 49), and is not tapped again today")
             return False
         self.mark("stone", True, day)
         log("猫神符石: 切石头 made, fifty at once")

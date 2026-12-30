@@ -598,21 +598,47 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     P = dt.DT
     spot = lambda k: (round(P[k][0]), round(P[k][1]))
     ROUND = [spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_ok")]
-    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"]] + OPEN + [["stone_merge"], ["stone_merge"], ["stone"], ["stone_tick"], ["stone_new"]])
+    LAST = [["stone"]]                      # ▶ of the stones' list on a list of one page: nothing changes
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"]] + LAST + [["stone_tick"], ["stone_new"]])
     f.state = dict(DAY, done={})
     got = f.step_stone()
-    check("猫神符石: one round merges (the dialog closes), the next 确定 changes nothing and is tapped once more, then X, the tick, one cut; "
-          "every tap at its fixed place, the level list opened and its 9级及以下 tapped in every dialog; the cut is kept for the day",
+    check("猫神符石: one round merges (the dialog closes), the next 确定 changes nothing and is tapped once more, then X, ▶ to the list's last page, "
+          "the tick, one cut; every tap at its fixed place; the level list is opened and its 9级及以下 tapped in the run's first dialog only "
+          "(the game keeps the level); the cut is kept for the day",
           (got, [(round(x), round(y)) for x, y, _ in f.taps], f.state["done"]),
-          (True, [spot("stone_icon")] + ROUND + ROUND + [spot("stone_ok"), spot("stone_x"), (276, 784), spot("stone_cut_tap")], {"stone": True}))
+          (True, [spot("stone_icon")] + ROUND + [spot("stone_merge"), spot("stone_ok"), spot("stone_ok"), spot("stone_x"), spot("stone_next"), (276, 784),
+                  spot("stone_cut_tap")], {"stone": True}))
     check("... a second run on that day taps nothing", (f.step_stone(), f.taps[len(f.taps):]), (True, []))
-    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_tick"]])
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_tick"], ["stone_tick"], ["stone_tick"]])
     f.state = dict(DAY, done={})
     got = f.step_stone()
-    check("... a box that is ticked already is not tapped; a cut after which the list stays as it was is not made again that day",
-          (got, [(round(x), round(y)) for x, y, _ in f.taps][-2:], f.state["done"], f.step_stone()),
-          (False, [spot("stone_x"), spot("stone_cut_tap")], {"stone": "tapped"}, False))
-    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_new", "stone_tick"]])
+    check("... a box that is ticked already is not tapped; a cut after which the list stays as it was, and after which ▶ brings no further page, "
+          "is not made again that day",
+          (got, [(round(x), round(y)) for x, y, _ in f.taps][-4:], f.state["done"], f.step_stone()),
+          (False, [spot("stone_x"), spot("stone_next"), spot("stone_cut_tap"), spot("stone_next")], {"stone": "tapped"}, False))
+    two = cv2.imread(os.path.join(PAGES, "stone.png"))
+    two[y1:y2, x1:x2] = two[y1:y2, x1:x2][:, ::-1]
+    MADE["stone_p2"] = two                  # (the list's second page: other stones, 切50次 not ticked)
+    two = cv2.imread(os.path.join(PAGES, "stone_tick.png"))
+    two[y1:y2, x1:x2] = two[y1:y2, x1:x2][:, ::-1]
+    MADE["stone_p2_tick"] = two
+    two = two.copy()
+    two[y1:y2, x1:x2] = two[y1:y2, x1:x2][::-1]
+    MADE["stone_p2_new"] = two
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone"], ["stone_p2"], ["stone_p2"], ["stone_p2_tick"], ["stone_p2_new"]])
+    f.state = dict(DAY, done={})
+    got = f.step_stone()
+    full = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone"], ["stone_p2"], ["stone_p2"], ["stone_p2_tick"], ["stone_p2_tick"],
+                                                    ["stone_new"]])
+    full.state = dict(DAY, done={})
+    paged = full.step_stone()
+    check("... the cut is told on the list's last page (jx, 2026-12-31: a first page full of level-10 stones does not change): ▶ until the list "
+          "stays, the box ticked there, the cut, and the list there is another one; with a last page that was full, the new stones are a page "
+          "after it, which ▶ shows",
+          (got, [(round(x), round(y)) for x, y, _ in f.taps][-5:], f.state["done"], paged, [(round(x), round(y)) for x, y, _ in full.taps][-2:], full.state["done"]),
+          (True, [spot("stone_x"), spot("stone_next"), spot("stone_next"), (276, 784), spot("stone_cut_tap")], {"stone": True},
+           True, [spot("stone_cut_tap"), spot("stone_next")], {"stone": True}))
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone_merge"], ["stone_merge"], ["stone_tick"], ["stone_tick"], ["stone_new", "stone_tick"], ["stone_tick"]])
     f.state = dict(DAY, done={})
     got = f.step_stone()
     check("... a list that changes for a moment only (a toast over it) is no cut: not kept as made, not tapped again",
@@ -627,7 +653,7 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
     f.reach_main = lambda: True
     check("... with a gift banner over the main page's top row the icon is not tapped (no tap goes through a banner)",
           (f.on_main(f.shot()[1]), f.step_stone(), f.taps), (True, False, []))
-    f = Film(["main_banner", "main_banner", MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_tick"]])
+    f = Film(["main_banner", "main_banner", MAIN], on_tap=["stone"], then=OPEN + [["stone"]] + LAST + [["stone_tick"]])
     f.state = dict(DAY, done={})
     f.reach_main = lambda: True
     f.dry_run = True
@@ -640,7 +666,7 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
         check("一键合成's level list is seen open by its last line at its place and closed by the note it would cover; the dialog is ready for 确定 "
               "with the list closed, whatever its head reads (the user: the digits are too small to go by): (ready, the list open, the list closed)",
               reads, [(True, False, True), (True, False, True), (True, False, True), (False, True, False), (False, True, False), (False, False, False)])
-        f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"], ["stone_tick"], ["stone_new"]])
+        f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"]] + LAST + [["stone_tick"], ["stone_new"]])
         f.state = dict(DAY, done={})
         got = f.step_stone()
         check("... a dialog that opens on 5级及以下 (a game started anew): the list's head, the list seen open, its last line, the list seen closed, and only then 确定",
@@ -653,8 +679,8 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
         check("... a list that does not open: its last line is never tapped, no 确定 at another level, no cut",
               (got, spot("stone_level9") in [(round(x), round(y)) for x, y, _ in f.taps], spot("stone_ok") in [(round(x), round(y)) for x, y, _ in f.taps],
                spot("stone_cut_tap") in [(round(x), round(y)) for x, y, _ in f.taps]), (False, False, False, False))
-        f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"],
-                                                 ["stone_tick"], ["stone_new"]])
+        f = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_levels5"], ["stone_merge"], ["stone_merge"], ["stone_merge"], ["stone"]]
+                 + LAST + [["stone_tick"], ["stone_new"]])
         f.state = dict(DAY, done={})
         got = f.step_stone()
         lost = Film([MAIN], on_tap=["stone"], then=[["stone_merge5"], ["stone_levels5"], ["stone_levels5"], ["stone_levels5"], ["stone_levels5"], ["stone"]])
@@ -668,7 +694,7 @@ if have("stone", "stone_tick", "stone_merge", "stone_levels", "stone_merge_banne
               (True, [spot("stone_icon"), spot("stone_merge"), spot("stone_levels"), spot("stone_level9"), spot("stone_level9"), spot("stone_ok")],
                False, 3, 1, False, False))
         dt.STONE_LIST_WAIT = wait
-    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"], ["stone_tick"]])
+    f = Film([MAIN], on_tap=["stone"], then=OPEN + [["stone"]] + LAST + [["stone_tick"]])
     f.state = dict(DAY, done={})
     f.dry_run = True
     got = f.step_stone()
