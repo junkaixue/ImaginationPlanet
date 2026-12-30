@@ -864,6 +864,118 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
         got = home_tap(s, page)
         check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
 
+# ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
+import star_map as sm
+star_map_pages = ("map_battle", "map_06", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+                  "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
+if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
+    class MapFilm(Film, sm.StarMap):
+        def __init__(self, pages, on_tap=None, then=()):
+            Film.__init__(self, pages, on_tap, then)
+            self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
+            self.plan = {"sent": {}, "open": {}}
+    sm.save_state = lambda state, path=None: None
+    sm.drag = dt.drag = lambda *a: None
+    sheet = sm.glyph_sheet()
+    reads = []
+    for name, x, y in (("coord_7048_8537", 155, 193), ("coord_7054_8536", 279, 173), ("coord_7073_8586", 196.5, 534.5), ("coord_7102_8592", 321, 659),
+                       ("coord_7105_8594", 383, 700)):
+        s.show(STAR(name))
+        reads.append((sm.read_coords(s.color, x, y, sheet), sm.read_coords(s.color, x + 1.5, y - 1.0, sheet)))
+    check("a cell's coordinates are read from its popup (also with the cell's middle a little off), and not from a page without one",
+          (reads, sm.read_coords((s.show(STAR("map_battle")), s.color)[1], 196.5, 534.5, sheet)),
+          ([((7048, 8537),) * 2, ((7054, 8536),) * 2, ((7073, 8586),) * 2, ((7102, 8592),) * 2, ((7105, 8594),) * 2], None))
+    m = MapFilm([STAR("map_battle")])
+    check("the map page of 彼岸争夺战场 is told from another zone's and from one under a cell's popup; the fleets that are idle by 空闲中 under them",
+          ([m.battle(s.show(STAR(p))) for p in ("map_battle", "corner_tl", "map_06", "fog_popup", "dispatch_far")],
+           [m.idle_fleets(s.show(STAR(p))) for p in ("map_battle", "map_tl_sent", "map_tl_sent2")]),
+          ([True, True, False, False, False], [[0, 1, 2, 3, 4], [1, 2, 3, 4], [2, 3, 4]]))
+    m.origin = sm.ORIGIN_TL
+    x, y = m.spot(2, 2)
+    s.show(STAR("corner_tl"))
+    tl = m.measure(s.gray, (sm.ORIGIN_TL[0] + 6, sm.ORIGIN_TL[1] - 7))
+    s.show(STAR("corner_br"))
+    br_true = (sm.EDGE_BR[0] - sm.SIDE * sm.CELL, sm.EDGE_BR[1] - sm.SIDE * sm.CELL)
+    br = m.measure(s.gray, (br_true[0] - 8, br_true[1] + 5))
+    s.show(STAR("map_battle"))
+    check("the grid: the first block's middle cell with the view at the top-left corner; a drag that came out some px off is measured by the grid's lines; "
+          "a cell under fog is told from one that is open by its colour",
+          (abs(x - 154.8) < 0.5 and abs(y - 193.3) < 0.5, max(abs(tl[0] - sm.ORIGIN_TL[0]), abs(tl[1] - sm.ORIGIN_TL[1])) < 1.5,
+           max(abs(br[0] - br_true[0]), abs(br[1] - br_true[1])) < 1.5, m.fog(s.color, 150, 400), m.fog(s.color, 217, 556), m.fog(s.color, 290, 515)),
+          (True, True, True, True, False, False))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    m.origin = sm.ORIGIN_TL
+    at = m.pick(2, 2)
+    sent = at not in (None, "open") and m.send(at[0], at[1], 0, "the first block")
+    check("the first block: its middle cell is tapped at its place, its coordinates are the ones meant, then 探索 and the first fleet's card; the fleet is seen under way",
+          (sent, at[2], [(round(x), round(y)) for x, y, _ in m.taps]), (True, (2, 2), [(155, 193), (238, 193), (230, 236)]))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_busy")], [STAR("corner_tl")]])
+    m.origin = sm.ORIGIN_TL
+    at = m.pick(2, 2)
+    check("... a fleet that is under way in 派遣舰队 gets no tap on its card: the list is closed", (m.send(at[0], at[1], 0, "the first block"), [(round(x), round(y)) for x, y, _ in m.taps][-1]), (False, (440, 100)))
+    TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)          # (the view of the page map_battle: the cell (27, 51) at (196.5, 534.5))
+    m = MapFilm([STAR("map_battle")], on_tap=[STAR("coord_7073_8586")], then=[[STAR("map_battle")], [STAR("coord_7073_8586")]])
+    m.origin = (TRUE[0] - sm.CELL, TRUE[1])                           # (the view believed one cell further left than it is)
+    got = m.pick(28, 51)
+    check("a view that is a cell off: the coordinates under the tap are not the ones meant, no 探索 is tapped, and the view is put right by them; "
+          "of the block, which is open in part, the fog cell nearest its middle is picked then",
+          (got is not None and got[2], abs(m.origin[0] - TRUE[0]) < 0.01, [(round(x), round(y)) for x, y, _ in m.taps][::2], len(m.taps), m.verified),
+          ((27, 51), True, [(196, 534), (196, 534)], 3, True))
+    m = MapFilm([STAR("map_battle")])
+    m.origin = TRUE
+    s.show(STAR("map_battle"))
+    check("a block's cells under fog, the nearest to its middle first: none of our base's block, all of one beside it, two columns of one that is open in part; "
+          "cells under the page's buttons are not read (three columns of a block at the page's left)",
+          (m.block_fog(s.color, 30, 51), len(m.block_fog(s.color, 24, 51)), m.block_fog(s.color, 24, 51)[0], sorted({c for c, r in m.block_fog(s.color, 28, 51)}),
+           sorted({c for c, r in m.block_fog(s.color, 22, 51)})),
+          ([], 25, (24, 51), [26, 27], [22, 23, 24]))
+    wait, dt.FROM_WAIT = dt.FROM_WAIT, 0.3
+    m = MapFilm([STAR("map_battle")], on_tap=[STAR("map_battle")])
+    m.origin = TRUE
+    got = m.pick(30, 51)
+    check("a block without fog is called open only on a view that coordinates bore out since the last drag: else a fog cell in sight is asked, "
+          "and with no answer the block is left for later, not written down",
+          (got, m.plan["open"], len(m.taps)), ("unsure", {}, 1))
+    m = MapFilm([STAR("map_battle")])
+    m.origin, m.verified = TRUE, True
+    check("... on a view that is borne out it is open, without a tap", (m.pick(30, 51), m.taps), ("open", []))
+    dt.FROM_WAIT = wait
+    f = Film([STAR("map_battle")], on_tap=[MAIN])
+    check("the way to the main page from the new 星际探险 map (the old map's picture is found on it): its <, nothing of the old map's ways",
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(33, 821)]))
+    f = Film([STAR("coord_7048_8537")], on_tap=[STAR("corner_tl")], then=[[MAIN]])
+    check("... under a cell's popup (探索 on it) the map is tapped first; under the list of fleets, which this way does not know, nothing",
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], Film([STAR("dispatch_far")]).main_page(), ), (True, [(245, 420), (33, 821)], False))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("corner_tl")]])
+    m.origin, m.dry_run = sm.ORIGIN_TL, True
+    at = m.pick(2, 2)
+    check("... a dry run opens 派遣舰队 and closes it: no card is tapped", (m.send(at[0], at[1], 0, "the first block"), (230, 236) in [(round(x), round(y)) for x, y, _ in m.taps]), (False, False))
+    m = MapFilm([MAIN])
+    check("the dice go first: a dice run that is on, or on a visit, is not over; the main page with the dice at rest (bright or faint), 更多骰子 and "
+          "the map page itself are; another page says neither",
+          [m.dice_over(s.show(p)) for p in (RUN, VISIT, MAIN, "main_few", GONE, STAR("map_battle"), "stone")], [False, False, True, True, True, True, None])
+    m = MapFilm([RUN, RUN, VISIT, MAIN])
+    check("... the map waits for the dice run without a tap, a look now and then, until the dice are at rest", (m.wait_dice(), m.taps, m.holds, m.naps), (True, [], [], 3))
+    m = MapFilm([STAR("map_tl_sent2")])
+    m.plan = {"sent": {"0,0": time.time(), "1,0": time.time() - sm.RESEND - 5}, "open": {"2,0": time.time(), "3,0": time.time() - sm.OPEN_TRUST - 5}}
+    check("the blocks still to look at, from the top-left on: not one seen open lately, nor one a fleet was sent to a while ago only; "
+          "one seen open long ago is looked at again", list(m.blocks())[:3], [(1, 0), (3, 0), (4, 0)])
+    check("a state file of the first form (a list of open blocks) is read", sm.load_state(os.path.join(PAGES, "no_such_file.json")), {"sent": {}, "open": {}})
+    for page, want, what in ((STAR("dispatch_far"), (440, 100), "above 派遣舰队"), (STAR("coord_7048_8537"), (245, 420), "the map (a cell's popup)"),
+                             (STAR("corner_tl"), (33, 821), "the map's <")):
+        m = MapFilm([page])
+        m.step_home(m.shot()[1])
+        check(f"开图's way home from {page}: {what}", [(round(x), round(y)) for x, y, _ in m.taps], [want])
+
+# ---- a card that the dice run's last throw brought stays over the main page: left by its own 点击任意处关闭
+if have("card_wealth"):
+    wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
+    event = s.board_event(s.show("card_wealth"))
+    f = Film(["card_wealth"], on_tap=[MAIN])
+    check("the card 来自财富星系 over the main page: tapped on its 点击任意处关闭, and the run is on the main page; a gift's 点击任意处继续 is not that",
+          (event is not None and [(round(p.x), round(p.y)) for p in event[0]], f.reach_main(), s.board_event(s.show(STAR("shop_reward")))), ([(248, 704)], True, None))
+    world_boss.GAME_WAIT = wait
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
@@ -1009,7 +1121,7 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
     if f.board_event(f.shot()[1]) is not None:
         found.append(name)
 check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer page, which is one",
-      found, [os.path.join("..", "daily", n) for n in ("ad_package", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))])
+      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"

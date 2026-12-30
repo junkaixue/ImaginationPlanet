@@ -81,6 +81,9 @@ WB = {
     "package_dy": 100.0,                # a spot beside 特惠礼包, this far under it (running.py's way out of PKG)
     "maintenance": (248.0, 409.5),      # 服务器维护中, the words of the server's notice (their fixed place)
     "chess_x": (205.5, -87.0),          # the X of the 棋子招募 offer, from the middle of its title
+    "zs_bar_shop": (231.5, 820.0),      # the new 星际探险 map page: 商店 of its bottom bar (where its picture is) ...
+    "zs_back": (33.0, 821.0),           # ... its < ...
+    "zs_map_blank": (245.0, 420.0),     # ... and the map's middle
     "offer_line": (242.0, 189.5),       # the 特惠礼包 offer page: where its "只能进行一次购买！" is ...
     "offer_blank": (246.0, 842.0),      # ... and a blank spot under its prices (the lowest, 我全都要, ends at 735)
     "zone_back_dx": -28.0, "zone_back_dy": 789.3,   # "<" of the 星际探险 map, from its ZBase icon
@@ -464,6 +467,19 @@ class WorldBoss(ZoneExplore):
                 c = get_center_with_path(single_find_map[k], gs, MATCH_TH)
                 self.click(c.x + MORE_DICE_LAYOUT["close_dx"], c.y + MORE_DICE_LAYOUT["close_dy"], 1.5,
                            "close dice popup", force=True)
+            elif k == "ZExplore" and fixed_places.picture_at("ZZsBarShop", gs, WB["zs_bar_shop"], OFFER_TH) is not None:
+                # (the map of the game's 8.0.0: the old map's picture is found on it, its ways are not its own.
+                # Its < leads back; under a cell's popup, known by 探索, a tap on the map first; under anything
+                # else nothing is tapped)
+                c = fixed_places.picture_at("ZZsBarShop", gs, WB["zs_bar_shop"], OFFER_TH)
+                if self.shine("ZZsBarShop", gs, c) >= MAIN_BRIGHT:
+                    log("On the 星际探险 map: back to the main page")
+                    self.click(*WB["zs_back"], 2.0, "< (leave 星际探险)", force=True)
+                    self.wait_for("ZWbPlay", PAGE_WAIT)
+                elif self.visible("ZZsExplore", gs, OFFER_TH):
+                    self.click(*WB["zs_map_blank"], 1.5, "the map (closes a cell's popup)", force=True)
+                else:
+                    pause(1.0)
             elif k == "ZExplore":
                 base = self.anchor("ZBase", gs)
                 if not self.on_map():
@@ -679,6 +695,12 @@ class WorldBoss(ZoneExplore):
         c = get_center_with_path(single_find_map["ZChessOffer"], gs, OFFER_TH)
         if c is not None:
             return [Point(c.x + WB["chess_x"][0], c.y + WB["chess_x"][1])], "the X of the 棋子招募 offer (nothing is bought)"
+        # a card that the dice run's last throw brought (来自财富星系: "收到神秘土豪祝福", a gift of coins) stays
+        # over the main page when the run was stopped under it (jx 2026-12-30: the tap on 星际探险 went
+        # into it); it says how it is left: 点击任意处关闭, tapped on those very words
+        c = get_center_with_path(single_find_map["ZCardClose"], gs, OFFER_TH)
+        if c is not None:
+            return [c], "点击任意处关闭 (a card that a throw left open)"
         if self.visible("ZRunGuess", gs, RUN_TH):
             return ([Point(dice.x - WB["guess_dx"], dice.y), Point(dice.x + WB["guess_dx"], dice.y)],
                     "骇客任务 (猜引力签): beside the dice button")

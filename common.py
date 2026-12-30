@@ -539,6 +539,12 @@ single_find_map = {
     "ZZsBarShop": get_image_path("zone/zs_bar_shop.png"),        # 商店 of the map page's bottom bar (the page, at its fixed place)
     "ZZsBack": get_image_path("zone/zs_back.png"),               # the bar's "<"
     "ZZsZoneBattle": get_image_path("zone/zs_zone_battle.png"),  # 彼岸争夺战场, the zone's name over the map
+    "ZZsZoom50": get_image_path("zone/zs_zoom50.png"),           # 50% of the map's zoom while it is the chosen one
+    "ZZsIdle": get_image_path("zone/zs_idle.png"),               # 空闲中 under a fleet in the bar on top
+    "ZZsExplore": get_image_path("zone/zs_explore.png"),         # 探索 of the popup of a cell under fog (83.5 px right of the cell)
+    "ZZsListTitle": get_image_path("zone/zs_dispatch_title.png"),# 派遣舰队
+    "ZZsCardEnergy": get_image_path("zone/zs_card_energy.png"),  # 能量: of a fleet's card there (a fleet that is under way has none)
+    "ZZsGlyphs": get_image_path("zone/zs_glyphs.png"),           # the characters of a cell's coordinates (0-9 x y z ,), 14 px each
     "ZZsShopTitle": get_image_path("zone/zs_shop_title.png"),    # 星际商店
     "ZZsSold": get_image_path("zone/zs_sold.png"),               # 已兑换, the stamp on a tile that is bought out for the day
     "ZZsBuyTitle": get_image_path("zone/zs_buy_title.png"),      # 购买确认 of the shop
@@ -552,6 +558,7 @@ single_find_map = {
     "ZZsItemMedium": get_image_path("zone/zs_item_medium.png"),  # 中型舰队加速器x1
     "ZZsItemLarge": get_image_path("zone/zs_item_large.png"),    # 大型舰队加速器x1
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
+    "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board
     "ZDtMainStone": get_image_path("zone/dt_main_stone.png"),   # "猫神符石", the label in the main page's top row (0.78 under a gift banner)
     "ZDtStoneCut": get_image_path("zone/dt_stone_cut.png"),     # "切石头" of 猫神符石: the page, at its fixed place

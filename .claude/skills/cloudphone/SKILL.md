@@ -113,6 +113,15 @@ debugging on in the phone's 开发者选项.
   排行榜, 商店, 队伍, 记录. A tap on a dark cell: 迷雾 with its place and 探索 ("探明此处5x5范围迷雾" in the
   battlefield; 3x3 in the other zones, the user says) -> 派遣舰队 (five cards) -> a card. 星际商店's 购买确认 is
   the arena shop's dialog at the same place: told apart by the shop's title under it. Pages: `pics/mac/zone/pages/star/`.
+  开图 (`star_map.py`, the list's `star_map`): the battlefield is 60 x 60 cells, 20.725 px a cell at 50%; with the view
+  dragged to the top-left corner the map's corner stands at (103, 141.5), at the other end its bottom-right corner at
+  (393.5, 711): the game stops a drag there, which is the one exact anchor. A cell's coordinates are (7046 + column,
+  8535 + row), shown in its popup and read back by glyph pictures before every dispatch. An exploration opens the 5x5
+  around its cell when the fleet arrives and costs one action; the fleet then flies back (15 min each way to the far
+  corner, 1 min near the base) and is 空闲中 again only at home. All five fleets stay listed in 派遣舰队 at fixed
+  places. A cell's popup stays open under the list when that is closed without a dispatch. A card that the dice
+  run's last throw brought (来自财富星系, 点击任意处关闭) can lie on the main page when a run was just stopped: a tap on
+  星际探险 goes into it. What the game asks when the actions are used up was not seen yet.
 - Server maintenance and a new game version (jx 2026-12-30, 8.0.0): the notice 提示: 服务器维护中 (确定) lies over
   whatever page was open; over a visit of the dice run its 回家 shows through, and three tasks in a row waited
   30 min each "for the visit". `maintenance(gs)` knows the notice by its words at a fixed place; a task then
