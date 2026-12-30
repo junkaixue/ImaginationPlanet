@@ -876,7 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
-            self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why, self.card_misses = set(), 0, 0, False, "page", 0
+            self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why, self.card_misses, self.drags = set(), 0, 0, False, "page", 0, 0
             self.book_after = self.book_due = 0.0
             self.set_zone(zone)
 
@@ -1074,6 +1074,42 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
            [round(v) for v in m.drag_ends(fog, 0, -100.0, used=set(sm.DRAG_STARTS))[0]]),
           ([(245, 420, 90, 420), (245, 420, 245, 575), (245, 420, 245, 265), (300, 330, 145, 330), (94, 420, 426, 420)], True, False, True, [205, 540], [245, 420],
            [300, 330], [245, 420]))
+    # (jx, 2026-12-30 22:48: "The map does not move under four drags in a row" for three blocks one after the other, and the visit ended)
+    g = MapFilm([STAR("map_all_away")])
+    g.origin = sm.ORIGIN_TL
+    first = g.drag_ends(busy, 0, -100.0)[0]
+    second = g.drag_ends(busy, 0, -100.0, used={first})[0]
+    cell = [(first[i] - g.origin[i]) / sm.CELL - 0.5 for i in (0, 1)]
+    inner = lambda a: float(busy[int(a[1] * 2) - 14:int(a[1] * 2) + 14, int(a[0] * 2) - 14:int(a[0] * 2) + 14, :3].reshape(-1, 3).astype(float).std(0).max()) < sm.PLAIN_STD
+    check("with the view known a drag begins in the middle of a cell with nothing in it, the nearest to the page's middle with room for the drag (six "
+          "fixed spots are few where most cells hold a thing); after a drag that was not taken, more than three cells from where that one began",
+          (max(abs(v - round(v)) for v in cell) < 0.01, inner(first), inner(second), abs(first[0] - 245) < 3 * sm.CELL and abs(first[1] - 420) < 3 * sm.CELL,
+           max(abs(first[0] - second[0]), abs(first[1] - second[1])) > 3.5 * sm.CELL, first[0] - 100.0 >= sm.CLEAR[0]),
+          (True, True, True, True, True, True))
+    TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)          # (the view of the page map_battle: the cell (27, 51) at (196.5, 534.5))
+    drags, asks = [], []
+    sm.drag = lambda *a: drags.append(a)
+    b = MapFilm([STAR("map_battle")])
+    b.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)                       # (the view believed eight rows higher than it is: the map at its end)
+    def put_right(color, skip=()):
+        asks.append(len(drags))
+        b.origin, b.verified = TRUE, True
+        return "moved"
+    b.bear_out = put_right
+    got = b.bring(27, 51)
+    n = MapFilm([STAR("map_battle")])
+    n.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    held = []
+    n.bear_out = lambda color, skip=(): held.append(len(drags)) or True
+    before = len(drags)
+    none = n.bring(27, 51)
+    sm.drag = dt.drag
+    check("two drags in a row that the map did not make: a cell's coordinates are asked, once; with the view put right by them the block is where "
+          "it can be tapped, and no further drag is made; with the view as it was believed two more are tried from other spots, then the block is "
+          "given up (the page is kept)",
+          (asks, got is not None and [round(v) for v in got], len(drags) - before, [h - before for h in held], none, n.bring_why,
+           len({(round(a[0]), round(a[1])) for a in drags[before:]})),
+          ([2], [196, 534], 4, [2], None, "reach", 4))
     # (jx, 2026-12-30 20:30, the cause of an evening's trouble above our base: the game itself moves the map when a cell's popup opens, so
     # that the cell stands no higher than y 347.5 and no further right than x 362; the script did not know, and its view was 8 to 13 rows off)
     TRUE = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL)

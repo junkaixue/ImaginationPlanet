@@ -151,6 +151,7 @@ HALF_TH = 0.85              # the left half of 探索 (the other half under a bu
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
                             # more than that (two counts that differ in one digit: some hundred)
+SLOW_PICK = 25              # a pick that took this many seconds says so in the log, with its drags
 CARD_MISSES = 6             # ... and after so many fleets in a row whose cards took none of them the run ends
 CARD_TAPS = 3               # a fleet's card in 派遣舰队 is tapped again when the list stays as it was: this often in all
 ASK_TRIES = 3               # cells that are asked for their coordinates, one after the other, until one is read
@@ -331,6 +332,7 @@ class StarMap(DailyTasks):
         self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
         self.buys = 0                       # times this run bought five 星际指令 for 150 幻想币
         self.card_misses = 0                # fleets in a row whose cards in 派遣舰队 took no tap
+        self.drags = 0                      # drags of the map made by this run
         self.no_icon = False                # the last enter() failed at the tap on 星际探险 (the main page was there)
         self.book_after = self.book_due = 0.0       # 探索手册 is looked into: not before the one, at the latest at the other
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
@@ -670,23 +672,40 @@ class StarMap(DailyTasks):
                    for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1))
 
     def drag_ends(self, color, axis, move, used=()):
-        """Where a drag of `move` px along `axis` begins and ends: the first of DRAG_STARTS that
-        was not `used` (the spots of drags that were not taken), has nothing on it (PLAIN_STD)
-        and room for the whole drag in the part of the page that shows only map; without a plain
-        one, the first unused with room; with none unused, any with room."""
+        """Where a drag of `move` px along `axis` begins and ends. It begins in the middle of a
+        cell with nothing in it (fog, or an open cell without a thing: the colours of a box
+        inside the cell vary less than PLAIN_STD), the nearest such cell to the page's middle
+        that has room for the whole drag in the part of the page that shows only map and is not
+        within three cells of a spot that was `used` (the spots of drags that were not taken: a
+        building covers several cells). A finger put down on a thing, a chest, a ship, a
+        building, does not move the map, and six fixed spots are few where most open cells hold
+        one. With the view not known, or without such a cell: one of DRAG_STARTS."""
         def room(a):
             b = (a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move)
             return b if CLEAR[0] + 6 <= b[0] <= CLEAR[2] - 6 and CLEAR[1] + 6 <= b[1] <= CLEAR[3] - 20 else None
-        def plain(a):
-            h = int(12 * self.sft)
+        def plain(a, half=7.0):
+            h = int(half * self.sft)
             x, y = int(a[0] * self.sft), int(a[1] * self.sft)
-            return float(color[max(y - h, 0):y + h, max(x - h, 0):x + h, :3].reshape(-1, 3).astype(float).std(0).max()) < PLAIN_STD
+            box = color[max(y - h, 0):y + h, max(x - h, 0):x + h, :3]
+            return box.size > 0 and float(box.reshape(-1, 3).astype(float).std(0).max()) < PLAIN_STD
+        fresh = lambda a, far=1.5: all(abs(a[0] - u[0]) > CELL * far or abs(a[1] - u[1]) > CELL * far for u in used)
+        if self.origin is not None:
+            cells = []
+            c0, r0 = int((CLEAR[0] - self.origin[0]) // CELL) + 1, int((CLEAR[1] - self.origin[1]) // CELL) + 1
+            for r in range(r0, r0 + 27):
+                for c in range(c0, c0 + 17):
+                    a = self.spot(c, r)
+                    if self.in_clear(*a) and a[1] <= CLEAR[3] - 20 and room(a) is not None and fresh(a, 3.5) and plain(a):
+                        cells.append((abs(a[0] - 245.0) + abs(a[1] - 420.0), a))
+            if cells:
+                a = min(cells)[1]
+                return a, room(a)
         fits = [a for a in DRAG_STARTS if room(a) is not None]
         if not fits:                        # (a move longer than any start has room for: from the far side of the page)
             a = (CLEAR[2] - 20 if move < 0 else CLEAR[0] + 20, 420.0) if axis == 0 else (245.0, CLEAR[3] - 30 if move < 0 else CLEAR[1] + 15)
             return a, ((a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move))
-        fresh = [a for a in fits if a not in used] or fits
-        a = next((a for a in fresh if plain(a)), fresh[0])
+        left = [a for a in fits if fresh(a)] or fits
+        a = next((a for a in left if plain(a, 12.0)), left[0])
         return a, room(a)
 
     def settled(self):
@@ -730,7 +749,7 @@ class StarMap(DailyTasks):
         seen = self.plain_map()             # not be borne out; "reach": the map did not go there)
         if seen is None:
             return None
-        before, unmoved, nudged, lost = self.map_part(seen[1]).astype(int), 0, False, set()
+        before, unmoved, nudged, lost, asked = self.map_part(seen[1]).astype(int), 0, False, set(), False
         for _ in range(24):
             if self.stop_requested:
                 return None
@@ -751,6 +770,7 @@ class StarMap(DailyTasks):
                 break                       # (as near as the map's edge lets it come)
             a, b = self.drag_ends(seen[0], axis, move, lost)
             lines = self.grid_phase(seen[1])[axis]
+            self.drags += 1
             drag(*self.to_real(*a), *self.to_real(*b))
             pause(0.8)
             seen = self.settled()           # (a cell's popup that the drag brought, taken for a tap, is closed)
@@ -783,9 +803,26 @@ class StarMap(DailyTasks):
                 unmoved += 1                # (the game did not take the drag: the view is where it was)
                 lost.add(a)                 # (... and the next one begins elsewhere)
                 if unmoved >= 4:
-                    log("The map does not move under four drags in a row")
+                    log(f"The map does not move under four drags in a row ({'across' if axis == 0 else 'down'} by {move:+.0f} px, begun at "
+                        f"{', '.join(f'({u[0]:.0f}, {u[1]:.0f})' for u in sorted(lost))}; the view's origin is believed at "
+                        f"({self.origin[0]:.1f}, {self.origin[1]:.1f}))")
+                    self.save_debug("zs_odd")
                     self.bring_why = "reach"
                     return None
+                if unmoved == 2 and not asked:
+                    # (two in a row. The map may stand at its end where the script believes it has room: a view that is
+                    # off, by what the game moved for a popup or by a drag the map's end cut short, asks for drags
+                    # the map cannot make, block after block. A cell's coordinates say, once in a bring)
+                    asked, was = True, self.origin
+                    held = self.bear_out(seen[0])
+                    seen = self.plain_map()
+                    if seen is None:
+                        return None
+                    before = self.map_part(seen[1]).astype(int)
+                    if held == "moved" or (held and max(abs(a - b) for a, b in zip(self.origin, was)) >= CELL / 2):
+                        log(f"Two drags were not taken, and the view was not the one believed: put right by "
+                            f"({self.origin[0] - was[0]:+.1f}, {self.origin[1] - was[1]:+.1f}) px")
+                        unmoved, lost = 0, set()
                 continue
             before, unmoved, lost = part, 0, set()
             guess = (self.origin[0] + move, self.origin[1]) if axis == 0 else (self.origin[0], self.origin[1] + move)
@@ -1446,7 +1483,11 @@ class StarMap(DailyTasks):
             if not idle or self.stop_requested or self.blocked:
                 break
             key, (col, row) = f"{a},{b}", self.middle(a, b)
+            began, drags = time.monotonic(), self.drags
             at = self.pick(col, row)
+            if time.monotonic() - began >= SLOW_PICK:
+                log(f"(block {a + 1},{b + 1}: {at if isinstance(at, str) or at is None else 'a cell picked'} after {time.monotonic() - began:.0f} s "
+                    f"and {self.drags - drags} drags)")
             doubts, held = doubts + (at == "unsure"), held or isinstance(at, tuple) or at in ("open", "stuck")
             if at == "open":
                 failed = self.put_off(failed)
