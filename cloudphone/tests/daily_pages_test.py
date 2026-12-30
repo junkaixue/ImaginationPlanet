@@ -1131,6 +1131,18 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
            len(m.lit("ZZsBookClaim", s.show(STAR("handbook_packs")))), [(round(x), round(y)) for x, y, _ in h.taps]),
           (1, ["探索手册", "领取", "点击任意处继续", "补给礼包", "点击空白处关闭"], (380, 306), True, False, [],
            [True, True, False, True, False], 2, 0, 0, [(248, 810)]))
+    c = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook")], then=[[STAR("handbook_packs")], [STAR("handbook_packs"), STAR("map_base")]])
+    c.claim_book()
+    pm = MapFilm([STAR("handbook_packs")], on_tap=[STAR("handbook_packs"), STAR("map_base")])
+    seen = pm.plain_map()
+    hm = MapFilm([STAR("handbook_claim")], on_tap=[STAR("handbook_claim"), STAR("map_base")])
+    hm.step_home(hm.shot()[1])
+    check("... the handbook is closed by one tap on its 点击空白处关闭, and the map page is waited for: the place is not tapped again while it fades "
+          "(the same spot is 商店 of the map's bar once it is gone), by the claims, before the map is read and on a way home alike; its 补给礼包, "
+          "with prices for 点券, is not taken for a thing for sale",
+          ([w.split(" (")[0] for _, _, w in c.taps].count("点击空白处关闭"), seen is not None, [w.split(" (")[0] for _, _, w in pm.taps],
+           [w.split(" (")[0] for _, _, w in hm.taps], [c.offer(s.show(STAR(p))) for p in ("handbook_packs", "handbook_gift", "offer_explore")]),
+          (1, True, ["点击空白处关闭"], ["点击空白处关闭"], [False, False, True]))
     check("... a 领取 counts when its gift page came: one that brings none is not tapped again, and nothing is counted; a tab is tapped only when it is "
           "not the chosen one (told by its orange button)",
           (none, tabs1, tabs3), ((0, ["探索手册", "领取", "补给礼包", "点击空白处关闭"]), [True, False], [False, True]))

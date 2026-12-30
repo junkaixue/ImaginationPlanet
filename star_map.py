@@ -498,6 +498,7 @@ class StarMap(DailyTasks):
         where this one had none; those are board_event's), and only one that says itself where
         its blank part is, by 点击空白处关闭: a prompt of the game's that does not is left alone."""
         return (self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None and not self.zs_map(gs)
+                and self.at_place("ZZsBookTitle", gs, SM["book_title"]) is None    # (not 探索手册, whose 补给礼包 has such prices: close_book)
                 and self.sale_blank(gs, None) is not None)
 
     def close_offer(self, gs):
@@ -509,6 +510,9 @@ class StarMap(DailyTasks):
     def step_home(self, gs):
         """(the way home) 派遣舰队 is closed by a tap above it, a cell's popup by a tap on the map,
         the game's offer by a tap under it; then the routine's own way (the map's <)."""
+        if self.book_open(gs):             # (before anything that might take its 补给礼包 for a thing for sale)
+            self.close_book()
+            return True
         if self.offer(gs):
             self.close_offer(gs)
             return True
@@ -517,9 +521,6 @@ class StarMap(DailyTasks):
             return True
         if self.buy_ask(gs):
             self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought on the way home)", force=True)
-            return True
-        if self.book_open(gs):
-            self.click(*SM["book_hint"], 1.5, "点击空白处关闭 (探索手册)", force=True)
             return True
         if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
             # (a cell's popup, known by its 探索; another thing over the map, a prompt of the game's, gets no tap)
@@ -1186,6 +1187,9 @@ class StarMap(DailyTasks):
             if self.on_zone(gs):
                 self.plain_color, self.plain_origin = color, self.origin
                 return color, gs
+            if self.book_open(gs):
+                self.close_book()
+                continue
             if self.offer(gs):
                 self.close_offer(gs)
                 continue
@@ -1439,6 +1443,15 @@ class StarMap(DailyTasks):
         c = self.at_place("ZZsBookTitle", gs, SM["book_title"])
         return c is not None and self.brightness("ZZsBookTitle", gs, c) >= BRIGHT
 
+    def close_book(self):
+        """探索手册, seen open as the top thing on the page, is closed by one tap on its
+        点击空白处关闭, and the map page is waited for: no second tap while it fades. With the
+        handbook gone the same spot is 商店 of the map page's bar (jx, 2026-12-30 20:55: a second
+        tap, a second and a half after the first, opened the shop). True when the map page is
+        back. Every way that meets an open handbook closes it by this."""
+        self.click(*SM["book_hint"], 0.5, "点击空白处关闭 (探索手册)", force=True)
+        return self.zs_map(self.wait_plain(self.zs_map, 4.0)[1])
+
     def book_tab(self, color, x):
         """The handbook's tab at x is the chosen one: its button is orange (the others are the
         panel's dark blue)."""
@@ -1495,9 +1508,9 @@ class StarMap(DailyTasks):
             if self.zs_gift(gs):
                 self.zs_close_gift()
             elif self.book_open(gs):
-                self.click(*SM["book_hint"], 1.5, "点击空白处关闭 (探索手册)", force=True)
+                self.close_book()
             else:
-                break
+                pause(1.0)
         if not self.on_zone(self.look()[1]):
             log("探索手册 is not seen closed")
             self.save_debug("zs_odd")
