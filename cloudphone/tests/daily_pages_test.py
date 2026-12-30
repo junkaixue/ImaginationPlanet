@@ -867,7 +867,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
@@ -876,6 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
+            self.skip_fleets, self.round_idle = set(), 0
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1070,12 +1071,32 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           ((False, [(246, 742, 1500)], ["close dice popup"]), (False, [(246, 742, 1500)], ["close dice popup"]), True, [(246, 742, 1500), (246, 742, 1500)]))
     check("... and no tap of the map script is on the multiplier or its row of choices",
           [what for _, _, what in m.taps if "倍数" in what or what.startswith("x")], [])
+    m = MapFilm([STAR("map_all_away"), STAR("map_all_away"), STAR("map_battle")])
+    back = (m.wait_fleet(time.monotonic() + 600), m.naps, m.taps)
+    m = MapFilm([STAR("map_all_away")])
+    late = (m.wait_fleet(time.monotonic() - 1), m.naps)
+    f = MapFilm([STAR("offer_explore")], on_tap=[STAR("map_battle")])
+    g = MapFilm([STAR("dispatch_far")])
+    k = MapFilm([STAR("map_tl_sent2"), STAR("map_tl_sent2"), STAR("map_tl_sent")])
+    k.skip_fleets = {1, 2, 3, 4}
+    r = MapFilm([STAR("map_all_away")])
+    none = (r.round(), r.round_idle, MapFilm([STAR("map_battle")]).free_fleets(s.show(STAR("map_tl_sent2"))))
+    check("with the fleets under way the map script stays on the map page and looks at them now and then, without a tap, until one is idle again; not past "
+          "its time there (the dice are looked at again); a thing for sale that comes up meanwhile is closed; a page that is not the map any more is told "
+          "from the time being up; a fleet that showed 空闲中 but could not be sent does not count as back",
+          (back, late, f.wait_fleet(time.monotonic() + 600), [(round(x), round(y)) for x, y, _ in f.taps], g.wait_fleet(time.monotonic() + 600),
+           k.free_fleets(s.show(STAR("map_tl_sent2"))), none),
+          (("idle", 3, []), ("time", 0), "idle", [(248, 581)], "gone", [], ("none", 0, [2, 3, 4])))
     m = MapFilm([RUN, RUN, VISIT, MAIN])
     check("... the map waits for the dice run without a tap, a look now and then, until the dice are at rest", (m.wait_dice(), m.taps, m.holds, m.naps), (True, [], [], 3))
     m = MapFilm([STAR("map_tl_sent2")])
     m.plan = {"sent": {"0,0": time.time(), "1,0": time.time() - sm.RESEND - 5}, "open": {"2,0": time.time(), "3,0": time.time() - sm.OPEN_TRUST - 5}}
-    check("the blocks still to look at, from the top-left on: not one seen open lately, nor one a fleet was sent to a while ago only; "
-          "one seen open long ago is looked at again", list(m.blocks())[:3], [(1, 0), (3, 0), (4, 0)])
+    plan = list(m.blocks())
+    top = sorted(b for b in plan if b[1] == 0)[:3]
+    m.plan = {"sent": {"6,10": time.time()}, "open": {"5,10": time.time()}}
+    check("the blocks still to look at: not one seen open lately, nor one a fleet was sent to a while ago only; one seen open long ago is looked at again. "
+          "Their order: the nearest to our base first (a fleet is back from there in a minute, from the far corner in half an hour), the far corners last",
+          (top, len(plan), plan[:4], plan[-1], list(m.blocks())[:2]), ([(1, 0), (3, 0), (4, 0)], 142, [(6, 10), (5, 10), (6, 9), (5, 9)], (11, 0), [(6, 9), (5, 9)]))
     old = os.path.join(tempfile.mkdtemp(prefix="starmap."), "star_map.json")
     with open(old, "w") as fh:
         json.dump({"sent": {"7,0": 5.0}, "open": ["0,0"], "zones": {"03": {"sent": {}, "open": {"1,1": 7.0}, "grid": {"x0": 1, "y0": 2, "cols": 40, "rows": 50, "z": 9}}}}, fh)
@@ -1357,7 +1378,7 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
 check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer pages, which are: the two over the main "
       "page, the card, and the thing for sale over the 星际探险 map (the 点券 mark on its price and 点击空白处关闭); the fights' 购买确认 is not",
       found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))]
-      + [os.path.join("..", "star", "offer_explore")])
+      + [os.path.join("..", "star", n) for n in ("handbook_packs", "offer_explore") if os.path.exists(os.path.join(PAGES, "..", "star", n + ".png"))])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"

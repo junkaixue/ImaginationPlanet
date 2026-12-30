@@ -39,10 +39,13 @@ game ends a run with a visit; dice that came back meanwhile): the map's turn is 
 are used up, which the game says by 更多骰子 (fewer dice than one throw takes at the multiplier
 that is set; the multiplier is the user's and is never changed: "我设置的倍数不要更改"). The
 button is not pressed again while the count of dice and the multiplier are what they were
-when the press was last answered that way. Between two rounds the script is back on the main
-page and looks at the fleets every POLL seconds, and waits again when a dice run was started
-meanwhile (a timed task's, the user's, its own). What was sent where and when is kept in
-star_map.json beside this script; a block that is no fog any more is open, whoever opened it.
+when the press was last answered that way. With the fleets under way the script stays on the
+map page and sends every fleet on as soon as it is back (a look at the fleets every FLEET_POLL
+seconds: the dice are used up then, and there is nothing to wait for on the main page); every
+MAP_STAY seconds it goes to the main page to see whether dice came back, and waits again when
+a dice run was started meanwhile (a timed task's, the user's, its own). What was sent where
+and when is kept in star_map.json beside this script; a block that is no fog any more is
+open, whoever opened it.
 """
 import argparse
 import json
@@ -71,6 +74,8 @@ SUB_BLOCK, SUB_STEP = 3, 4  # the other zones: 3 x 3, and the cells that fleets 
 ORIGIN_TL = (103.0, 141.5)  # where the map's top-left corner stands with the view dragged to it
 EDGE_BR = (393.5, 711.0)    # ... and its bottom-right corner with the view dragged to that
 X0, Y0 = 7046, 8535         # the game's coordinates of the top-left cell (one more a cell, right and down)
+BASE = (30, 51)             # our base there (column, row): the blocks nearest to it are opened first, a fleet is back from
+                            # them in a minute or two and from the far corner in half an hour (the user, 2026-12-30: "越近开图越快")
 PREFER = (190.0, 430.0)     # where a block's middle cell is brought to before it is tapped: clear of the page's buttons
 SAFE = (124.0, 176.0, 300.0, 663.0)     # the part of the page that cell may lie in for that (its 探索 comes at its right)
 CLEAR = (74.0, 165.0, 420.0, 715.0)     # the part of the page that shows only map: a cell's colour is read there only
@@ -88,7 +93,11 @@ LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (p
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
 FOG_SLACK = (9.0, 6.0, 8.0)
-POLL = 300                  # seconds on the main page between two visits of the map (the fleets are under way)
+POLL = 300                  # seconds on the main page between two visits of the map, after a visit that could send nothing
+MAP_STAY = 600              # seconds the script stays on the map page with the fleets under way, before it looks at the dice
+                            # again (the user, 2026-12-30: "为什么卡在主界面了", "先开完主图": a fleet that is back is sent
+                            # on at once, not at the next look five minutes later)
+FLEET_POLL = 15             # ... seconds between two looks at the fleets there
 DICE_POLL = 60              # seconds between two looks at a dice run that is on: the map waits for it to be over
 DICE_UNKNOWN = 300          # seconds a page that is neither the dice run nor the main page is looked at before the
                             # map is gone to all the same (the way to the main page sorts it out, or says why not)
@@ -134,7 +143,7 @@ SM = {
 # (`step`), the zone's label on the galaxy's page (its picture and where it is) and its island there (where it is
 # tapped). The battlefield's grid is known; another zone's is measured on its first visit (StarMap.survey).
 ZONES = {"battle": {"name": "彼岸争夺战场", "reveal": BLOCK, "step": BLOCK, "x0": X0, "y0": Y0, "cols": SIDE, "rows": SIDE,
-                    "label": "ZZsGalaxyBattle", "label_at": (247.25, 531.5), "island": (248.0, 480.0)}}
+                    "base": BASE, "label": "ZZsGalaxyBattle", "label_at": (247.25, 531.5), "island": (248.0, 480.0)}}
 for _n, _at in ((1, (129.5, 309.0)), (2, (247.5, 166.0)), (3, (365.0, 309.0)), (4, (365.0, 449.0)), (5, (247.5, 604.75)), (6, (129.5, 449.0))):
     ZONES[f"{_n:02d}"] = {"name": f"彼岸{_n:02d}区", "reveal": SUB_BLOCK, "step": SUB_STEP, "label": f"ZZsGalaxy{_n:02d}", "label_at": _at,
                           "island": (_at[0], _at[1] + ISLAND_DY)}
@@ -273,6 +282,8 @@ class StarMap(DailyTasks):
                                             # button was last answered by 更多骰子 (gray crops)
         self.misses = 0                     # rounds in which the zone's grid could not be measured
         self.plain_color = self.plain_origin = None     # the last capture of the plain map, and the view's origin then
+        self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
+        self.round_idle = 0                 # the fleets the last round found idle (those apart)
 
     def set_zone(self, zone):
         """The zone this run opens: its rules, its part of the state and its grid as far as it is
@@ -284,6 +295,7 @@ class StarMap(DailyTasks):
         self.plan.setdefault("open", {})
         grid = z if "cols" in z else self.plan.get("grid") or {}
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
+        self.base = z.get("base")           # our base's cell in the zone, where it is known
         self.title = None                   # the zone's number in the title over the map, cut when the zone was opened
 
     # ------------------------------------------------------------------ the dice go first
@@ -845,6 +857,11 @@ class StarMap(DailyTasks):
         """The fleets (0 to 4) with 空闲中 under them in the bar on top."""
         return [k for k, x in enumerate(SM["fleets_x"]) if self.at_place("ZZsIdle", gs, (x, SM["fleet_y"])) is not None]
 
+    def free_fleets(self, gs):
+        """... those of them that can be sent: not the ones whose dispatch failed on this visit of
+        the map (a fleet that shows 空闲中 but has no 能量 line in 派遣舰队)."""
+        return [k for k in self.idle_fleets(gs) if k not in self.skip_fleets]
+
     def send(self, x, y, fleet, what):
         """探索 of the cell whose popup is open at (x, y), and the card of `fleet` in 派遣舰队.
         True when the fleet is under way. A dry run closes the list instead."""
@@ -1009,18 +1026,23 @@ class StarMap(DailyTasks):
         return self.reveal // 2 + self.step * a, self.reveal // 2 + self.step * b
 
     def blocks(self):
-        """The blocks that are still to be looked at, from the top-left on, row by row: (a, b),
-        see middle. Not those seen open less than OPEN_TRUST ago, nor those a fleet was sent to
-        less than RESEND ago. (The battlefield: 12 x 12 blocks of 5 x 5 cells; a zone of 3 x 3
-        explorations four cells apart: the cells 1, 5, 9, ... of every axis.)"""
+        """The blocks that are still to be looked at: (a, b), see middle. The blocks themselves are
+        laid out from the top-left corner (the battlefield: 12 x 12 blocks of 5 x 5 cells; a zone
+        of 3 x 3 explorations four cells apart: the cells 1, 5, 9, ... of every axis). Their
+        order: the nearest to our base first, where the base is known (a fleet is back sooner
+        from there), else row by row from the top-left. Not those seen open less than OPEN_TRUST
+        ago, nor those a fleet was sent to less than RESEND ago."""
         now = time.time()
         first = self.reveal // 2
-        for b in range((self.rows - first - 1) // self.step + 1):
-            for a in range((self.cols - first - 1) // self.step + 1):
-                key = f"{a},{b}"
-                if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
-                    continue
-                yield a, b
+        order = [(a, b) for b in range((self.rows - first - 1) // self.step + 1) for a in range((self.cols - first - 1) // self.step + 1)]
+        if self.base is not None:
+            far = lambda ab: (self.middle(*ab)[0] - self.base[0]) ** 2 + (self.middle(*ab)[1] - self.base[1]) ** 2
+            order.sort(key=far)
+        for a, b in order:
+            key = f"{a},{b}"
+            if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
+                continue
+            yield a, b
 
     def round(self):
         """One visit of the map: every idle fleet is sent to the next block. What came of it:
@@ -1030,11 +1052,13 @@ class StarMap(DailyTasks):
             self.resurvey = False
             if not self.learn_grid():
                 return "blocked" if self.blocked else "none"    # ("none": tried again in the next round)
+        self.round_idle = 0
         gs = self.look()[1]
-        idle = self.idle_fleets(gs)
+        idle = self.free_fleets(gs)
         left = list(self.blocks())
         if not left:
             return "done"
+        self.round_idle = len(idle)
         log(f"Fleets idle: {', '.join(str(k + 1) for k in idle) or 'none'}; blocks not known open: "
             f"{len(left) + sum(1 for t in self.plan['sent'].values() if time.time() - t < RESEND)}")
         if not idle:
@@ -1065,9 +1089,25 @@ class StarMap(DailyTasks):
                 sent += 1
                 self.plan["sent"][key] = time.time()
                 save_state(self.state)
+            elif not self.dry_run and not self.blocked:
+                self.skip_fleets.add(fleet) # (not asked again on this visit: the others are not held up by it)
         if self.blocked:
             return "blocked"
         return "sent" if sent else "none"
+
+    def wait_fleet(self, until):
+        """On the map page with the fleets under way: a look every FLEET_POLL seconds until one
+        that can be sent is idle again ("idle"). "time" when the time is up (`until`,
+        time.monotonic()), "stop" on a stop, "gone" when the map page is not there any more."""
+        while time.monotonic() < until:
+            if self.stop_requested or not self.nap(FLEET_POLL):
+                return "stop"
+            seen = self.plain_map()         # (what came up over the map meanwhile, the game's offer, is closed)
+            if seen is None:
+                return "gone"
+            if self.free_fleets(seen[1]):
+                return "idle"
+        return "time"
 
     def run(self):
         signal.signal(signal.SIGTERM, self.on_term)
@@ -1085,8 +1125,20 @@ class StarMap(DailyTasks):
                     if self.inside and not self.stop_requested and self.go_home():
                         self.resume_dice()  # (a dice run that was stopped for it is not left off)
                     break
-                came = self.round()
-                made += 1
+                stay, empty = time.monotonic() + MAP_STAY, False
+                self.skip_fleets = set()
+                while True:
+                    came = self.round()
+                    made += 1
+                    if came not in ("sent", "none") or self.dry_run or made == self.rounds or self.stop_requested:
+                        break
+                    if came == "none" and self.round_idle:
+                        empty = True        # (the round had idle fleets and could send none: not tried over and over)
+                        break
+                    why = self.wait_fleet(stay)
+                    if why != "idle":       # ("time": the dice are looked at again; a stop; the map page is gone)
+                        empty = why == "gone"
+                        break
                 if came == "blocked" and not self.on_zone(self.look()[1]) and not self.visible("ZZsExplore", self.look()[1], LABEL_TH):
                     # (something of the game's that this script does not know lies on the map: it gets no
                     # tap, and stays for a look; see the kept picture)
@@ -1103,7 +1155,7 @@ class StarMap(DailyTasks):
                 if came == "blocked" or self.dry_run or made == self.rounds:
                     log("开图 ends here: " + (self.blocked or ("a dry run makes one round" if self.dry_run else f"{made} of {self.rounds} rounds made")))
                     break
-                if not self.nap(POLL):
+                if empty and not self.nap(POLL):
                     break
         except (PlayedElsewhere, AdbLost) as e:
             log(f"开图 was cut off ({e})")
