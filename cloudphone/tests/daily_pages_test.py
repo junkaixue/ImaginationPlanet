@@ -876,7 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
-            self.skip_fleets, self.round_idle, self.buys = set(), 0, 0
+            self.skip_fleets, self.round_idle, self.buys, self.no_icon = set(), 0, 0, False
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1173,6 +1173,15 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
            MapFilm([MAIN], zone="05").galaxy(s.show("galaxy_swapped")), MapFilm([MAIN], zone="06").galaxy(s.show("galaxy_swapped")),
            MapFilm([MAIN], zone="06").galaxy(s.show(STAR("map_06")))),
           ([True] * 7, False, True, False))
+    # (jx, 2026-12-30 18:28: gift banners crossed the main page's top-left labels for twenty seconds; the map script did not tap 星际探险 and ended)
+    b = MapFilm(["main_banner"], on_tap=[STAR("map_battle")])
+    b.inside = True
+    check("the main page with a gift banner crossing its top-left labels (the page kept when 星际探险 had not opened): 星际探险, at the other end of the "
+          "page, is tapped on it by the fights' notion of the plain main page too; not with the list button's menu open over the right column, nor on a "
+          "dice run, a visit or under 更多骰子",
+          (b.main_for_icon(s.show("main_banner")), b.tap_to(dt.DT["zs_icon"], "星际探险", b.zs_map, frm=b.main_for_icon), [(round(x), round(y)) for x, y, _ in b.taps],
+           [b.main_for_icon(s.show(p)) for p in ("friend_menu", RUN, VISIT, GONE, MAIN)]),
+          (True, True, [(460, 715)], [False, False, False, False, True]))
     m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("galaxy")], [STAR("map_06")]], zone="06")
     went = m.enter()
     b = MapFilm([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("map_battle")]])

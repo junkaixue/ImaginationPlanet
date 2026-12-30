@@ -63,7 +63,7 @@ from adb_device import AdbLost
 from common import single_find_map
 from daily_tasks import BANNER_WAIT, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag, fixed_picture
 from log_helper import log
-from world_boss import SALE_WHAT
+from world_boss import SALE_WHAT, WorldBoss
 from zone_explore import PlayedElsewhere, pause
 
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
@@ -98,6 +98,8 @@ MAP_STAY = 600              # seconds the script stays on the map page with the 
                             # again (the user, 2026-12-30: "为什么卡在主界面了", "先开完主图": a fleet that is back is sent
                             # on at once, not at the next look five minutes later)
 FLEET_POLL = 15             # ... seconds between two looks at the fleets there
+ENTER_TRIES, ENTER_NAP = 4, 20      # 星际探险 that did not open from the main page (a row of gift banners over the labels
+                            # that tell the page, jx 2026-12-30 18:28) is tried again this often, this many seconds apart
 DICE_POLL = 60              # seconds between two looks at a dice run that is on: the map waits for it to be over
 DICE_UNKNOWN = 300          # seconds a page that is neither the dice run nor the main page is looked at before the
                             # map is gone to all the same (the way to the main page sorts it out, or says why not)
@@ -288,6 +290,7 @@ class StarMap(DailyTasks):
         self.plain_color = self.plain_origin = None     # the last capture of the plain map, and the view's origin then
         self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
         self.buys = 0                       # times this run bought five 星际指令 for 150 幻想币
+        self.no_icon = False                # the last enter() failed at the tap on 星际探险 (the main page was there)
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
 
     def set_zone(self, zone):
@@ -485,15 +488,26 @@ class StarMap(DailyTasks):
                 return True
         return super().step_home(gs)
 
+    def main_for_icon(self, gs):
+        """The main page as far as the tap on 星际探险 needs it: the daily tasks' plain main page,
+        or the fights' (星际玩法 at its picture's brightness, no dice run, no popup) without the
+        list button's menu."""
+        return self.on_main(gs) or (WorldBoss.plain_main(self, gs) and not self.visible("ZDtMenuFriend", gs, LABEL_TH))
+
     def enter(self):
         """Main page -> 星际探险 -> the zone's map at 50%; True on its plain map page."""
+        self.no_icon = False
         if not self.home():
             log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
             return False
         opened = lambda gs: self.zs_map(gs) or self.offer(gs)
-        if not self.tap_to(DT["zs_icon"], "星际探险", opened, frm=self.on_main, wait=PAGE_WAIT):
+        # (the page to tap on: the main page; a gift banner that crosses the labels at its top left takes nothing
+        # from 星际探险 at its bottom right, so the fights' notion of the plain main page will do as well, as long as
+        # the list button's menu, which lies on the right column and dims nothing, is not open)
+        if not self.tap_to(DT["zs_icon"], "星际探险", opened, frm=self.main_for_icon, wait=PAGE_WAIT, from_wait=BANNER_WAIT):
             log("星际探险 did not open from the main page")
             self.save_debug("zs_odd")
+            self.no_icon = True             # (this failure is tried again by the run; the others end it)
             return False
         for _ in range(3):                  # (a thing for sale may lie over the map as it opens)
             gs = self.look()[1]
@@ -1186,7 +1200,7 @@ class StarMap(DailyTasks):
 
     def run(self):
         signal.signal(signal.SIGTERM, self.on_term)
-        status, made = 0, 0
+        status, made, misses = 0, 0, 0
         try:
             while not self.stop_requested:
                 if not self.dry_run:
@@ -1196,10 +1210,15 @@ class StarMap(DailyTasks):
                         continue            # (the dice run is on again: waited for as any other)
                 self.visit_end = None       # (the time a run has for visits: for each visit of the map anew)
                 if not self.enter():
-                    status = 1
-                    if self.inside and not self.stop_requested and self.go_home():
+                    misses += 1
+                    home = self.inside and not self.stop_requested and self.go_home()
+                    if home:
                         self.resume_dice()  # (a dice run that was stopped for it is not left off)
+                    if home and self.no_icon and misses < ENTER_TRIES and self.nap(ENTER_NAP):
+                        continue            # (the main page is there: what kept 星际探险 from opening may have passed)
+                    status = 1
                     break
+                misses = 0
                 stay, empty = time.monotonic() + MAP_STAY, False
                 self.skip_fleets = set()
                 while True:
