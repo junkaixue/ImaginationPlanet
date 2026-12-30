@@ -1000,12 +1000,23 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     short.origin = (sm.ORIGIN_TL[0] - 2 * sm.CELL, sm.ORIGIN_TL[1])
     o = MapFilm([STAR("map_battle")])
     o.origin, o.verified, o.all_read, asked = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL), True, (lambda col, row: False), []
-    bring = o.bring
-    o.bring = lambda col, row, exact=False: (asked.append(exact), bring(col, row, exact))[1]
+    o.block_fog = lambda color, col, row: []
+    def taken(col, row, exact=False):       # (the view as bring() leaves it: where it was; taken all the way when asked to)
+        asked.append(exact)
+        if exact:
+            o.origin = (sm.PREFER[0] - (col + 0.5) * sm.CELL, sm.EDGE_BR[1] - sm.SIDE * sm.CELL)
+        return o.spot(col, row)
+    o.bring = taken
+    away = o.in_place(30, 51)
+    never = MapFilm([STAR("map_battle")])
+    never.origin, never.verified, never.all_read = o.origin, True, (lambda col, row: False)
+    never.block_fog = lambda color, col, row: []
+    never.bring = lambda col, row, exact=False: never.spot(col, row)
     check("a block is called open only when all of it was read, or the view is as far as the map's edge lets it (the top row under the page's bar is never "
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
-          (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+          (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), away, o.pick(30, 51), asked, o.taps, o.in_place(30, 51), never.pick(30, 51)),
+          (False, True, False, False, "open", [False, True], [], True, "unsure"))
     # (jx, 2026-12-30: above our base a drag went wrong more often than not, and each try to bring a block to the usual place undid the
     # view that a cell's coordinates had just borne out)
     m = MapFilm([STAR("map_battle")])
@@ -1092,6 +1103,19 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     g = MapFilm([STAR("dispatch_far")])
     g.origin = TRUE
     check("... a pick on a page that is not the plain map says so: no fault of the block", g.pick(30, 51), "page")
+    # (jx, 2026-12-30 21:41: ten tries of one pick each bore the view out by another cell, and each next try dragged the map anew)
+    w = MapFilm([STAR("map_battle")])
+    w.origin, calls = (196.5 - 27.5 * sm.CELL, 534.5 - 51.5 * sm.CELL), []
+    def drags_each_time(col, row, exact=False):
+        calls.append(exact)
+        w.verified = False                  # (as after a drag)
+        return w.spot(col, row)
+    w.bring = drags_each_time
+    w.block_fog = lambda color, col, row: []
+    w.bear_out = lambda color, skip=(): setattr(w, "verified", True) or True
+    w.all_read = lambda col, row: True
+    check("a view that another cell has just borne out is not dragged again in the same pick: the block is looked at as it stands",
+          (w.pick(30, 51), calls), ("open", [False]))
     # (jx, 2026-12-30 evening: above our base a block could not be reached in try after try, and was the first one tried again on every visit)
     m = MapFilm([STAR("map_tl_sent2")])
     m.origin, m.verified = sm.ORIGIN_TL, True
@@ -1229,7 +1253,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           ([279, 380], True, True, [285, 383]))
     C = sm.CELL
     moves = [sm.next_move(d * C, near, nudged) for d, near, nudged in ((-46, False, False), (-8.49, False, False), (-0.99, True, False), (-0.99, False, False),
-                                                                        (-0.99, False, True), (0.2, False, False), (5, False, False), (2.5, False, False), (-7.6, False, False))]
+                                                                        (-0.99, False, True), (0.4, False, False), (5, False, False), (2.5, False, False), (-7.6, False, False))]
     check("no drag is too short to be one (12 px were taken for a tap): the long drags first, what is left shared by the last two, a short way left alone when "
           "the cell can be tapped where it is, else gone back on once",
           [(None if mv is None else round(mv / C, 2), n) for mv, n in moves],

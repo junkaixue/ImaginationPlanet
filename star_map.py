@@ -86,6 +86,8 @@ PAN_TOP, PAN_RIGHT = 347.5, 362.0       # the game itself moves the map when a c
                             # tap, until every cell of a block is brought below PAN_TOP before it is tapped (SAFE)
 CLEAR = (74.0, 165.0, 420.0, 715.0)     # the part of the page that shows only map: a cell's colour is read there only
 DRAG_MAX = 7.5 * CELL       # a drag moves the map this far at most (measured afterwards by the grid's lines) ...
+REST = 0.45                 # the view is where it should be to this part of a cell: no drag for less (a drag is shortened
+                            # by up to 0.4 of a cell to keep it off whole numbers of cells: what that leaves is not gone after)
 OFF_GRID = 0.3              # ... and never by a whole number of cells, nor nearer to one than this part of a cell: under fog
                             # all cells look alike, and such a move could not be told from a drag the game did not take
 CORNER_DRAG = (11.5 * CELL, 14.5 * CELL)    # a drag towards a corner of the map, for the same reason
@@ -208,7 +210,7 @@ def next_move(d, near, nudged):
     where it would be too short for one; a way that is too short from the start is left alone
     when the cell can be tapped where it is (`near`), else gone back on by NUDGE once."""
     size = abs(d)
-    if size < OFF_GRID * CELL:
+    if size < REST * CELL:
         return None, nudged
     if size < MIN_DRAG:
         if near or nudged:
@@ -723,7 +725,7 @@ class StarMap(DailyTasks):
             if self.stop_requested:
                 return None
             x, y = self.spot(col, row)
-            if SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3]:
+            if not exact and SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3]:
                 return x, y
             if self.verified and not exact and self.near_enough(x, y) and self.all_tappable(col, row):
                 # (the view is borne out and the whole block can be read and tapped where it is: no drag for the
@@ -991,39 +993,55 @@ class StarMap(DailyTasks):
             self.close_cell_popup(*at)
         return True
 
+    def in_place(self, col, row):
+        """The view is where bring() takes it for the block around (col, row), to a part of a
+        cell: as far as the map's edges let it come. What is not read of the block then (the top
+        row under the page's bar) cannot be."""
+        low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
+        want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
+        return all(abs(want[i] - self.origin[i]) < REST * CELL for i in (0, 1))
+
     def pick(self, col, row):
         """A cell of the block around (col, row) that is still fog (the middle one when it is),
         with its popup open, 探索 on it and its coordinates read back: (x, y, the cell). "open"
-        when no cell of the block is fog and the view is borne out by coordinates read since the
+        when no cell of the block is fog, the view is borne out by coordinates read since the
         last drag (a view that slipped shows other cells there: a block is not called open on
-        its colour alone); "unsure" when nothing in sight could bear the view out; "page" when the
-        page was not the plain map; "stuck" when
+        its colour alone) and all of the block is read, or the view is as far as the map's edges
+        let it come (in_place); "unsure" when nothing in sight could bear the view out, or the
+        view could not be taken there; "page" when the page was not the plain map; "stuck" when
         cells of the block look like fog but gave no 探索, on a view that is borne out (another
         cell of the block is tried after one that gave none, STUCK_CELLS in all); None when no
         cell could be picked (said in the log)."""
-        exact, tried, half, edged = False, set(), self.reveal // 2, False
+        exact, tried, half, edges, stay = False, set(), self.reveal // 2, 0, False
         block = {(c, r) for r in range(row - half, row + half + 1) for c in range(col - half, col + half + 1)}
         name = (self.x0 + col, self.y0 + row)
         for attempt in range(10):
-            # (the view is taken all the way to the map's edge once; the tries after that leave it where it is,
-            # or each of them would go back and forth again and undo what bore the view out: jx, 2026-12-30
-            # 21:25, three minutes on one block without a line in the log)
-            if self.bring(col, row, exact and not edged) is None:
+            # (a view that a cell has just borne out, with the block where it can be tapped, is not dragged again:
+            # jx, 2026-12-30 21:41, ten tries in a row each bore the view out and each next one dragged it anew)
+            if stay and self.verified and self.near_enough(*self.spot(col, row)):
+                went = self.spot(col, row)
+            else:
+                went = self.bring(col, row, exact)
+            exact, stay = False, False      # (each for one try)
+            if went is None:
                 if self.bring_why != "reach":
                     return "page" if self.bring_why == "page" else "unsure"     # (no fault of the block)
-                log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
+                log(f"The block around {name} could not be brought into view")
                 return None
-            edged = edged or exact
             seen = self.plain_map()
             if seen is None:
                 return "page"
             seen_at = self.origin
             cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True) and (c, r) not in tried]
             cells.sort(key=lambda cr: not self.pan_free(*self.spot(*cr)))      # (stable: first those the game does not move the map for)
+            whole = self.all_read(col, row) or self.in_place(col, row)          # (nothing more of the block can be read)
+            if not cells and not whole and self.verified and edges < 2:
+                # (cells of the block lie outside the part of the page that is read, and the view can come nearer
+                # to where it belongs: taken there, twice at the most in a pick, and the block looked at again)
+                log(f"The block around {name}: not all of it is read; the view is taken as far as the map lets it (try {attempt + 1})")
+                edges, exact = edges + 1, True
+                continue
             if tried and (not cells or len(tried) >= STUCK_CELLS):
-                if not cells and len(tried) < STUCK_CELLS and not exact and not self.all_read(col, row):
-                    exact = True            # (more cells of the block may come into the part that is read)
-                    continue
                 # (taps on cells that look like fog brought no 探索: with the view where it is believed, something
                 # stands on them; else the taps fell beside the cells, and they are tried again on the view put
                 # right. The view is borne out by a cell outside the block: its own cells are the doubtful ones)
@@ -1033,28 +1051,28 @@ class StarMap(DailyTasks):
                     return "unsure"
                 if self.verified and self.origin == seen_at:
                     return "stuck"
+                log(f"The block around {name}: the view was put right by another cell; its cells are tried again (try {attempt + 1})")
                 tried = set()
                 continue
             if not cells or (self.cut_off(self.spot(*cells[0])[0]) and not self.verified):
                 if not cells and self.verified:
-                    if exact or self.all_read(col, row):
+                    if whole:
                         return "open"
-                    # (cells of the block lie outside the part of the page that is read: the view is taken as
-                    # far as the map's edge lets it, and the block is looked at again; what is still not read
-                    # then, the top row under the page's bar, cannot be)
-                    log(f"The block around {name}: no fog in the cells that are read; the view is taken to the map's edge for the others")
-                    exact = True
-                    continue
+                    log(f"The block around {name}: not all of it could be read; left for a later round")
+                    return "unsure"
                 # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
                 # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
                 if not self.bear_out(seen[0], tried):
                     return "unsure"
                 if self.origin != seen_at:
                     tried = set()           # (the view was put right: what was tapped before was another cell)
-                log(f"The block around {name}: the view was borne out by another cell (try {attempt + 1})")
+                    log(f"The block around {name}: the view was put right by another cell (try {attempt + 1})")
+                else:
+                    log(f"The block around {name}: the view was borne out by another cell (try {attempt + 1})")
+                    stay = True
                 continue
             c, r = cells[0]
-            at = self.read_cell(c, r)
+            at = self.read_cell(c, r)       # (what came of it is in the log: no 探索, not read, the view put right)
             if at == "blank":
                 tried.add((c, r))           # (not this cell again: another one of the block)
                 continue
@@ -1064,7 +1082,7 @@ class StarMap(DailyTasks):
             if at is None:
                 continue                    # (探索 came, its line was not read: the same cell once more)
             return at[0], at[1], (c, r)
-        log(f"The block around {(self.x0 + col, self.y0 + row)}: no cell was picked; left for a later round")
+        log(f"The block around {name}: no cell was picked; left for a later round")
         return None
 
     def fog_in_sight(self, color, line=False, skip=None, anywhere=False):
