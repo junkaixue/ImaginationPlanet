@@ -539,6 +539,15 @@ single_find_map = {
     "ZZsBarShop": get_image_path("zone/zs_bar_shop.png"),        # 商店 of the map page's bottom bar (the page, at its fixed place)
     "ZZsBack": get_image_path("zone/zs_back.png"),               # the bar's "<"
     "ZZsZoneBattle": get_image_path("zone/zs_zone_battle.png"),  # 彼岸争夺战场, the zone's name over the map
+    "ZZsZoneSub": get_image_path("zone/zs_zone_sub.png"),        # 彼岸0 of another zone's name there (彼岸01区 to 彼岸06区)
+    "ZZsGalaxyTitle": get_image_path("zone/zs_galaxy_title.png"),# 彼岸星河, the title of the galaxy's page (the zones' islands)
+    "ZZsGalaxyBattle": get_image_path("zone/zs_galaxy_battle.png"),      # the label of 彼岸争夺战场 on that page ...
+    "ZZsGalaxy01": get_image_path("zone/zs_galaxy_01.png"),      # ... and those of 彼岸01区 to 彼岸06区, each at its own place
+    "ZZsGalaxy02": get_image_path("zone/zs_galaxy_02.png"),
+    "ZZsGalaxy03": get_image_path("zone/zs_galaxy_03.png"),
+    "ZZsGalaxy04": get_image_path("zone/zs_galaxy_04.png"),
+    "ZZsGalaxy05": get_image_path("zone/zs_galaxy_05.png"),
+    "ZZsGalaxy06": get_image_path("zone/zs_galaxy_06.png"),
     "ZZsZoom50": get_image_path("zone/zs_zoom50.png"),           # 50% of the map's zoom while it is the chosen one
     "ZZsIdle": get_image_path("zone/zs_idle.png"),               # 空闲中 under a fleet in the bar on top
     "ZZsExplore": get_image_path("zone/zs_explore.png"),         # 探索 of the popup of a cell under fog (83.5 px right of the cell)

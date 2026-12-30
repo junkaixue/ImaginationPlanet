@@ -122,6 +122,17 @@ debugging on in the phone's 开发者选项.
   places. A cell's popup stays open under the list when that is closed without a dispatch. A card that the dice
   run's last throw brought (来自财富星系, 点击任意处关闭) can lie on the main page when a run was just stopped: a tap on
   星际探险 goes into it. What the game asks when the actions are used up was not seen yet.
+  The other zones (彼岸01区 to 06区, `--zone 1` to `6`; the user: to be run once the base has moved there, no entry in the
+  list and no run on the phone before that): 3x3 an exploration, the cells four apart (1, 5, 9, ... of each axis: a row
+  and a column stay under fog between two). Reached by the round button at the bottom right -> 彼岸星河, where the
+  zone's label is checked at its place (the six labels differ by one digit: only that digit tells them apart) before
+  its island is tapped. A zone's grid is measured by the script on its first visit (two cells at the top-left corner,
+  one at the bottom-right) and kept in star_map.json. A cell's popup has its text left of the cell, beginning 148 px
+  from the cell's middle: for a cell nearer than that to the screen's left edge the coordinate line is cut off (the
+  first column of a numbered zone; assumed from the battlefield's popups, not seen).
+  The dice multiplier (倍数: a tap on it opens a row x1 x2 x5 x10 x15 x20 x28 x36 x50) is the user's and is never
+  changed; 更多骰子 opens when the dice left are fewer than the multiplier takes for one throw (3 dice at x5), and
+  those dice stay unthrown.
 - Server maintenance and a new game version (jx 2026-12-30, 8.0.0): the notice 提示: 服务器维护中 (确定) lies over
   whatever page was open; over a visit of the dice run its 回家 shows through, and three tasks in a row waited
   30 min each "for the visit". `maintenance(gs)` knows the notice by its words at a fixed place; a task then

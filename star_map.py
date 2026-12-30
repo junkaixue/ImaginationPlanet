@@ -1,20 +1,29 @@
-"""开图: the fog of 彼岸争夺战场 is opened block by block, `star_map.py --adb SERIAL`, the script
+"""开图: a zone's fog is opened block by block, `star_map.py --adb SERIAL [--zone N]`, the script
 behind the panel's 星际探险 entry on the cloud phone (the game's 8.0.0, 2026-12-30).
 
-The user's rules: only the battlefield, the zone with our base (an exploration there opens the
-5x5 cells around the cell a fleet is sent to; 3x3 in the other zones, which have other rules);
-from the top-left corner on, block beside block with no gap and no overlap ("无缝开图": only
-the middle cell of each 5x5 block is visited); all five fleets; when the actions run out they
-are bought for 幻想币. A timed slot's task goes first: the supervisor stops this script for it
-and starts it again afterwards (it restarts: its entry in the list has no "restart": false),
-and the script goes on where the map stands.
+The user's rules. 彼岸争夺战场, the zone with our base (the default): an exploration opens the 5x5
+cells around the cell a fleet is sent to; from the top-left corner on, block beside block with
+no gap and no overlap ("无缝开图": only the middle cell of each 5x5 block is visited). The other
+zones, 彼岸01区 to 彼岸06区 (`--zone 1` to `6`; "副图": run once the base has moved there, and not
+tried on the phone before that, "副图暂时不测，要搬家以后再运行"): an exploration opens 3x3 only,
+and the cells that fleets are sent to are four apart, not three ("隔着开 ... 本来应该是 ... 第三格，
+但是现在用第四格"): a row and a column of cells stay under fog between two explorations. All
+five fleets; when the actions run out they are bought for 幻想币 (not in the script yet). A
+timed slot's task goes first: the supervisor stops this script for it and starts it again
+afterwards (it restarts: its entry in the list has no "restart": false), and the script goes
+on where the map stands.
 
-The map (50% zoom, the reference capture's logical px): 60 x 60 cells of CELL px; its top-left
-corner stands at ORIGIN_TL once the view is dragged as far as it goes, its bottom-right corner
-at EDGE_BR at the other end. A cell's place in the game's own coordinates is (X0 + column,
-Y0 + row), which the cell's popup shows ("坐标: x7048,y8537,z6966"): read back before every
+The map (50% zoom, the reference capture's logical px): cells of CELL px; its top-left corner
+stands at ORIGIN_TL once the view is dragged as far as it goes, its bottom-right corner at
+EDGE_BR at the other end. A cell's place in the game's own coordinates is (x0 + column,
+y0 + row), which the cell's popup shows ("坐标: x7048,y8537,z6966"): read back before every
 dispatch, so that a view that slipped by a cell is found out and no fleet goes to a cell
-beside the one that was meant.
+beside the one that was meant. The battlefield is 60 x 60 cells from (7046, 8535). Another
+zone is measured on its first visit (survey): two cells near the top-left corner give its
+top-left cell's coordinates, one near the bottom-right corner its numbers of columns and rows;
+kept in star_map.json. Such a zone is opened from the galaxy's page (彼岸星河, the round button
+at the bottom right), where its label is seen at its place before its island is tapped; its
+number in the title over the map is cut then and looked for on every capture after.
 
 A cell is tapped at its place (the grid: fixed coordinates from the view's origin), and so are
 探索 (83.5 px right of the cell), the fleet's card in 派遣舰队 (five cards at fixed places, all
@@ -22,15 +31,18 @@ five always listed; one that is under way has no 能量 line) and the page's own
 captures tell the page, which fleets are idle (空闲中 under them in the bar on top), whether a
 cell is still under fog (its colour), and the coordinates.
 
-The dice go first (the user, 2026-12-30: "骰子跑完就开"): while the game's dice run is on, or
-visiting another planet, the script only looks, without a tap, every DICE_POLL seconds; the
-map is opened once the run is over (the dice at rest on the main page, or 更多骰子: none left).
-It never ends a dice run, and it starts one itself when it finds dice left and the run off
-(the game ends a run with a visit; dice that came back meanwhile): the map's turn is when the
-dice are used up. Between two rounds it is back on the main page and looks at the fleets
-every POLL seconds, and waits again when a dice run was started meanwhile (a timed task's,
-the user's, its own). What was sent where and when is kept in star_map.json beside this
-script; a block that is no fog any more is open, whoever opened it.
+The dice go first (the user, 2026-12-30: "骰子跑完就开", "把筛子跑完"): while the game's dice run
+is on, or visiting another planet, the script only looks, without a tap, every DICE_POLL
+seconds; the map is opened once the run is over (the dice at rest on the main page, or
+更多骰子). It never ends a dice run, and it starts one itself when it finds the run off (the
+game ends a run with a visit; dice that came back meanwhile): the map's turn is when the dice
+are used up, which the game says by 更多骰子 (fewer dice than one throw takes at the multiplier
+that is set; the multiplier is the user's and is never changed: "我设置的倍数不要更改"). The
+button is not pressed again while the count of dice and the multiplier are what they were
+when the press was last answered that way. Between two rounds the script is back on the main
+page and looks at the fleets every POLL seconds, and waits again when a dice run was started
+meanwhile (a timed task's, the user's, its own). What was sent where and when is kept in
+star_map.json beside this script; a block that is no fog any more is open, whoever opened it.
 """
 import argparse
 import json
@@ -46,20 +58,27 @@ import numpy as np
 import fixed_places
 from adb_device import AdbLost
 from common import single_find_map
-from daily_tasks import BANNER_WAIT, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag
+from daily_tasks import BANNER_WAIT, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag, fixed_picture
 from log_helper import log
 from zone_explore import PlayedElsewhere, pause
 
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
 SIDE = 60                   # cells along each side of the battlefield
-BLOCK = 5                   # an exploration opens BLOCK x BLOCK cells around its cell
+BLOCK = 5                   # an exploration there opens BLOCK x BLOCK cells around its cell
+SUB_BLOCK, SUB_STEP = 3, 4  # the other zones: 3 x 3, and the cells that fleets are sent to are 4 apart (the user's rule:
+                            # one row and one column of cells stay under fog between two explorations)
 ORIGIN_TL = (103.0, 141.5)  # where the map's top-left corner stands with the view dragged to it
 EDGE_BR = (393.5, 711.0)    # ... and its bottom-right corner with the view dragged to that
 X0, Y0 = 7046, 8535         # the game's coordinates of the top-left cell (one more a cell, right and down)
 PREFER = (190.0, 430.0)     # where a block's middle cell is brought to before it is tapped: clear of the page's buttons
 SAFE = (124.0, 176.0, 300.0, 663.0)     # the part of the page that cell may lie in for that (its 探索 comes at its right)
 CLEAR = (74.0, 165.0, 420.0, 715.0)     # the part of the page that shows only map: a cell's colour is read there only
-DRAG_MAX = 8 * CELL         # a drag moves the map this far at most (measured afterwards by the grid's lines)
+DRAG_MAX = 7.5 * CELL       # a drag moves the map this far at most (measured afterwards by the grid's lines) ...
+OFF_GRID = 0.3              # ... and never by a whole number of cells, nor nearer to one than this part of a cell: under fog
+                            # all cells look alike, and such a move could not be told from a drag the game did not take
+CORNER_DRAG = (11.5 * CELL, 14.5 * CELL)    # a drag towards a corner of the map, for the same reason
+LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
+                            # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
 FOG_SLACK = (9.0, 6.0, 8.0)
 POLL = 300                  # seconds on the main page between two visits of the map (the fleets are under way)
@@ -72,12 +91,27 @@ STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "star_map.
 GLYPHS = "0123456789xyz,"
 GLYPH_H, GLYPH_W = 24, 14
 GLYPH_TH, GLYPH_MARGIN = 0.8, 0.05      # a character is read from this score on, this far over the next best one
+LINE_LEFT = 148.0           # a cell's coordinate line begins this far left of the cell: cut off by the screen's edge for a
+                            # cell nearer to it
+GALAXY_TH = 0.93            # a zone's number in its label on the galaxy's page counts from this score on (another zone's
+                            # number scores 0.85 at the most there)
+LABEL_DIGIT = (59, 76)      # ... the columns of the label's picture that hold the number's second digit
+ISLAND_DY = 38.0            # a zone's island on the galaxy's page, under its label
+TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
+DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
+                            # more than that (two counts that differ in one digit: some hundred)
+ASK_TRIES = 3               # cells that are asked for their coordinates, one after the other, until one is read
+SURVEY_TRIES = 3            # rounds in which a zone's grid is tried to be measured before the run ends for it
 
 SM = {
     "zone": (85.0, 106.0),              # 彼岸争夺战场 over the map (where its picture is)
+    "zone_sub": (72.0, 106.0),          # 彼岸0 of another zone's title, 彼岸0N区 (where its picture is) ...
+    "zone_digit": (93.0, 97.0, 104.5, 115.0),   # ... and the box of the N after it: x1, y1, x2, y2
+    "galaxy_title": (210.25, 106.5),    # 彼岸星河, the title of the galaxy's page (where its picture is)
+    "dice_count": (215.0, 810.0, 310.0, 828.0), # the main page: the count of dice under the dice button ("3/1678") ...
+    "dice_mult": (194.0, 638.0, 223.0, 659.0),  # ... and the multiplier that is set, over 倍数 (read only: never tapped)
     "zoom50": (170.0, 740.0),           # the zoom's 50% (its picture while it is the chosen one; where it is tapped)
     "overview": (460.0, 733.0),         # the round button at the bottom right: the galaxy's zones
-    "battle": (248.0, 480.0),           # ... and the battlefield on that page
     "fleets_x": (143.0, 201.0, 259.0, 317.0, 375.0), "fleet_y": 69.5,   # 空闲中 under each fleet of the bar on top
     "explore": (83.5, -0.5),            # a cell's 探索, from the cell's middle
     "coords": (-152.0, -30.0, 8.0, 28.0),       # the line of a cell's coordinates, from the cell's middle: x1, x2, y1, y2
@@ -88,17 +122,48 @@ SM = {
     "drag_from": (245.0, 420.0),        # a drag of the map begins here (fog or open cells: no button)
 }
 
+# The zones: the cells an exploration opens (`reveal` x `reveal`), how far apart the cells are that fleets are sent to
+# (`step`), the zone's label on the galaxy's page (its picture and where it is) and its island there (where it is
+# tapped). The battlefield's grid is known; another zone's is measured on its first visit (StarMap.survey).
+ZONES = {"battle": {"name": "彼岸争夺战场", "reveal": BLOCK, "step": BLOCK, "x0": X0, "y0": Y0, "cols": SIDE, "rows": SIDE,
+                    "label": "ZZsGalaxyBattle", "label_at": (247.25, 531.5), "island": (248.0, 480.0)}}
+for _n, _at in ((1, (129.5, 309.0)), (2, (247.5, 166.0)), (3, (365.0, 309.0)), (4, (365.0, 449.0)), (5, (247.5, 604.75)), (6, (129.5, 449.0))):
+    ZONES[f"{_n:02d}"] = {"name": f"彼岸{_n:02d}区", "reveal": SUB_BLOCK, "step": SUB_STEP, "label": f"ZZsGalaxy{_n:02d}", "label_at": _at,
+                          "island": (_at[0], _at[1] + ISLAND_DY)}
+
+
+def off_grid(move):
+    """The move of `move` px along an axis, shortened where needed so that it is no whole number
+    of cells, nor near one (OFF_GRID)."""
+    cells = abs(move) / CELL
+    whole, part = int(cells), cells - int(cells)
+    if part < OFF_GRID and whole >= 1:
+        cells = whole - 0.4
+    elif part > 1 - OFF_GRID:
+        cells = whole + 0.6
+    return cells * CELL if move >= 0 else -cells * CELL
+
 
 def load_state(path=None):
+    """{"sent": {block: when}, "open": {block: when}} of the battlefield, and under "zones" the
+    same for each other zone, with its "grid" once it is measured."""
+    def plan(d):
+        seen = d.get("open", {})
+        if isinstance(seen, list):          # (the first form: no dates)
+            seen = {key: time.time() for key in seen}
+        out = {"sent": dict(d.get("sent", {})), "open": dict(seen)}
+        if isinstance(d.get("grid"), dict):
+            out["grid"] = dict(d["grid"])
+        return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
             state = json.load(f)
-        seen = state.get("open", {})
-        if isinstance(seen, list):          # (the first form: no dates)
-            seen = {key: time.time() for key in seen}
-        return {"sent": dict(state.get("sent", {})), "open": dict(seen)}
-    except (OSError, ValueError, AttributeError):
-        return {"sent": {}, "open": {}}
+        out = plan(state)
+        out.pop("grid", None)
+        out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
+        return out
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {"sent": {}, "open": {}, "zones": {}}
 
 
 def save_state(state, path=None):
@@ -140,9 +205,9 @@ def line_glyphs(color, cx, cy, sft=2):
     return out
 
 
-def read_coords(color, cx, cy, sheet, sft=2):
-    """(x, y) of the game's coordinates in the popup of the cell at (cx, cy), or None when the
-    line is not read: every character has to be clearly one of the sheet's."""
+def read_chars(color, cx, cy, sheet, sft=2):
+    """The characters of the coordinate line in the popup of the cell at (cx, cy), "?" for one
+    that is not clearly one of the sheet's."""
     def ncc(a, b):
         a, b = a - a.mean(), b - b.mean()
         d = np.sqrt((a * a).sum() * (b * b).sum())
@@ -151,22 +216,49 @@ def read_coords(color, cx, cy, sheet, sft=2):
     for g in line_glyphs(color, cx, cy, sft):
         scores = sorted(((max(ncc(np.roll(g, (dy, dx), (0, 1)), t) for dy in (-1, 0, 1) for dx in (-1, 0, 1)), c)
                          for t, c in zip(sheet, GLYPHS)), reverse=True)
-        if scores[0][0] < GLYPH_TH or scores[0][0] - scores[1][0] < GLYPH_MARGIN:
-            return None
-        text += scores[0][1]
-    m = re.fullmatch(r"x(\d{4}),y(\d{4}),z\d{4}", text)
-    return (int(m.group(1)), int(m.group(2))) if m else None
+        text += scores[0][1] if scores[0][0] >= GLYPH_TH and scores[0][0] - scores[1][0] >= GLYPH_MARGIN else "?"
+    return text
+
+
+def read_place(color, cx, cy, sheet, sft=2):
+    """(x, y, z) of the game's coordinates in the popup of the cell at (cx, cy), or None when the
+    line is not read: every character has to be clearly one of the sheet's."""
+    m = re.fullmatch(r"x(\d{3,5}),y(\d{3,5}),z(\d{3,5})", read_chars(color, cx, cy, sheet, sft))
+    return tuple(int(v) for v in m.groups()) if m else None
+
+
+def read_coords(color, cx, cy, sheet, sft=2):
+    """(x, y) of them, or None."""
+    got = read_place(color, cx, cy, sheet, sft)
+    return None if got is None else got[:2]
 
 
 class StarMap(DailyTasks):
-    def __init__(self, dry_run=False, rounds=0):
+    def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False):
         super().__init__(dry_run=dry_run, steps=(), any_game=True)
         self.rounds = rounds                # --rounds: the visits of the map this run makes (0: until the map is open)
         self.origin = None                  # where the map's top-left corner is on the screen (None: not known)
         self.verified = False               # the origin is borne out by a cell's coordinates since the last drag
         self.sheet = glyph_sheet()
-        self.plan = load_state()
+        self.state = load_state()
+        self.set_zone(zone)
+        self.resurvey = resurvey            # --survey: the zone's grid is measured anew by this run's first round
         self.blocked = None                 # why no more fleets are sent in this run
+        self.refused = None                 # the dice count and the multiplier as they were when a press of the dice
+                                            # button was last answered by 更多骰子 (gray crops)
+        self.misses = 0                     # rounds in which the zone's grid could not be measured
+
+    def set_zone(self, zone):
+        """The zone this run opens: its rules, its part of the state and its grid as far as it is
+        known (the battlefield's, or what an earlier run measured)."""
+        z = ZONES[zone]
+        self.zone, self.name, self.reveal, self.step = zone, z["name"], z["reveal"], z["step"]
+        self.plan = self.state if zone == "battle" else self.state.setdefault("zones", {}).setdefault(zone, {})
+        self.plan.setdefault("sent", {})
+        self.plan.setdefault("open", {})
+        grid = z if "cols" in z else self.plan.get("grid") or {}
+        self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
+        self.title = None                   # the zone's number in the title over the map, cut when the zone was opened
 
     # ------------------------------------------------------------------ the dice go first
     def dice_over(self, gs):
@@ -214,16 +306,104 @@ class StarMap(DailyTasks):
             return False                    # (a run that began meanwhile is not ended by the way home; no main page)
         # (the plain main page: what lay on it, an offer, a card, is left by the way home, and a gift banner
         # over its labels has passed; one look at a page under such a thing would say "nothing to throw")
-        if self.find_attack_button(self.look()[1]) is None:
-            return False
-        log("Dice are left and the dice run is off: it is started first, the map waits for it")
+        gs = self.look()[1]
+        if self.find_attack_button(gs) is None or self.as_refused(gs):
+            return False                    # (as_refused: the same dice at the same multiplier as when 更多骰子 came)
+        log("The dice run is off: its button is pressed first, and the map waits for the run when it starts")
         self.owe_dice()
-        return bool(self.resume_dice())
+        on = self.resume_dice()
+        self.refused = None
+        if not on and getattr(self, "dice_short", False):
+            gs = self.look()[1]
+            if self.plain_main(gs):
+                self.refused = self.dice_sign(gs)
+        return bool(on)
+
+    def dice_sign(self, gs):
+        """The main page's parts that show how many dice there are and the multiplier that is set."""
+        out = []
+        for key in ("dice_count", "dice_mult"):
+            x1, y1, x2, y2 = (int(round(v * self.sft)) for v in SM[key])
+            out.append(gs[y1:y2, x1:x2].copy())
+        return out
+
+    def as_refused(self, gs):
+        """The count of dice and the multiplier are what they were when a press of the dice button
+        was last answered by 更多骰子: a press now would only open that popup again. Pixel by
+        pixel: one changed digit is some hundred pixels, the same page none."""
+        if self.refused is None:
+            return False
+        for old, now in zip(self.refused, self.dice_sign(gs)):
+            if old.shape != now.shape or int((np.abs(old.astype(int) - now.astype(int)) > DICE_OFF).sum()) >= DICE_PIXELS:
+                return False
+        return True
 
     # ------------------------------------------------------------------ the page
-    def battle(self, gs):
-        """The plain map page of 彼岸争夺战场."""
-        return self.zs_map(gs) and self.at_place("ZZsZoneBattle", gs, SM["zone"]) is not None
+    def zone_title(self, gs):
+        """The title over the map is the zone's: the battlefield's name, or 彼岸0 of the others
+        (which of them: same_title)."""
+        if self.zone == "battle":
+            return self.at_place("ZZsZoneBattle", gs, SM["zone"]) is not None
+        return self.at_place("ZZsZoneSub", gs, SM["zone_sub"]) is not None
+
+    def cut_title(self, gs):
+        """The zone's number in the title over the map, as the capture shows it."""
+        x1, y1, x2, y2 = (int(round(v * self.sft)) for v in SM["zone_digit"])
+        return gs[y1:y2, x1:x2].copy()
+
+    def same_title(self, gs):
+        """The number in the title is the one cut when the zone was opened from the galaxy's page."""
+        if self.title is None:
+            return False
+        x1, y1, x2, y2 = (int(round(v * self.sft)) for v in SM["zone_digit"])
+        pad = int(3 * self.sft)
+        box = gs[max(y1 - pad, 0):y2 + pad, max(x1 - pad, 0):x2 + pad]
+        return float(cv2.matchTemplate(box, self.title, cv2.TM_CCOEFF_NORMED).max()) >= TITLE_TH
+
+    def on_zone(self, gs):
+        """The plain map page of the zone that is being opened."""
+        return self.zs_map(gs) and self.zone_title(gs) and (self.zone == "battle" or self.same_title(gs))
+
+    def galaxy(self, gs):
+        """The galaxy's page (彼岸星河) with the zone's label at its place: the label's picture,
+        and for a numbered zone the number's second digit, which is all that tells the six apart."""
+        z = ZONES[self.zone]
+        if self.at_place("ZZsGalaxyTitle", gs, SM["galaxy_title"]) is None or self.at_place(z["label"], gs, z["label_at"]) is None:
+            return False
+        if self.zone == "battle":
+            return True
+        label = fixed_picture(z["label"])
+        digit = label[:, LABEL_DIGIT[0]:LABEL_DIGIT[1]]
+        x1 = int(round(z["label_at"][0] * self.sft - label.shape[1] / 2)) + LABEL_DIGIT[0]
+        y1 = int(round(z["label_at"][1] * self.sft - label.shape[0] / 2))
+        pad = int(3 * self.sft)
+        box = gs[max(y1 - pad, 0):y1 + digit.shape[0] + pad, max(x1 - pad, 0):x1 + digit.shape[1] + pad]
+        return float(cv2.matchTemplate(box, digit, cv2.TM_CCOEFF_NORMED).max()) >= GALAXY_TH
+
+    def open_zone(self):
+        """The zone's map from another zone's (or the zone was not opened by this run yet): the
+        galaxy's page, where the zone's label is seen at its place, then the zone's island under
+        it. True on the zone's plain map page."""
+        z = ZONES[self.zone]
+        # (the round button is on the galaxy's page too, and leads back from there: it is tapped on a zone's map only)
+        a_map = lambda gs: self.zs_map(gs) and self.at_place("ZZsGalaxyTitle", gs, SM["galaxy_title"]) is None
+        if not self.tap_to(SM["overview"], "the galaxy's zones (星际探险)", self.galaxy, frm=a_map, wait=PAGE_WAIT):
+            log(f"The galaxy's page with {self.name} at its place did not open")
+            self.save_debug("zs_odd")
+            return False
+        opened = lambda gs: self.zs_map(gs) and self.zone_title(gs)
+        if not self.tap_to(z["island"], self.name, opened, frm=self.galaxy, wait=PAGE_WAIT):
+            log(f"{self.name} did not open")
+            self.save_debug("zs_odd")
+            return False
+        if self.zone != "battle":
+            gs = self.wait_plain(opened, 3.0)[1]    # (the number is cut from a capture that shows the zone's plain map)
+            if not opened(gs):
+                log(f"{self.name}: its map page did not stay")
+                self.save_debug("zs_odd")
+                return False
+            self.title = self.cut_title(gs)
+        return True
 
     def step_home(self, gs):
         """(the way home) 派遣舰队 is closed by a tap above it, a cell's popup by a tap on the map;
@@ -238,7 +418,7 @@ class StarMap(DailyTasks):
         return super().step_home(gs)
 
     def enter(self):
-        """Main page -> 星际探险 -> 彼岸争夺战场 at 50%; True on its plain map page."""
+        """Main page -> 星际探险 -> the zone's map at 50%; True on its plain map page."""
         if not self.home():
             log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
             return False
@@ -247,16 +427,10 @@ class StarMap(DailyTasks):
             self.save_debug("zs_odd")
             return False
         self.origin = None
-        if not self.battle(self.look()[1]):
-            # (another zone's map: the galaxy's page, and the battlefield on it)
-            self.click(*SM["overview"], 2.5, "the galaxy's zones (星际探险)", force=True)
-            self.click(*SM["battle"], 2.0, "彼岸争夺战场", force=True)
-            if not self.battle(self.wait_plain(self.battle, PAGE_WAIT)[1]):
-                log("彼岸争夺战场 did not open")
-                self.save_debug("zs_odd")
-                return False
+        if not self.on_zone(self.look()[1]) and not self.open_zone():
+            return False                    # (another zone's map was on the page, and the zone's own did not come)
         zoomed = lambda gs: self.at_place("ZZsZoom50", gs, SM["zoom50"]) is not None
-        if not self.tap_to(SM["zoom50"], "50% (the map's zoom)", zoomed, frm=self.battle):
+        if not self.tap_to(SM["zoom50"], "50% (the map's zoom)", zoomed, frm=self.on_zone):
             log("The map's zoom is not seen at 50%")
             self.save_debug("zs_odd")
             return False
@@ -267,27 +441,50 @@ class StarMap(DailyTasks):
         """The capture's part that shows only map, whatever the view (between the page's buttons)."""
         return gs[int(350 * self.sft / 2):int(1300 * self.sft / 2), int(180 * self.sft / 2):int(820 * self.sft / 2)]
 
-    def anchor_view(self):
-        """The view is dragged to the map's top-left corner, until two drags in a row move
-        nothing (one may be a drag the game did not take): the origin is ORIGIN_TL then. True
-        when that came about."""
+    def at_corner(self, color, br=False):
+        """The frame's lines around the map stand where they do with the view dragged all the way
+        to the top-left corner (`br`: the bottom-right one): the upright line at the corner's x
+        and the level one at its y, purple, each looked for along a stretch of the page that
+        shows only map."""
+        def line(strip):
+            return bool(((strip[:, 0] >= LINE_RED) & (strip[:, 0] - strip[:, 1] >= LINE_OVER_GREEN)).any())
+        cx, cy = EDGE_BR if br else ORIGIN_TL
+        x, y, k = int(round(cx * self.sft)), int(round(cy * self.sft)), self.sft
+        upright = color[int(200 * k):int(650 * k), max(x - 3, 0):x + 4, :3].astype(float).mean(0)
+        along = (150, 350) if br else (350, 420)
+        level = color[max(y - 4, 0):y + 4, int(along[0] * k):int(along[1] * k), :3].astype(float).mean(1)
+        return line(upright) and line(level)
+
+    def to_corner(self, br=False):
+        """The view is dragged to the map's top-left corner (`br`: to its bottom-right one), until
+        two drags in a row move nothing (one may be a drag the game did not take) and the
+        frame's lines stand at the corner's place. The capture then, or None."""
+        dx, dy = CORNER_DRAG
+        a, b = ((150 + dx, 330 + dy), (150, 330)) if br else ((150, 330), (150 + dx, 330 + dy))
         prev, still = None, 0
-        for _ in range(16):
+        for _ in range(40):
             if self.stop_requested:
-                return False
-            gs = self.look()[1]
-            if not self.battle(gs):
-                return False
+                return None
+            color, gs = self.look()
+            if not self.on_zone(gs):
+                return None
             part = self.map_part(gs).astype(int)
             still = still + 1 if prev is not None and float(np.abs(part - prev).mean()) < 0.5 else 0
-            if still >= 2:
-                self.origin, self.verified = ORIGIN_TL, False
-                return True
+            if still >= 2 and self.at_corner(color, br):
+                return gs
             prev = part
-            drag(*self.to_real(150, 330), *self.to_real(400, 640))
+            drag(*self.to_real(*a), *self.to_real(*b))
             pause(1.0)
-        log("The map did not come to rest at its top-left corner")
-        return False
+        log(f"The map did not come to rest at its {'bottom-right' if br else 'top-left'} corner")
+        return None
+
+    def anchor_view(self):
+        """The view at the map's top-left corner: the origin is ORIGIN_TL then. True when that
+        came about."""
+        if self.to_corner() is None:
+            return False
+        self.origin, self.verified = ORIGIN_TL, False
+        return True
 
     def grid_phase(self, gs):
         """Where the grid's lines are on the capture, as (x, y) px of the capture modulo a cell:
@@ -321,7 +518,7 @@ class StarMap(DailyTasks):
         """The cell (col, row) is brought into the part of the page where it can be tapped; its
         place there, or None. The map is dragged along one axis at a time, a drag of DRAG_MAX at
         the most, and measured after each one."""
-        low = (EDGE_BR[0] - SIDE * CELL, EDGE_BR[1] - SIDE * CELL)
+        low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
         seen = self.plain_map()
         if seen is None:
             return None
@@ -335,8 +532,8 @@ class StarMap(DailyTasks):
             want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
             delta = [want[i] - self.origin[i] for i in (0, 1)]
             axis = 0 if abs(delta[0]) >= abs(delta[1]) else 1
-            move = max(-DRAG_MAX, min(DRAG_MAX, delta[axis]))
-            if abs(move) < 2.0:
+            move = off_grid(max(-DRAG_MAX, min(DRAG_MAX, delta[axis])))
+            if abs(move) < OFF_GRID * CELL:
                 break                       # (as near as the map's edge lets it come)
             a = SM["drag_from"]
             b = (a[0] + move, a[1]) if axis == 0 else (a[0], a[1] + move)
@@ -345,7 +542,7 @@ class StarMap(DailyTasks):
             drag(*self.to_real(*a), *self.to_real(*b))
             pause(0.8)
             gs = self.look()[1]
-            if not self.battle(gs):
+            if not self.on_zone(gs):
                 return None
             part = self.map_part(gs).astype(int)
             self.verified = False
@@ -380,14 +577,18 @@ class StarMap(DailyTasks):
         探索 at its right, clear of the page's buttons)."""
         return CLEAR[0] <= x <= (SAFE[2] + 60 if button else CLEAR[2]) and CLEAR[1] <= y <= CLEAR[3]
 
+    def cut_off(self, x):
+        """The coordinate line of a cell at x begins left of the screen's edge."""
+        return x - LINE_LEFT < 0
+
     def block_fog(self, color, col, row):
         """The cells of the block around (col, row) that are still under fog, the nearest to the
         middle first. Only cells in the clear part of the page are read; the middle cell is
-        among them when it is fog. Another player's exploration opens 5x5 around any cell, so a
-        block may be open in part: it is done only when none of its cells is fog."""
-        cells = []
-        for r in range(row - BLOCK // 2, row + BLOCK // 2 + 1):
-            for c in range(col - BLOCK // 2, col + BLOCK // 2 + 1):
+        among them when it is fog. Another player's exploration opens its cells around any cell,
+        so a block may be open in part: it is done only when none of its cells is fog."""
+        cells, half = [], self.reveal // 2
+        for r in range(row - half, row + half + 1):
+            for c in range(col - half, col + half + 1):
                 x, y = self.spot(c, r)
                 if self.in_clear(x, y) and self.fog(color, x, y):
                     cells.append((abs(c - col) + abs(r - row), c, r))
@@ -398,8 +599,10 @@ class StarMap(DailyTasks):
         place with the popup open when 探索 is on it and its coordinates are the ones meant
         (the view is borne out then); "moved" when the coordinates were another cell's (the
         view is put right by them, the popup closed); None when no 探索 came or the line was not
-        read (the popup closed)."""
-        want = (X0 + c, Y0 + r)
+        read (the popup closed). A cell so near the screen's left edge that its line is cut off
+        there is taken on a view that another cell's coordinates bore out since the last drag,
+        when what is left of its line says its row and the end of its column."""
+        want = (self.x0 + c, self.y0 + r)
         x, y = self.spot(c, r)
         self.click(x, y, 1.0, f"the cell {want}", force=True)
         button = (x + SM["explore"][0], y + SM["explore"][1])
@@ -407,22 +610,43 @@ class StarMap(DailyTasks):
         color, gs = self.wait_plain(shown, 3.0)
         if not shown(gs):
             log(f"The cell {want}: no 探索 came (not a cell under fog, or the tap fell beside it)")
-            if not self.battle(gs):
+            if not self.on_zone(gs):
                 self.close_cell_popup(x, y)
             return None
-        got = read_coords(color, x, y, self.sheet, self.sft)
+        chars = read_chars(color, x, y, self.sheet, self.sft)
+        m = re.fullmatch(r"x(\d{3,5}),y(\d{3,5}),z\d{3,5}", chars)
+        got = (int(m.group(1)), int(m.group(2))) if m else None
         if got == want:
             self.verified = True
             return x, y
+        if got is None and self.cut_off(x) and self.verified:
+            # (what is left of the line has to say the row, and the column's last digits as far as they show)
+            rest = re.search(r"(\d*),y(\d+),z\d+$", chars)
+            if rest is not None and int(rest.group(2)) == want[1] and str(want[0]).endswith(rest.group(1)):
+                return x, y
         self.close_cell_popup(x, y)
         if got is None:
             log(f"The cell {want}: its coordinates are not read")
             return None
         # (the view is a cell or more off: the cell under the tap says where the map really is)
         log(f"The cell at the tap is {got}, not {want}: the view is taken from that")
-        self.origin = (x - (got[0] - X0 + 0.5) * CELL, y - (got[1] - Y0 + 0.5) * CELL)
+        self.origin = (x - (got[0] - self.x0 + 0.5) * CELL, y - (got[1] - self.y0 + 0.5) * CELL)
         self.verified = True
         return "moved"
+
+    def bear_out(self, color):
+        """The view is borne out by the coordinates of a cell under fog in sight whose line fits
+        on the screen (its popup is closed again). True when the view is known for sure now
+        (also when it was put right by them); False when no such cell gave its coordinates."""
+        other = self.fog_in_sight(color, line=True)
+        if other is None:
+            return False
+        at = self.read_cell(*other)
+        if at is None:
+            return False
+        if at != "moved":
+            self.close_cell_popup(*at)
+        return True
 
     def pick(self, col, row):
         """A cell of the block around (col, row) that is still fog (the middle one when it is),
@@ -433,24 +657,18 @@ class StarMap(DailyTasks):
         cell could be picked (said in the log)."""
         for attempt in range(5):
             if self.bring(col, row) is None:
-                log(f"The block around {(X0 + col, Y0 + row)} could not be brought into view")
+                log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
                 return None
             seen = self.plain_map()
             if seen is None:
                 return None
             cells = [(c, r) for c, r in self.block_fog(seen[0], col, row) if self.in_clear(*self.spot(c, r), button=True)]
-            if not cells:
-                if self.verified:
+            if not cells or (self.cut_off(self.spot(*cells[0])[0]) and not self.verified):
+                if not cells and self.verified:
                     return "open"
-                # (no fog where the block is believed: a cell under fog elsewhere in sight says whether the
-                # view is where it is believed to be)
-                other = self.fog_in_sight(seen[0])
-                if other is None:
-                    return "unsure"
-                at = self.read_cell(*other)
-                if at not in (None, "moved"):
-                    self.close_cell_popup(*at)
-                elif at is None:
+                # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
+                # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
+                if not self.bear_out(seen[0]):
                     return "unsure"
                 continue
             c, r = cells[0]
@@ -458,18 +676,20 @@ class StarMap(DailyTasks):
             if at == "moved" or at is None:
                 continue
             return at[0], at[1], (c, r)
-        log(f"The block around {(X0 + col, Y0 + row)}: no cell was picked; left for a later round")
+        log(f"The block around {(self.x0 + col, self.y0 + row)}: no cell was picked; left for a later round")
         return None
 
-    def fog_in_sight(self, color):
+    def fog_in_sight(self, color, line=False, skip=None):
         """A cell under fog in the clear part of the page (with room for its 探索), the nearest to
-        the page's middle; None when none is in sight."""
+        the page's middle; None when none is in sight. `line`: only one whose coordinate line
+        fits on the screen; `skip(c, r)`: cells to leave out."""
         best = None
         c0, r0 = int((CLEAR[0] - self.origin[0]) // CELL), int((CLEAR[1] - self.origin[1]) // CELL)
-        for r in range(max(r0, 0), min(r0 + 28, SIDE)):
-            for c in range(max(c0, 0), min(c0 + 18, SIDE)):
+        for r in range(max(r0, 0), min(r0 + 28, self.rows or 10 ** 6)):
+            for c in range(max(c0, 0), min(c0 + 18, self.cols or 10 ** 6)):
                 x, y = self.spot(c, r)
-                if self.in_clear(x, y, button=True) and x <= SAFE[2] and self.fog(color, x, y):
+                if (self.in_clear(x, y, button=True) and x <= SAFE[2] and not (line and self.cut_off(x)) and not (skip and skip(c, r))
+                        and self.fog(color, x, y)):
                     d = abs(x - PREFER[0]) + abs(y - PREFER[1])
                     if best is None or d < best[0]:
                         best = (d, c, r)
@@ -501,7 +721,7 @@ class StarMap(DailyTasks):
             self.leave_list(x, y)
             return False
         self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
-        gone = lambda g: self.battle(g) and fleet not in self.idle_fleets(g)
+        gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
         gs = self.wait_plain(gone, 6.0)[1]
         if gone(gs):
             return True
@@ -515,15 +735,15 @@ class StarMap(DailyTasks):
         """派遣舰队 is closed without a fleet sent (a tap above it), and the cell's popup, which
         stays open under it, by a tap on the map: the map is plain again for the next cell."""
         self.click(*SM["list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
-        if not self.battle(self.look()[1]):
+        if not self.on_zone(self.look()[1]):
             self.close_cell_popup(x, y)
 
     def plain_map(self):
-        """(color, gray) of the battlefield's plain map page; a cell's popup that was left open is
-        closed first. None when the page is another one."""
+        """(color, gray) of the zone's plain map page; a cell's popup that was left open is closed
+        first. None when the page is another one."""
         for _ in range(3):
             color, gs = self.look()
-            if self.battle(gs):
+            if self.on_zone(gs):
                 return color, gs
             c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
             if c is None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
@@ -531,14 +751,116 @@ class StarMap(DailyTasks):
             self.click(*SM["drag_from"], 1.0, "the map (closes a cell's popup that was left open)", force=True)
         return None
 
+    # ------------------------------------------------------------------ the zone's grid
+    def ask(self, skip=None):
+        """A cell under fog in sight whose coordinate line fits on the screen is tapped and asked
+        for its coordinates: (c, r, (x, y, z)), its column and row as the view's origin has them
+        and the game's coordinates. Another cell is asked when one is not read, ASK_TRIES in
+        all; None when none is read or none is in sight. Each popup is closed again; no 探索 is
+        tapped."""
+        tried = set()
+        for _ in range(ASK_TRIES):
+            seen = self.plain_map()
+            if seen is None:
+                return None
+            at = self.fog_in_sight(seen[0], line=True, skip=lambda c, r: (c, r) in tried or bool(skip and skip(c, r)))
+            if at is None:
+                return None
+            tried.add(at)
+            x, y = self.spot(*at)
+            self.click(x, y, 1.0, "a cell under fog (asked for its coordinates)", force=True)
+            button = (x + SM["explore"][0], y + SM["explore"][1])
+            shown = lambda g: self.at_place("ZZsExplore", g, button, slack=8.0) is not None
+            color, gs = self.wait_plain(shown, 3.0)
+            got = read_place(color, x, y, self.sheet, self.sft) if shown(gs) else None
+            if not self.on_zone(gs):
+                self.close_cell_popup(x, y)
+            if got is not None:
+                return at[0], at[1], got
+        return None
+
+    def survey(self):
+        """The zone's grid, measured on the spot: {"x0", "y0", "cols", "rows", "z"}, the game's
+        coordinates of its top-left cell and its numbers of columns and rows, or None (said in
+        the log). Two cells near the top-left corner, where the view's origin is ORIGIN_TL (the
+        frame's lines stand there: at_corner), give the first; they have to agree. One near the
+        bottom-right corner, whose own place in the grid its coordinates give, says how far that
+        corner is from the first. Nothing is sent."""
+        def told(what):
+            log(f"{self.name}: its grid is not measured: {what}")
+            self.save_debug("zs_odd")
+            self.origin = None              # (where the view is now is not known)
+            return None
+        kept, self.cols, self.rows = (self.cols, self.rows), None, None     # (no cell is left out for a grid known before)
+        try:
+            if not self.anchor_view():
+                return told("the map could not be dragged to its top-left corner")
+            first = self.ask()
+            second = first and self.ask(skip=lambda c, r: c == first[0] or r == first[1])
+            if not second:
+                return told("no two cells under fog near the top-left corner gave their coordinates")
+            (c1, r1, p1), (c2, r2, p2) = first, second
+            x0, y0 = p1[0] - c1, p1[1] - r1
+            if (p2[0] - c2, p2[1] - r2) != (x0, y0):
+                return told(f"two cells do not agree on the top-left cell (column {c1}, row {r1}: {p1}; column {c2}, row {r2}: {p2})")
+            gs = self.to_corner(br=True)
+            if gs is None:
+                return told("the map could not be dragged to its bottom-right corner")
+            # (where the cells' lines are is measured; which cell is which, the cell's coordinates say)
+            self.origin, self.verified = self.measure(gs, (EDGE_BR[0] - SIDE * CELL, EDGE_BR[1] - SIDE * CELL)), False
+            third = self.ask()
+            if not third:
+                return told("no cell under fog near the bottom-right corner gave its coordinates")
+            c3, r3, p3 = third
+            x, y = self.spot(c3, r3)
+            self.origin = None              # (the round goes to the top-left corner again)
+            size = [(EDGE_BR[0] - x) / CELL + 0.5 + p3[0] - x0, (EDGE_BR[1] - y) / CELL + 0.5 + p3[1] - y0]
+            cols, rows = int(round(size[0])), int(round(size[1]))
+            if abs(size[0] - cols) > 0.3 or abs(size[1] - rows) > 0.3 or not (8 <= cols <= 400 and 8 <= rows <= 400):
+                return told(f"the bottom-right corner is not where it was expected ({size[0]:.2f} columns, {size[1]:.2f} rows)")
+            return {"x0": x0, "y0": y0, "cols": cols, "rows": rows, "z": p1[2]}
+        finally:
+            self.cols, self.rows = kept
+
+    def learn_grid(self):
+        """The zone's grid is measured and kept (the battlefield's is known: measured, with
+        --survey, it is only compared and said). True when the grid is known, also when it
+        could not be measured and one is known from before; False when it is not, with
+        self.blocked set once that happened in SURVEY_TRIES rounds."""
+        grid = self.survey()
+        if grid is None:
+            if self.cols is not None:
+                log(f"{self.name}: the grid that is known stays in use")
+                return True
+            self.misses += 1
+            if self.misses >= SURVEY_TRIES:
+                self.blocked = f"the grid of {self.name} could not be measured in {self.misses} rounds (see the kept picture zs_odd)"
+            return False
+        log(f"{self.name}: {grid['cols']} x {grid['rows']} cells from ({grid['x0']}, {grid['y0']}), z {grid['z']}")
+        if "cols" in ZONES[self.zone]:
+            known = {k: ZONES[self.zone][k] for k in ("x0", "y0", "cols", "rows")}
+            if any(grid[k] != v for k, v in known.items()):
+                log(f"... which is not what is known of it ({known}): what is known stays")
+            return True
+        self.plan["grid"] = grid
+        save_state(self.state)
+        self.x0, self.y0, self.cols, self.rows = (grid[k] for k in ("x0", "y0", "cols", "rows"))
+        return True
+
     # ------------------------------------------------------------------ the plan
+    def middle(self, a, b):
+        """The cell a fleet is sent to for the block (a, b): the block's middle."""
+        return self.reveal // 2 + self.step * a, self.reveal // 2 + self.step * b
+
     def blocks(self):
-        """The blocks that are still to be looked at, from the top-left on, row by row: (a, b) with
-        the middle cell (2 + 5a, 2 + 5b). Not those seen open less than OPEN_TRUST ago, nor those
-        a fleet was sent to less than RESEND ago."""
+        """The blocks that are still to be looked at, from the top-left on, row by row: (a, b),
+        see middle. Not those seen open less than OPEN_TRUST ago, nor those a fleet was sent to
+        less than RESEND ago. (The battlefield: 12 x 12 blocks of 5 x 5 cells; a zone of 3 x 3
+        explorations four cells apart: the cells 1, 5, 9, ... of every axis.)"""
         now = time.time()
-        for b in range(SIDE // BLOCK):
-            for a in range(SIDE // BLOCK):
+        first = self.reveal // 2
+        for b in range((self.rows - first - 1) // self.step + 1):
+            for a in range((self.cols - first - 1) // self.step + 1):
                 key = f"{a},{b}"
                 if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
                     continue
@@ -548,6 +870,10 @@ class StarMap(DailyTasks):
         """One visit of the map: every idle fleet is sent to the next block. What came of it:
         "done" (no block is left), "sent" or "none" (fleets sent, or none idle or none could be
         sent this time), "blocked" (self.blocked says why)."""
+        if self.cols is None or self.resurvey:
+            self.resurvey = False
+            if not self.learn_grid():
+                return "blocked" if self.blocked else "none"    # ("none": tried again in the next round)
         gs = self.look()[1]
         idle = self.idle_fleets(gs)
         left = list(self.blocks())
@@ -564,25 +890,25 @@ class StarMap(DailyTasks):
         for a, b in left:
             if not idle or self.stop_requested or self.blocked:
                 break
-            key, col, row = f"{a},{b}", 2 + BLOCK * a, 2 + BLOCK * b
+            key, (col, row) = f"{a},{b}", self.middle(a, b)
             at = self.pick(col, row)
             if at == "open":
                 self.plan["open"][key] = time.time()
                 self.plan["sent"].pop(key, None)
-                save_state(self.plan)
+                save_state(self.state)
                 continue
             if at in (None, "unsure"):
-                if not self.battle(self.look()[1]):
+                if not self.on_zone(self.look()[1]):
                     break
                 continue
             x, y, (c, r) = at
-            what = f"block {a + 1},{b + 1} (cell {X0 + c},{Y0 + r})"
+            what = f"block {a + 1},{b + 1} (cell {self.x0 + c},{self.y0 + r})"
             fleet = idle.pop(0)             # (a fleet whose dispatch failed is not tried on the blocks that follow)
             if self.send(x, y, fleet, what):
                 log(f"Fleet {fleet + 1} is under way to {what}")
                 sent += 1
                 self.plan["sent"][key] = time.time()
-                save_state(self.plan)
+                save_state(self.state)
         if self.blocked:
             return "blocked"
         return "sent" if sent else "none"
@@ -605,7 +931,7 @@ class StarMap(DailyTasks):
                     break
                 came = self.round()
                 made += 1
-                if came == "blocked" and not self.battle(self.look()[1]) and not self.visible("ZZsExplore", self.look()[1], LABEL_TH):
+                if came == "blocked" and not self.on_zone(self.look()[1]) and not self.visible("ZZsExplore", self.look()[1], LABEL_TH):
                     # (something of the game's that this script does not know lies on the map: it gets no
                     # tap, and stays for a look; see the kept picture)
                     log("开图 ends here, with the page left as it is: " + self.blocked)
@@ -616,7 +942,7 @@ class StarMap(DailyTasks):
                 if not self.stop_requested:
                     self.resume_dice()      # (a stop: the debt, if any, is the next run's, see hand_on_dice)
                 if came == "done":
-                    log("开图: every block of 彼岸争夺战场 is open or has a fleet under way: nothing is left to send")
+                    log(f"开图: every block of {self.name} is open or has a fleet under way: nothing is left to send")
                     break
                 if came == "blocked" or self.dry_run or made == self.rounds:
                     log("开图 ends here: " + (self.blocked or ("a dry run makes one round" if self.dry_run else f"{made} of {self.rounds} rounds made")))
@@ -641,7 +967,7 @@ def main(args):
     device = AdbDevice(args.adb)
     use_device(device)
     time.sleep(args.delay)
-    task = StarMap(dry_run=args.dry, rounds=args.rounds)
+    task = StarMap(dry_run=args.dry, rounds=args.rounds, zone=args.zone, resurvey=args.survey)
     try:
         status = task.run()
     finally:
@@ -650,14 +976,23 @@ def main(args):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="开图: 彼岸争夺战场's fog is opened block by block (5x5), from the top-left corner")
+    parser = argparse.ArgumentParser(description="开图: a zone's fog is opened block by block, from the top-left corner")
     parser.add_argument("--adb", metavar="SERIAL", help="the Android device, e.g. 127.0.0.1:5555 inside the cloud phone")
     parser.add_argument("--delay", type=int, default=0, help="seconds to wait before starting")
     parser.add_argument("--dry", action="store_true", help="one round: cells are picked and read, 派遣舰队 is opened, no fleet is sent")
     parser.add_argument("--rounds", type=int, default=0, metavar="N",
                         help="end after N visits of the map (each sends every idle fleet once); 0, the default: go on until the map is open")
+    parser.add_argument("--zone", default="battle", metavar="N",
+                        help="the zone: battle, the default (彼岸争夺战场: 5x5, block beside block), or 1 to 6 (彼岸0N区: 3x3, the cells "
+                             "four apart, so that one row and one column stay under fog between two explorations)")
+    parser.add_argument("--survey", action="store_true",
+                        help="measure the zone's grid anew in the first round (two cells near the top-left corner and one near the "
+                             "bottom-right one are asked for their coordinates; nothing is sent for it)")
     parser.add_argument("--debug-shots", action="store_true", help="save pages to pics/<platform>/zone/debug/")
     args = parser.parse_args()
     if not args.adb:
         parser.error("--adb SERIAL is needed (the script runs on a device)")
+    args.zone = args.zone if args.zone in ZONES else f"{int(args.zone):02d}" if args.zone.isdigit() else args.zone
+    if args.zone not in ZONES:
+        parser.error(f"--zone: battle or 1 to 6, not {args.zone}")
     sys.exit(main(args))

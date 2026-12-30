@@ -791,6 +791,7 @@ class WorldBoss(ZoneExplore):
         the new run may lead to one at once) gets no tap. With no dice left the press opens
         更多骰子 (its 购买 is on the board, far from the dice button), which main_page closes by
         its empty spot, never 购买, and the dice run stays off."""
+        self.dice_short = False             # (this call's press was answered by 更多骰子)
         if not self.dice_was_on:
             return None
         if self.stop_requested:
@@ -810,7 +811,9 @@ class WorldBoss(ZoneExplore):
                 self.invalidate_shot()
                 gs = self.shot()[1]
                 if self.visible("ZMoreDice", gs):
-                    log("更多骰子: no dice are left; its popup is closed (nothing is bought) and the dice run stays off")
+                    log("更多骰子: the dice that are left do not make a throw at the multiplier that is set (which stays as it is); "
+                        "its popup is closed (nothing is bought) and the dice run stays off")
+                    self.dice_short = True
                     self.main_page()
                     self.dice_settled()
                     return False

@@ -7,6 +7,7 @@ that is still offered (on the phone it only ran after they had been taken by han
     myenv/bin/python cloudphone/tests/daily_pages_test.py [PAGES_DIR]
 
 No tap leaves the test: click and drag only write down where they would go."""
+import json
 import os
 import sys
 import tempfile
@@ -866,14 +867,18 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("map_battle", "map_06", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("map_battle", "map_06", "galaxy", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
-        def __init__(self, pages, on_tap=None, then=()):
+        def __init__(self, pages, on_tap=None, then=(), zone="battle"):
             Film.__init__(self, pages, on_tap, then)
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
-            self.plan = {"sent": {}, "open": {}}
+            self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
+            self.set_zone(zone)
+
+        def to_real(self, x, y):
+            return x, y
     sm.save_state = lambda state, path=None: None
     sm.drag = dt.drag = lambda *a: None
     sheet = sm.glyph_sheet()
@@ -887,7 +892,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           ([((7048, 8537),) * 2, ((7054, 8536),) * 2, ((7073, 8586),) * 2, ((7102, 8592),) * 2, ((7105, 8594),) * 2], None))
     m = MapFilm([STAR("map_battle")])
     check("the map page of 彼岸争夺战场 is told from another zone's and from one under a cell's popup; the fleets that are idle by 空闲中 under them",
-          ([m.battle(s.show(STAR(p))) for p in ("map_battle", "corner_tl", "map_06", "fog_popup", "dispatch_far")],
+          ([m.on_zone(s.show(STAR(p))) for p in ("map_battle", "corner_tl", "map_06", "fog_popup", "dispatch_far")],
            [m.idle_fleets(s.show(STAR(p))) for p in ("map_battle", "map_tl_sent", "map_tl_sent2")]),
           ([True, True, False, False, False], [[0, 1, 2, 3, 4], [1, 2, 3, 4], [2, 3, 4]]))
     m.origin = sm.ORIGIN_TL
@@ -964,13 +969,146 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "under a card that lies on the main page the dice are not taken for used up: the card is closed, then the press",
           (left, faint, m.dice_left(), m.holds), ((True, [(246, 742, 1500)], []), (False, []), True, [(246, 742, 1500)]))
     world_boss.GAME_WAIT = wait
+    # (fewer dice than the multiplier takes: the press is answered by 更多骰子. The multiplier is the user's: never changed)
+    m = MapFilm([MAIN], on_tap=[GONE], then=[[MAIN]])
+    short = (m.dice_left(), list(m.holds), [what for _, _, what in m.taps])
+    again = (m.dice_left(), list(m.holds), [what for _, _, what in m.taps])
+    x1, y1, x2, y2 = (int(v * 2) for v in sm.SM["dice_count"])
+    more = cv2.imread(os.path.join(PAGES, MAIN + ".png"))
+    more[y1:y2, x1:x2] = cv2.imread(os.path.join(PAGES, "main_few.png"))[y1:y2, x1:x2]
+    MADE["main_other_count"] = more
+    m.pages, m.after = ["main_other_count"], [[RUN]]
+    check("... a press that 更多骰子 answers (fewer dice than a throw takes at the multiplier that is set): its popup is closed, nothing else is tapped, "
+          "and the button is not pressed again while the count and the multiplier are what they were; with another count it is",
+          (short, again, m.dice_left(), m.holds),
+          ((False, [(246, 742, 1500)], ["close dice popup"]), (False, [(246, 742, 1500)], ["close dice popup"]), True, [(246, 742, 1500), (246, 742, 1500)]))
+    check("... and no tap of the map script is on the multiplier or its row of choices",
+          [what for _, _, what in m.taps if "倍数" in what or what.startswith("x")], [])
     m = MapFilm([RUN, RUN, VISIT, MAIN])
     check("... the map waits for the dice run without a tap, a look now and then, until the dice are at rest", (m.wait_dice(), m.taps, m.holds, m.naps), (True, [], [], 3))
     m = MapFilm([STAR("map_tl_sent2")])
     m.plan = {"sent": {"0,0": time.time(), "1,0": time.time() - sm.RESEND - 5}, "open": {"2,0": time.time(), "3,0": time.time() - sm.OPEN_TRUST - 5}}
     check("the blocks still to look at, from the top-left on: not one seen open lately, nor one a fleet was sent to a while ago only; "
           "one seen open long ago is looked at again", list(m.blocks())[:3], [(1, 0), (3, 0), (4, 0)])
-    check("a state file of the first form (a list of open blocks) is read", sm.load_state(os.path.join(PAGES, "no_such_file.json")), {"sent": {}, "open": {}})
+    old = os.path.join(tempfile.mkdtemp(prefix="starmap."), "star_map.json")
+    with open(old, "w") as fh:
+        json.dump({"sent": {"7,0": 5.0}, "open": ["0,0"], "zones": {"03": {"sent": {}, "open": {"1,1": 7.0}, "grid": {"x0": 1, "y0": 2, "cols": 40, "rows": 50, "z": 9}}}}, fh)
+    got = sm.load_state(old)
+    check("the state: no file, and a file of the first form (a list of open blocks) with another zone's part beside the battlefield's",
+          (sm.load_state(os.path.join(PAGES, "no_such_file.json")), got["sent"], list(got["open"]), got["zones"]["03"]["open"], got["zones"]["03"]["grid"]["cols"]),
+          ({"sent": {}, "open": {}, "zones": {}}, {"7,0": 5.0}, ["0,0"], {"1,1": 7.0}, 40))
+
+    # ---- the other zones (彼岸01区 to 彼岸06区): 3x3 explorations, the cells four apart; not seen on the phone yet but for the pages
+    m = MapFilm([STAR("map_06")], zone="06")
+    g06 = s.show(STAR("map_06"))
+    untold = m.on_zone(g06)
+    m.title = m.cut_title(g06)
+    x1, y1, x2, y2 = (int(round(v * 2)) for v in sm.SM["zone_digit"])
+    other = MapFilm([STAR("map_06")], zone="05")
+    other.title = g06[y1:y2, x1 - 19:x2 - 19].copy()          # (the digit before it: another number)
+    check("another zone's map page: told by 彼岸0 in its title and the number cut when the zone was opened (not before that); the battlefield's is not it, "
+          "nor is the page with another number",
+          (untold, m.on_zone(g06), m.on_zone(s.show(STAR("map_battle"))), m.zone_title(s.show(STAR("galaxy"))), other.on_zone(g06)),
+          (False, True, False, False, False))
+    m.cols, m.rows, m.x0, m.y0 = 60, 60, 1000, 2000
+    plan = list(m.blocks())
+    m.cols = 62
+    check("... its blocks: 3x3 around the cells 1, 5, 9, ... of each axis (a row and a column stay under fog between two), 15 x 15 of them on 60 x 60 cells; "
+          "a last one at the edge when two cells or more are left there",
+          (len(plan), plan[:3], [m.middle(*b) for b in ((0, 0), (1, 0), (0, 1), (14, 14))], m.reveal, m.step, len(list(m.blocks()))),
+          (225, [(0, 0), (1, 0), (2, 0)], [(1, 1), (5, 1), (1, 5), (57, 57)], 3, 4, 16 * 15))
+    m.cols, m.origin = 60, sm.ORIGIN_TL
+    s.show(STAR("map_06"))
+    check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
+          (m.block_fog(s.color, 1, 1), m.block_fog(s.color, 13, 9), len(m.block_fog(s.color, 13, 13)), m.block_fog(s.color, 13, 13)[:1]),
+          ([(1, 1), (0, 1), (1, 2), (2, 1), (0, 2), (2, 2)], [(13, 9), (12, 9), (13, 8), (13, 10), (14, 9), (12, 8), (12, 10), (14, 8), (14, 10)], 6, [(13, 13)]))
+    gal = s.show(STAR("galaxy"))
+    swapped = cv2.imread(os.path.join(PAGES, STAR("galaxy") + ".png"))
+    swapped[1197:1222, 446:544] = swapped[885:910, 210:308]     # (the label of 06 where 05's is)
+    MADE["galaxy_swapped"] = swapped
+    check("the galaxy's page: each zone's label is seen at its own place, and not another zone's label there; a zone's map is not that page",
+          ([MapFilm([MAIN], zone=z).galaxy(gal) for z in ("battle", "01", "02", "03", "04", "05", "06")],
+           MapFilm([MAIN], zone="05").galaxy(s.show("galaxy_swapped")), MapFilm([MAIN], zone="06").galaxy(s.show("galaxy_swapped")),
+           MapFilm([MAIN], zone="06").galaxy(s.show(STAR("map_06")))),
+          ([True] * 7, False, True, False))
+    m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("galaxy")], [STAR("map_06")]], zone="06")
+    went = m.enter()
+    b = MapFilm([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("map_battle")]])
+    check("a numbered zone is opened from the galaxy's page: 星际探险, the round button, the zone's island under its label; its number is cut from the title then. "
+          "The battlefield from another zone's map likewise, by its own island",
+          (went, [(round(x), round(y)) for x, y, _ in m.taps], m.title is not None and m.on_zone(m.shot()[1]), b.enter(), [(round(x), round(y)) for x, y, _ in b.taps]),
+          (True, [(460, 715), (460, 733), (130, 487)], True, True, [(460, 715), (460, 733), (248, 480)]))
+    m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[["galaxy_swapped"]], zone="05")
+    check("... with another label where the zone's should be, no island is tapped", (m.enter(), [(round(x), round(y)) for x, y, _ in m.taps]), (False, [(460, 715), (460, 733)]))
+
+    # ---- a zone's grid measured on the spot (the battlefield's pages, whose grid is known: 60 x 60 from (7046, 8535))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")],
+                then=[[STAR("corner_tl")], [STAR("coord_7054_8536")], [STAR("corner_br")], [STAR("coord_7102_8592")], [STAR("corner_br")]])
+    asked = iter([(2, 2), (8, 1), (56, 57)])
+    m.fog_in_sight = lambda color, line=False, skip=None: next(asked)
+    grid = m.survey()
+    check("the grid measured: two cells near the top-left corner give the first cell's coordinates, one near the bottom-right corner the numbers of columns and "
+          "rows; every popup is closed again and no 探索 is tapped",
+          (grid, len(m.taps), [what for _, _, what in m.taps if "探索" in what]), ({"x0": 7046, "y0": 8535, "cols": 60, "rows": 60, "z": 6966}, 6, []))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("corner_tl")], [STAR("coord_7054_8536")], [STAR("corner_br")]])
+    asked = iter([(2, 2), (9, 1), None])
+    m.fog_in_sight = lambda color, line=False, skip=None: next(asked)
+    check("... two cells that do not agree on the first cell: no grid", (m.survey(), m.origin), (None, None))
+    m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("corner_tl")], [STAR("coord_7048_8537")], [STAR("corner_tl")]])
+    m.origin = sm.ORIGIN_TL
+    asked, skips = iter([(3, 7), (2, 2)]), []
+    def scripted(color, line=False, skip=None):
+        at = next(asked)
+        skips.append((skip(3, 7), skip(2, 2)))
+        return at
+    m.fog_in_sight = scripted
+    check("... a cell that does not give its coordinates: another one is asked, the first not again",
+          (m.ask(), skips, len(m.taps)), ((2, 2, (7048, 8537, 6966)), [(False, False), (True, False)], 4))
+    s.show(STAR("corner_tl")); tl = s.color
+    s.show(STAR("corner_br")); br = s.color
+    s.show(STAR("map_battle")); mid = s.color
+    s.show(STAR("map_06")); z06 = s.color
+    m = MapFilm([STAR("corner_tl")])
+    check("the frame's lines say that the view is at a corner of the map: the top-left one (the battlefield's, zone 06's), the bottom-right one; not the "
+          "other corner, not the middle of the map",
+          ([m.at_corner(c) for c in (tl, z06, br, mid)], [m.at_corner(c, br=True) for c in (br, tl, mid)]), ([True, True, False, False], [True, False, False]))
+    m = MapFilm([STAR("map_battle")])
+    check("... a view that rests elsewhere (drags the game did not take) is not taken for the corner: no origin", (m.anchor_view(), m.origin), (False, None))
+    moves = [sm.off_grid(k * sm.CELL) / sm.CELL for k in (5, 4, -4, 4.1, 7.5, 0.9, -1.0, 3.5, 0.2)]
+    check("a drag is never a whole number of cells long, nor near one (under fog such a move would look like no move at all)",
+          [round(v, 2) for v in moves], [4.6, 3.6, -3.6, 3.6, 7.5, 0.6, -0.6, 3.5, 0.2])
+    m = MapFilm([STAR("map_06")], zone="03")
+    m.survey = lambda: None
+    tries = [(m.round(), m.blocked is None) for _ in range(sm.SURVEY_TRIES)]
+    b = MapFilm([STAR("map_tl_sent2")])
+    b.survey, b.resurvey = (lambda: None), True
+    check("... a grid that could not be measured: tried again in the next rounds, then the run ends for it; with a grid known from before the round goes on",
+          (tries, b.round(), b.blocked), ([("none", True)] * (sm.SURVEY_TRIES - 1) + [("blocked", False)], "none", None))
+    m = MapFilm([STAR("map_06")], zone="03")
+    m.survey = lambda: {"x0": 6900, "y0": 8400, "cols": 48, "rows": 52, "z": 7000}
+    check("... a numbered zone's grid is kept in its part of the state, the battlefield's own stays what is known",
+          (m.cols, m.learn_grid(), (m.x0, m.y0, m.cols, m.rows), m.state["zones"]["03"]["grid"]["rows"], len(list(m.blocks())), "grid" in m.state),
+          (None, True, (6900, 8400, 48, 52), 52, 12 * 13, False))
+
+    # ---- a cell so near the screen's left edge that its coordinate line is cut off (a numbered zone's first column):
+    # the popup of the battlefield's cell (7048, 8537), moved a cell to the left
+    cut = cv2.imread(os.path.join(PAGES, STAR("coord_7048_8537") + ".png"))
+    cut[:, :-41] = cut[:, 41:].copy()
+    MADE["coord_cut"] = cut
+    blank = cut.copy()
+    blank[int((193.3 + 6) * 2):int((193.3 + 30) * 2), :int((134.5 - 28) * 2)] = 0      # (nothing of the line is left)
+    MADE["coord_cut_blank"] = blank
+    def cut_cell(verified, y0=8535, page="coord_cut"):
+        m = MapFilm([page], zone="06")
+        m.x0, m.y0, m.cols, m.rows = 7047, y0, 60, 60
+        m.origin, m.verified = (sm.ORIGIN_TL[0] - 0.3, sm.ORIGIN_TL[1]), verified
+        return m.read_cell(1, 2) is not None, len(m.taps)
+    s.show("coord_cut")
+    check("a cell whose coordinate line is cut off by the screen's edge: not taken on a view that nothing bore out; taken on one that another cell's coordinates "
+          "bore out, when what is left of the line says the row and the end of the column; not with another row there, nor with nothing left to read",
+          (sm.read_coords(s.color, 134.5, 193.3, sheet), sm.read_chars(s.color, 134.5, 193.3, sheet)[-13:], cut_cell(False), cut_cell(True), cut_cell(True, 8534),
+           cut_cell(True, page="coord_cut_blank")),
+          (None, "8,y8537,z6966", (False, 2), (True, 1), (False, 2), (False, 2)))
     for page, want, what in ((STAR("dispatch_far"), (440, 100), "above 派遣舰队"), (STAR("coord_7048_8537"), (245, 420), "the map (a cell's popup)"),
                              (STAR("corner_tl"), (33, 821), "the map's <")):
         m = MapFilm([page])
