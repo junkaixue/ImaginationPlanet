@@ -535,6 +535,22 @@ single_find_map = {
     "ZDtRbOnPair": get_image_path("zone/dt_rb_on_pair.png"),    # "双人榜" while it is the open one
     "ZDtRbVisit": get_image_path("zone/dt_rb_visit.png"),       # "参观" of a row (0.92 on the podium's three)
     "ZDtVisitHome": get_image_path("zone/dt_visit_home.png"),   # "回家" of a map that is being visited
+    # 星际探险 as of the game's 8.0.0 (2026-12-30): a new map (fog, 探索), new pages
+    "ZZsBarShop": get_image_path("zone/zs_bar_shop.png"),        # 商店 of the map page's bottom bar (the page, at its fixed place)
+    "ZZsBack": get_image_path("zone/zs_back.png"),               # the bar's "<"
+    "ZZsZoneBattle": get_image_path("zone/zs_zone_battle.png"),  # 彼岸争夺战场, the zone's name over the map
+    "ZZsShopTitle": get_image_path("zone/zs_shop_title.png"),    # 星际商店
+    "ZZsSold": get_image_path("zone/zs_sold.png"),               # 已兑换, the stamp on a tile that is bought out for the day
+    "ZZsBuyTitle": get_image_path("zone/zs_buy_title.png"),      # 购买确认 of the shop
+    "ZZsMax": get_image_path("zone/zs_max.png"),                 # its 最大 (purple, or grey once the number is the most: told by colour)
+    "ZZsBuy": get_image_path("zone/zs_buy.png"),                 # its 购买
+    # the names on the six tiles of the shop's first two rows (the same picture on a tile that is bought out)
+    "ZZsItemFree": get_image_path("zone/zs_item_free.png"),      # 免费幻想币
+    "ZZsItemCoin50": get_image_path("zone/zs_item_coin50.png"),  # 幻想币x50
+    "ZZsItemCoin100": get_image_path("zone/zs_item_coin100.png"),# 幻想币x100
+    "ZZsItemSmall": get_image_path("zone/zs_item_small.png"),    # 小型舰队加速器x1
+    "ZZsItemMedium": get_image_path("zone/zs_item_medium.png"),  # 中型舰队加速器x1
+    "ZZsItemLarge": get_image_path("zone/zs_item_large.png"),    # 大型舰队加速器x1
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board
     "ZDtMainStone": get_image_path("zone/dt_main_stone.png"),   # "猫神符石", the label in the main page's top row (0.78 under a gift banner)

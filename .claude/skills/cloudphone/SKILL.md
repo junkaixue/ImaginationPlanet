@@ -105,6 +105,14 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- The new 星际探险 (the game's 8.0.0, 2026-12-30): the old map, its fortresses and its scripts' entries are gone
+  from jx's list (the user: "新的星际开始，之前的删掉"; fortress_fight.py and zone_explore.py stay, the fights and
+  the daily tasks are built on the latter). The map page: five fleets on top, the zone's name (彼岸争夺战场, the
+  one with our base; 彼岸01-06区 around it, reached by the round button at the bottom right), 探索度, the
+  actions (25/27, one back in about 38 min), a grid under fog, a zoom of 50/75/100%, and a bottom bar: <,
+  排行榜, 商店, 队伍, 记录. A tap on a dark cell: 迷雾 with its place and 探索 ("探明此处5x5范围迷雾" in the
+  battlefield; 3x3 in the other zones, the user says) -> 派遣舰队 (five cards) -> a card. 星际商店's 购买确认 is
+  the arena shop's dialog at the same place: told apart by the shop's title under it. Pages: `pics/mac/zone/pages/star/`.
 - Server maintenance and a new game version (jx 2026-12-30, 8.0.0): the notice 提示: 服务器维护中 (确定) lies over
   whatever page was open; over a visit of the dice run its 回家 shows through, and three tasks in a row waited
   30 min each "for the visit". `maintenance(gs)` knows the notice by its words at a fixed place; a task then
@@ -369,9 +377,10 @@ debugging on in the phone's 开发者选项.
   0:00 Beijing time before the day's things show (the user's word): 重启游戏 (restart_game.py)
   is a task of its own for that, not a part of this script. The draws come first (the user's
   order, "两种抽奖转盘先做": star, the two wheels of 超级幸运星, then box and gacha):
-  twenty-four steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
+  twenty-five steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
   challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
-  chat,fuel,stone`; the last one, 猫神符石, taps every button at its fixed place and uses the
+  chat,fuel,stone,starshop`; the last one, 星际商店, buys out the first two rows of the new 星际探险's
+  shop (2260 diamonds a day; six tiles at fixed places, 最大 seen grey before 购买); 猫神符石 before it taps every button at its fixed place and uses the
   capture only to tell the page and the tap's effect (`at_place`, `tap_to`: the user's rule of
   2026-12-29 for buttons that never move, to be followed in new code and where old code is
   touched; a check at a fixed place costs under 1 ms on the phone, a search of the whole capture

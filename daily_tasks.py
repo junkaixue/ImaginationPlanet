@@ -98,6 +98,11 @@ pages themselves are in pics/mac/zone/pages/daily/). The steps, in this order (-
             the level list -> 9级及以下 -> 确定, again and again: the dialog closes when stones were
             merged and stays as it is when none are left to merge, then its X. Then 切50次 is
             ticked and 切石头 tapped once: fifty new stones, for the next day's merging; 返回.
+    starshop 星际探险 (main page, bottom right; the map of the game's 8.0.0) -> 商店: 星际商店's first
+            two rows are bought out (the user's rule, 2026-12-30: "每天商店里最上面两排买光"). Six
+            tiles at fixed places: one that is not stamped 已兑换 -> 购买确认 -> 最大 -> 购买 ->
+            恭喜获得 (the first tile is 免费: no dialog). 2260 diamonds on a day that begins with
+            nothing bought (幻想币 x50 three times, x100 twice; the three 舰队加速器 10, 10 and 5 times).
 
 What a page shows decides what is done: a gift that reads 已领取, a day without 签到, a row that
 is not in turn, a board without thumbs are left alone, so a second run on the same day does
@@ -224,6 +229,22 @@ DT = {
     "rb_podium_dy": 330.0,              # the podium's 参观 lie less than this under the board's title, the list's more
     "rb_visit_dy": -16.0,               # a 参观 button, from the middle of its word
     "like_dy": -25.0,                   # the thumb, from the middle of 点赞
+    # 星际探险 of the game's 8.0.0 and its shop: fixed places
+    "zs_icon": (460.0, 715.0),          # the main page's 星际探险 (bottom right)
+    "zs_bar_shop": (231.5, 820.0),      # the map page's bottom bar: 商店 (where its picture is, and where it is tapped)
+    "zs_back": (33.0, 821.0),           # ... and its "<"
+    "zs_shop_title": (248.0, 143.0),    # 星际商店 (where its picture is)
+    "zs_shop_blank": (248.0, 855.0),    # under the shop's frame: closes it (点击空白处关闭)
+    "zs_tiles_x": (118.5, 249.5, 381.0),        # the shop's three columns ...
+    "zs_tiles_y": (242.5, 407.0),       # ... and its first two rows: where a tile's 已兑换 stamp is
+    "zs_tile_buy_dy": 73.5,             # a tile's price bar, under its stamp
+    "zs_item_dy": 28.0,                 # a tile's name, under its stamp (where its picture is)
+    "zs_bar": (44.0, 73.5, 4.0, 5.0),   # the price bar's own colour, beside the price: from the stamp's place, and half the box
+    "zs_gift_blank": (248.0, 620.0),    # under a gift's 点击任意处继续 (for a gift page whose hint is not found)
+    "zs_buy_title": (248.0, 309.5),     # 购买确认 (where its picture is)
+    "zs_max": (372.0, 468.5),           # its 最大 ...
+    "zs_max_half": (18.0, 9.0),         # ... and half the size of the box its colour is read in
+    "zs_buy": (248.5, 514.0),           # its 购买 (the button's middle)
     # 猫神符石: fixed places, all of them (the user's rule: nothing there moves)
     "stone_icon": (154.0, 142.0),       # the main page's top row: 猫神符石 ...
     "stone_label": (154.0, 168.5),      # ... and its label (where its picture is: a gift banner over the row hides it)
@@ -387,6 +408,11 @@ FUEL_HOURS = ("11:30 - 14:30", "18:30 - 20:30")     # when 燃料补给站's two
                                                     # as its cards say: the page decides, not this)
 BOARD_WAIT = 12             # seconds 双人榜's rows are given to stand still after the board or its tab opened
 FIXED_SLACK = 6.0           # px a picture may lie from its fixed place and still be the one that is checked there
+ZS_MAX_PURPLE = 40          # 最大 of the shop's 购买确认 can still be raised: its blue is this much over its green (purple: 124;
+                            # grey once the number is the most: 0)
+ZS_BAR_OPEN = 200           # the blue of a tile's price bar while the tile can be bought (255; 125 once it is bought out)
+ZS_TILES = ("ZZsItemFree", "ZZsItemCoin50", "ZZsItemCoin100", "ZZsItemSmall", "ZZsItemMedium", "ZZsItemLarge")  # row by row
+ZS_WAIT = 6.0               # seconds 购买确认, or the gift of a purchase, is given to come
 STONE_NINE_TH = 0.92        # the digit of the chosen level is a 9: 1.00; an 8 scores 0.85 there, a 6 0.77, a 5 0.74, a 7 0.51
 STONE_LIST_SETTLE = 0.5     # seconds an open list is left alone before its line is tapped (it comes in with a move)
 STONE_LIST_WAIT = 3.0       # seconds the level list is given to open after a tap on its head, and to close on a choice
@@ -410,7 +436,7 @@ ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设
 # (the draws first, the user's order, "两种抽奖转盘先做": 超级幸运星's two wheels, then 抽奖's two machines,
 # then the rest as it was)
 STEPS = ("star", "box", "gacha", "tv", "sign", "gift", "rank", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel", "stone")
+         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel", "stone", "starshop")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -433,7 +459,7 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 # save_debug's names that are kept in any case: what stopped a step cannot be looked at afterwards
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
-        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd", "stone_odd")
+        "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd", "stone_odd", "zs_odd")
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 
@@ -742,6 +768,12 @@ class DailyTasks(ArenaFight):
         if self.visible("ZContinueHint", gs):
             c = self.at("ZContinueHint", gs, MATCH_TH)
             self.click(c.x, c.y + CONTINUE_TAP_DY, 1.5, "点击任意处继续", force=True)
+            return True
+        if self.zs_buying(gs) or self.zs_shop(gs):
+            self.click(*DT["zs_shop_blank"], 1.5, "below 星际商店 (closes what is open there; nothing is bought)", force=True)
+            return True
+        if self.zs_map(gs):
+            self.click(*DT["zs_back"], 2.0, "< (星际探险)", force=True)
             return True
         if self.stone_dialog(gs):
             self.click(*DT["stone_x"], 1.5, "X (一键合成, left open)", force=True)
@@ -4084,6 +4116,171 @@ class DailyTasks(ArenaFight):
         self.mark("stone", True, day)
         log("猫神符石: 切石头 made, fifty at once")
         return True
+
+    # ------------------------------------------------------------------ 星际探险 (8.0.0): the shop
+    def zs_map(self, gs):
+        """The 星际探险 map page with nothing on it: 商店 of its bottom bar at its place, as bright
+        as its picture (a popup over the map dims the bar)."""
+        c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
+        return c is not None and self.brightness("ZZsBarShop", gs, c) >= BRIGHT
+
+    def zs_shop(self, gs):
+        """星际商店 with nothing on it: its title at its place, as bright as its picture."""
+        c = self.at_place("ZZsShopTitle", gs, DT["zs_shop_title"])
+        return c is not None and self.brightness("ZZsShopTitle", gs, c) >= BRIGHT
+
+    def zs_buying(self, gs):
+        """星际商店's 购买确认 is open: its title at its place, over the shop's own title (dimmed:
+        the arena's shop has the same dialog at the same place, with another way out)."""
+        return (self.at_place("ZZsBuyTitle", gs, DT["zs_buy_title"]) is not None
+                and self.at_place("ZZsShopTitle", gs, DT["zs_shop_title"]) is not None)
+
+    def zs_sold(self, gs, x, y):
+        """The tile whose stamp would be at (x, y) is stamped 已兑换."""
+        return self.at_place("ZZsSold", gs, (x, y)) is not None
+
+    def zs_tile(self, color, gs, i):
+        """The shop's tile `i` (0 to 5, row by row): "sold" (bought out for the day: stamped
+        已兑换, or its price bar dark), "open" (its price bar bright and no stamp on it), None
+        when the tile's own name is not at its place: the shop sells something else there, or
+        something lies on the tile. Only a tile that this step knows by name is ever bought
+        (the shop is new: what stands in its rows may change)."""
+        x, y = DT["zs_tiles_x"][i % 3], DT["zs_tiles_y"][i // 3]
+        if self.at_place(ZS_TILES[i], gs, (x, y + DT["zs_item_dy"])) is None:
+            return None
+        dx, dy, hx, hy = DT["zs_bar"]
+        box = color[int((y + dy - hy) * self.sft):int((y + dy + hy) * self.sft),
+                    int((x + dx - hx) * self.sft):int((x + dx + hx) * self.sft)].astype(int)
+        bright = bool(box.size) and float(box[..., 2].mean()) >= ZS_BAR_OPEN
+        return "open" if bright and not self.zs_sold(gs, x, y) else "sold"
+
+    def zs_at_most(self, color, gs):
+        """购买确认's number is the most the day allows: its 最大 is at its place and grey, not
+        purple any more (the two look alike without their colour; a dialog that is still coming
+        in shows no 最大 there)."""
+        if self.at_place("ZZsMax", gs, DT["zs_max"]) is None:
+            return False
+        (x, y), (hx, hy) = DT["zs_max"], DT["zs_max_half"]
+        box = color[int((y - hy) * self.sft):int((y + hy) * self.sft),
+                    int((x - hx) * self.sft):int((x + hx) * self.sft)].astype(int)
+        return bool(box.size) and float((box[..., 2] - box[..., 1]).mean()) < ZS_MAX_PURPLE
+
+    def zs_gift(self, gs):
+        """A gift page is open: 恭喜获得, or its 点击任意处继续 alone."""
+        return self.visible("ZWbReward", gs) or self.visible("ZContinueHint", gs)
+
+    def zs_close_gift(self):
+        """The gift page is closed by a tap under its hint (under the page's middle when the hint
+        is not found); True when it is gone."""
+        for _ in range(4):
+            gs = self.look()[1]
+            if not self.zs_gift(gs):
+                return True
+            c = self.at("ZContinueHint", gs, MATCH_TH)
+            spot = DT["zs_gift_blank"] if c is None else (c.x, c.y + CONTINUE_TAP_DY)
+            self.click(spot[0], spot[1], 1.2, "点击任意处继续 (星际商店)", force=True)
+        return not self.zs_gift(self.look()[1])
+
+    def zs_buy_out(self, i, what):
+        """The shop's tile `i`: bought out for the day. "sold" when it was already, "bought"
+        when this run bought it out, "dry" in a dry run, None when it is not the tile this step
+        knows or its purchase did not go as it should (nothing is tapped blind: 购买 only on a
+        购买确认 whose 最大 is seen grey, which is the whole of what the day still sells)."""
+        end = time.monotonic() + BANNER_WAIT        # (a gift banner over the page: its tiles are read once it has passed)
+        while True:
+            color, gs = self.look()
+            state = self.zs_tile(color, gs, i) if self.zs_shop(gs) else None
+            if state is not None or time.monotonic() >= end or self.stop_requested:
+                break
+            pause(0.5)
+        if state is None:
+            log(f"星际商店: {what} is not read (the shop is not plain, or the tile's name is not the one this step buys): left alone")
+            return None
+        if state == "sold":
+            return "sold"
+        if self.dry_run:
+            log(f"[DRY] 星际商店: {what} is not bought out; it would be (最大, 购买)")
+            return "dry"
+        x, y = DT["zs_tiles_x"][i % 3], DT["zs_tiles_y"][i // 3]
+        self.click(x, y + DT["zs_tile_buy_dy"], 1.0, f"{what} (星际商店)", force=True)
+        end = time.monotonic() + BANNER_WAIT
+        while time.monotonic() < end:
+            color, gs = self.look()
+            if self.zs_gift(gs):            # (the tile that is 免费: its gift at once)
+                break
+            if self.zs_buying(gs):
+                time.sleep(CH_SETTLE)       # (the dialog comes in with a move: read once it stands)
+                color, gs = self.look()
+                for _ in range(3):
+                    if not self.zs_buying(gs) or self.zs_at_most(color, gs):
+                        break
+                    self.click(*DT["zs_max"], 0.8, "最大 (购买确认)", force=True)
+                    color, gs = self.look()
+                if not (self.zs_buying(gs) and self.zs_at_most(color, gs)):
+                    log(f"星际商店: {what}: 最大 is not seen taken in 购买确认: nothing is bought")
+                    return None
+                self.click(*DT["zs_buy"], 1.0, f"购买 ({what}, 最大)", force=True)
+                gift = time.monotonic() + REWARD_WAIT
+                while time.monotonic() < gift and not self.zs_gift(self.look()[1]):
+                    pause(0.4)
+                break
+            pause(0.4)
+        if not self.zs_close_gift():
+            log(f"星际商店: {what}: its gift page does not close")
+            return None
+        end = time.monotonic() + BANNER_WAIT
+        while time.monotonic() < end:
+            color, gs = self.look()
+            if self.zs_shop(gs) and self.zs_tile(color, gs, i) == "sold":
+                return "bought"
+            pause(0.5)
+        log(f"星际商店: {what} is not seen bought out after its purchase")
+        return None
+
+    def step_starshop(self):
+        """星际探险 -> 商店: the first two rows of 星际商店 are bought out for the day (the user's
+        rule). The tiles and the buttons are at fixed places; the captures tell the page, that
+        each tile is the one this step knows by name, which tiles are bought out already, and
+        that 最大 was taken before 购买."""
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        if not (self.tap_to(DT["zs_icon"], "星际探险", self.zs_map, frm=self.on_main, wait=PAGE_WAIT)
+                and self.tap_to(DT["zs_bar_shop"], "商店 (星际探险)", self.zs_shop, frm=self.zs_map)):
+            log("星际商店 did not open (the way: 星际探险, 商店)")
+            self.save_debug("zs_odd")
+            return False
+        states = []
+        for i in range(len(ZS_TILES)):
+            if self.stop_requested:
+                return False
+            states.append(self.zs_buy_out(i, f"row {i // 3 + 1}, tile {i % 3 + 1}"))
+            if states[-1] is None:
+                self.save_debug("zs_odd")
+                if not self.zs_shop(self.look()[1]) and not self.go_shop_back():
+                    break
+        if not self.dry_run:
+            log(f"星际商店: of the first two rows' six tiles {states.count('bought')} bought out in this run, "
+                f"{states.count('sold')} were already" + (f", {states.count(None)} not" if None in states else ""))
+        return len(states) == 6 and None not in states
+
+    def go_shop_back(self):
+        """Back to the plain 星际商店 from what a purchase left on it (a gift page, its dialog): the
+        gift is closed; a tap under the shop closes the dialog, and the shop too, which is
+        opened again."""
+        for _ in range(3):
+            gs = self.look()[1]
+            if self.zs_shop(gs):
+                return True
+            if self.zs_gift(gs):
+                self.zs_close_gift()
+            elif self.zs_map(gs):
+                self.click(*DT["zs_bar_shop"], 1.5, "商店 (星际探险)", force=True)
+            elif self.zs_buying(gs):
+                self.click(*DT["zs_shop_blank"], 1.5, "below 星际商店 (closes 购买确认; nothing is bought)", force=True)
+            else:
+                pause(1.0)
+        return self.zs_shop(self.look()[1])
 
     def one_step(self, name):
         """The step `name`; True when it did what the day asks of it (or had nothing to do)."""

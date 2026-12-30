@@ -812,6 +812,58 @@ if have("title_v8", "chess_offer"):
     check("... a run that meets it over the main page closes it and is on the main page", (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(425, 285)]))
     world_boss.GAME_WAIT = wait
 
+# ---- 星际探险 of the game's 8.0.0: its shop's first two rows are bought out (fixed places; pages in ../star)
+STAR = lambda name: os.path.join("..", "star", name)
+if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_battle", "shop", "shop_buy", "shop_buy_max", "shop_reward", "shop_sold", "fog_popup")):
+    tiles = [(x, y) for y in dt.DT["zs_tiles_y"] for x in dt.DT["zs_tiles_x"]]
+    reads = {}
+    for name in ("map_battle", "fog_popup", "shop", "shop_sold", "shop_buy", "shop_buy_max", "shop_reward"):
+        gs = s.show(STAR(name))
+        reads[name] = (s.zs_map(gs), s.zs_shop(gs), s.zs_buying(gs), s.zs_at_most(s.color, gs))
+    check("the new 星际探险's pages by their pictures at fixed places: (the plain map, the plain shop, 购买确认, its 最大 grey)",
+          (reads["map_battle"][:3], reads["fog_popup"][:3], reads["shop"][:3], reads["shop_sold"][:3], reads["shop_buy"], reads["shop_buy_max"], reads["shop_reward"][:3],
+           [s.zs_map(s.show(p)) or s.zs_shop(s.gray) or s.zs_buying(s.gray) for p in (MAIN, "stone", "ad_package")]),
+          ((True, False, False), (False, False, False), (False, True, False), (False, True, False), (False, False, True, False), (False, False, True, True),
+           (False, False, False), [False, False, False]))
+    check("the tiles that are bought out for the day are told by their 已兑换 stamp: three are left on the one page, none on the other",
+          ([s.zs_sold(s.show(STAR("shop")), x, y) for x, y in tiles], [s.zs_sold(s.show(STAR("shop_sold")), x, y) for x, y in tiles]),
+          ([True, False, False, True, True, False], [True] * 6))
+    odd = cv2.imread(os.path.join(PAGES, STAR("shop") + ".png"))
+    x, y = int(tiles[1][0] * 2), int((tiles[1][1] + dt.DT["zs_item_dy"]) * 2)
+    odd[y - 20:y + 20, x - 80:x + 80] = odd[y + 30:y + 70, x - 80:x + 80]      # (the second tile's name gone: another item there)
+    MADE["shop_other"] = odd
+    banner = cv2.imread(os.path.join(PAGES, STAR("shop_sold") + ".png"))
+    banner[440:500, 100:900] = 200          # (a gift banner over the first row's stamps)
+    MADE["shop_banner"] = banner
+    states = lambda page: (s.show(page), [s.zs_tile(s.color, s.gray, i) for i in range(6)])[1]
+    check("a tile's state: sold by its stamp or by its dark price bar (a banner over the stamps changes nothing), open by its bright bar; "
+          "a tile whose name is not the one this step knows is neither",
+          (states(STAR("shop")), states(STAR("shop_sold")), states("shop_banner"), states("shop_other")),
+          (["sold", "open", "open", "sold", "sold", "open"], ["sold"] * 6, ["sold"] * 6, ["sold", None, "open", "sold", "sold", "open"]))
+    wait, dt.BANNER_WAIT = dt.BANNER_WAIT, 0.3
+    f = Film([MAIN], on_tap=[STAR("map_battle")], then=[["shop_other"]])
+    got = f.step_starshop()
+    check("... and is never tapped: the step says so and is not done", (got, (250, 316) in [(round(x), round(y)) for x, y, _ in f.taps]), (False, False))
+    dt.BANNER_WAIT = wait
+    f = Film([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("shop_sold")]])
+    check("星际商店 with its first two rows bought out: the way in (星际探险, 商店) and nothing else is tapped",
+          (f.step_starshop(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(460, 715), (232, 820)]))
+    f = Film([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("shop")], [STAR("shop_buy")], [STAR("shop_buy_max")], [STAR("shop_reward")], [STAR("shop_sold")]])
+    got = f.step_starshop()
+    taps = [(round(x), round(y)) for x, y, _ in f.taps]
+    check("... a tile that is not: its price bar, 最大 (seen taken: grey), 购买, the gift closed, and the tile is seen stamped",
+          (got, taps[:5], len(taps)), (True, [(460, 715), (232, 820), (250, 316), (372, 468), (248, 514)], 6))
+    f = Film([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("shop")], [STAR("shop_buy")], [STAR("shop_buy")], [STAR("shop_buy")], [STAR("shop_buy")]])
+    got = f.step_starshop()
+    check("... 购买 is not tapped while 最大 is not seen taken", (got, (248, 514) in [(round(x), round(y)) for x, y, _ in f.taps]), (False, False))
+    f = Film([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("shop")]])
+    f.dry_run = True
+    check("... a dry run buys nothing", (f.step_starshop(), len(f.taps)), (True, 2))
+    for page, want, what in ((STAR("map_battle"), (33, 821), "the map's <"), (STAR("shop"), (248, 855), "under the shop"),
+                             (STAR("shop_buy"), (248, 855), "under the shop (购买确认 open: never its 购买)")):
+        got = home_tap(s, page)
+        check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
