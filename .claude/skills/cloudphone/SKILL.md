@@ -105,6 +105,14 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- Server maintenance and a new game version (jx 2026-12-30, 8.0.0): the notice 提示: 服务器维护中 (确定) lies over
+  whatever page was open; over a visit of the dice run its 回家 shows through, and three tasks in a row waited
+  30 min each "for the visit". `maintenance(gs)` knows the notice by its words at a fixed place; a task then
+  starts the game anew once (`relaunch`: restart_game.py as a process of its own) and goes on when the main
+  page comes, else ends; 重启游戏 restarts at once. The version brought a new title screen (`ZStartGame8`: the
+  old 开始游戏 picture scores 0.16 on it) and an offer after the login, 棋子招募好礼 (`ZChessOffer`, left by its X,
+  never its 购买): both are in `LOGIN_PAGES`, the offer also among the way home's events. The main page itself
+  did not change. After any game update: look at the title screen and the pages after 开始游戏 first.
 - The 特惠礼包 offer (jx 2026-12-30; the user: "after 12am restart, in a couple of min, ads comes can block
   dice run"): a page of its own (three prices and 我全都要 in 点券, a countdown, no X) that the game puts over
   the dice board within a minute or two of a dice run's start (38 s after the press that night), once or

@@ -79,6 +79,11 @@ class GameRestart(WorldBoss):
         while not self.stop_requested:
             self.invalidate_shot()
             gs = self.shot()[1]
+            if self.maintenance(gs):
+                log("服务器维护中 is on the screen: the game as it stands is dead, nothing of the user's is cut by ending it")
+                if self.dice_under(gs) and not self.dry_run:
+                    self.owe_dice()         # (a dice run was on when it came: started again on the new game)
+                return True
             if self.visiting(gs):
                 why, wait = "a visit is still on", 5.0
                 if self.visible("ZAutoThrowing", gs) and not self.visible("ZMoreDice", gs) and not self.dry_run:
@@ -126,6 +131,10 @@ class GameRestart(WorldBoss):
                     time.sleep(2)
                     continue
             try:
+                self.invalidate_shot()
+                if self.maintenance(self.shot()[1]):
+                    log("服务器维护中: the new game shows the server's notice too; the maintenance is not over")
+                    return False
                 self.login_due = time.monotonic() + min(START_FIRST, max(1.0, end - time.monotonic()))
                 if self.pass_login():
                     return True

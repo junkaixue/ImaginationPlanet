@@ -56,6 +56,8 @@ pages/circleboss/):
 import json
 import os
 import signal
+import subprocess
+import sys
 import tempfile
 import time
 
@@ -77,6 +79,8 @@ WB = {
                                         # that go by it while something covers its words:
     "guess_dx": 50.0,                   # 骇客任务's two choices, this far left and right of it (running.py's guess)
     "package_dy": 100.0,                # a spot beside 特惠礼包, this far under it (running.py's way out of PKG)
+    "maintenance": (248.0, 409.5),      # 服务器维护中, the words of the server's notice (their fixed place)
+    "chess_x": (205.5, -87.0),          # the X of the 棋子招募 offer, from the middle of its title
     "offer_line": (242.0, 189.5),       # the 特惠礼包 offer page: where its "只能进行一次购买！" is ...
     "offer_blank": (246.0, 842.0),      # ... and a blank spot under its prices (the lowest, 我全都要, ends at 735)
     "zone_back_dx": -28.0, "zone_back_dy": 789.3,   # "<" of the 星际探险 map, from its ZBase icon
@@ -98,6 +102,9 @@ SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its pic
 BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
 CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
+MAINT_TH = 0.9              # the server's maintenance notice, its words at their place (0.53 at most on other pages)
+RELAUNCH_TIMEOUT = 600      # seconds restart_game.py is given when a run starts the game anew for that notice: more
+                            # than its own limits together (the start 300, a login begun at their end 120, the dice 60)
 OFFER_TH = 0.9              # the offer page's line of words, at its place (1.0 there; 0.33 at most on other pages)
 OFFER_WHAT = "beside the 特惠礼包 offer (the blank under its prices: nothing is bought)"
 DICE_GUARD = 600            # seconds a dice run that was just started is looked at, on a day whose 特惠礼包 offer was
@@ -211,6 +218,7 @@ def set_dice_mark(owed):
 
 class WorldBoss(ZoneExplore):
     faint_since = None              # (settled_faint: since when the looks show the dice button faint)
+    down = relaunched = False       # (服务器维护中 is on the screen; the game was started anew for it: once a run)
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
     # (also for a subclass with an __init__ of its own, arena_fight.ArenaFight: step_home and
@@ -360,6 +368,60 @@ class WorldBoss(ZoneExplore):
         costs the rest of it, and its dice run is the user's."""
         return self.visible("ZWbHome", gs) and not self.in_fight(gs) and not self.visible("ZWbPlay", gs)
 
+    def maintenance(self, gs):
+        """提示: 服务器维护中 is on the capture `gs`: the server's notice, over whatever page was open
+        when the maintenance began (jx 2026-12-30 11:01: over a visit of the dice run, whose 回家
+        shows through it: three tasks in a row waited their 30 minutes for "the visit" to end).
+        The game as it stands is dead: nothing under the notice is the user's to wait for."""
+        return fixed_places.picture_at("ZMaintenance", gs, WB["maintenance"], MAINT_TH) is not None
+
+    def dice_under(self, gs):
+        """The page under the maintenance notice shows that a dice run was on when it came: a
+        visit's 回家 (only a dice run goes on visits) or 自动投掷中; both show through the notice.
+        Only then is a dice run started again on the new game: one that the user had off stays
+        off."""
+        return self.visible("ZWbHome", gs) or self.visible("ZAutoThrowing", gs)
+
+    def relaunch(self):
+        """The maintenance notice is on the screen: only a game that is started anew tells whether
+        the maintenance is over. restart_game.py is run for that, once a run and as a process
+        of its own (it knows the game's start and its login pages); True when the new game's
+        main page came, and the run goes on from there with nothing kept of the old game's
+        board. A stop is passed on to it. Not in a dry run."""
+        if self.relaunched or self.dry_run or self.stop_requested:
+            return False
+        self.relaunched = True
+        log("服务器维护中: the game is started anew once (restart_game.py), to see whether the maintenance is over")
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restart_game.py")
+        code = None
+        try:
+            child = subprocess.Popen([sys.executable, script, "--adb", current_device().serial],
+                                     env=dict(os.environ, IP_SLOT_NEXT="daily_tasks.py"))    # (the dice run: this run's)
+            end, told = time.monotonic() + RELAUNCH_TIMEOUT, False
+            while code is None:
+                try:
+                    code = child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    if (self.stop_requested or time.monotonic() >= end) and not told:
+                        child.terminate()   # (its own stop: it ends after the step in hand, as this run does)
+                        told, end = True, time.monotonic() + 60
+                    elif told and time.monotonic() >= end:
+                        child.kill()
+        except (OSError, AttributeError) as e:
+            log(f"The game could not be started anew ({type(e).__name__}: {e})")
+            return False
+        self.invalidate_shot()
+        self.ground = self.game_seen = self.game_kind = self.faint_since = None     # (the old game's board is gone)
+        self.run_ended_here = False
+        if self.stop_requested:
+            return False
+        if code != 0 and not self.plain_main(self.shot()[1]):
+            log("服务器维护中: the new game did not come to its main page (the maintenance is not over, or the game "
+                "wants an update): nothing is done in this run")
+            return False
+        self.down = False
+        return True
+
     def main_page(self):
         """Get to the game's main page with the dice at rest: from the main page itself (a dice
         popup closed, a dice run stopped: a tap ends it), from the 星际探险 map or a fortress
@@ -369,6 +431,13 @@ class WorldBoss(ZoneExplore):
         while steps < MAIN_PAGE_STEPS:
             self.invalidate_shot()
             gs = self.shot()[1]
+            if self.maintenance(gs):
+                if not self.down:
+                    log("服务器维护中: the server's maintenance notice is on the screen; the game as it stands is dead")
+                if self.dice_under(gs) and not self.dry_run:
+                    self.owe_dice()         # (a dice run was on when it came: started again on the new game)
+                self.down = True
+                return False
             if self.visiting(gs):
                 log("The dice run is visiting another planet: nothing is tapped there (a visit is not ended early)")
                 self.visit_seen = True
@@ -449,11 +518,14 @@ class WorldBoss(ZoneExplore):
                 log("The dice run was ended by the run before this one and is still off: started again after this one")
                 self.dice_was_on = True
         while True:
-            self.visit_seen = False
+            self.visit_seen = self.down = False
             if self.main_page():
                 return True
-            if not (self.visit_seen and self.wait_visit()):
-                return False                # (else: the main page is back, a dice run on it is ended next)
+            if not self.down and self.visit_seen and self.wait_visit():
+                continue                    # (the main page is back, a dice run on it is ended next)
+            if self.down and self.relaunch():
+                continue                    # (the maintenance is over: the new game's main page)
+            return False
 
     def owe_dice(self):
         """The user's dice run was on and is off through this run (or will be, with its visit):
@@ -493,6 +565,12 @@ class WorldBoss(ZoneExplore):
         while time.monotonic() < end:
             self.invalidate_shot()
             gs = self.shot()[1]
+            if self.maintenance(gs):
+                log("服务器维护中 came up over the visit: the game as it stands is dead, the visit is not waited for")
+                if not self.dry_run:
+                    self.owe_dice()         # (a visit: the dice run was on)
+                self.down = True
+                return False
             if self.visiting(gs):
                 self.ground = "visit"
                 if self.visible("ZAutoThrowing", gs):
@@ -596,6 +674,11 @@ class WorldBoss(ZoneExplore):
         # by its line of words at its fixed place; left by a tap on the blank under the prices
         if fixed_places.picture_at("ZAdPackage", gs, WB["offer_line"], OFFER_TH) is not None:
             return [Point(*WB["offer_blank"])], OFFER_WHAT
+        # the 棋子招募 offer of the game's 8.0.0 (购买 for 点券, a countdown): a popup over the main page after the
+        # login, maybe later too; left by its X, which is this far from its title
+        c = get_center_with_path(single_find_map["ZChessOffer"], gs, OFFER_TH)
+        if c is not None:
+            return [Point(c.x + WB["chess_x"][0], c.y + WB["chess_x"][1])], "the X of the 棋子招募 offer (nothing is bought)"
         if self.visible("ZRunGuess", gs, RUN_TH):
             return ([Point(dice.x - WB["guess_dx"], dice.y), Point(dice.x + WB["guess_dx"], dice.y)],
                     "骇客任务 (猜引力签): beside the dice button")
@@ -828,7 +911,12 @@ class WorldBoss(ZoneExplore):
         did not open."""
         self.status = 1
         if not self.reach_main():
-            if self.visit_seen:
+            if self.down:
+                # (as with a visit that stays: no failure for the supervisor to try again a minute later, each
+                # try would end the game and start it once more)
+                log("服务器维护中: the boss is not fought in this run")
+                self.status = 0
+            elif self.visit_seen:
                 # (no failure, and not to be tried again a minute later by the supervisor: that would be
                 # one wait after the other for as long as the visit stays, with the slot's next tasks held)
                 log("The dice run's visit is still on: the boss is not fought in this run (the visit is not ended early)")

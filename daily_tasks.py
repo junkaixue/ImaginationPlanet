@@ -972,6 +972,8 @@ class DailyTasks(ArenaFight):
         to be over), or False."""
         for _ in range(3):
             if not self.reach_main():
+                if self.down:
+                    log("服务器维护中: the step cannot be done (the game's server is under maintenance)")
                 return False
             self.inside = True              # (from here on pages of ours may be open)
             if self.on_main(self.look()[1]):

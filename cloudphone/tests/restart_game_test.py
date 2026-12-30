@@ -56,8 +56,14 @@ class Restart(rg.GameRestart):
         self.looks += 1
         return None, self.pages.pop(0) if len(self.pages) > 1 else self.pages[0]
 
+    def maintenance(self, gs):
+        return gs in ("down", "down_rest")  # (the server's maintenance notice: over a visit, over the main page at rest)
+
+    def dice_under(self, gs):
+        return gs == "down"
+
     def visiting(self, gs):
-        return gs in ("visit", "visit_auto")    # ("visit_auto": a visit with 自动投掷中 on it)
+        return gs in ("visit", "visit_auto", "down")    # ("visit_auto": a visit with 自动投掷中 on it)
 
     def visible(self, key, gs, th=None):
         return {"ZAutoThrowing": gs in ("auto", "visit_auto"), "ZMoreDice": False, "ZWbPlay": gs in ("auto", "rest"),
@@ -103,6 +109,8 @@ check("a dice run that does not stop: the game is not ended; exit 1", (status, c
 check("a visit that does not end: the game is not ended; exit 1", run(["visit"]), (1, [], 0))
 check("a dry run stops no dice run and ends no game", run(["auto"], dry=True), (0, [], 0))
 check("a dry run on a page at rest ends no game", run(["rest"], dry=True), (0, [], 0))
+check("the server's maintenance notice over a visit: the game is ended and started at once (there is no visit to wait for)",
+      run(["down", "rest"]), (0, [END, START], 0))
 check("the game is not started when ending it did not get through (adb); exit 1", run(["rest"], fail="force-stop"), (1, [END], 0))
 def dice(pages, dry=False, fail=None):
     """(a dice run was kept as owed, it was started again by this script's own end, the mark was
@@ -126,6 +134,9 @@ MARK[0] = True
 check("... a dice run that the slot's task before this one left to be started: taken over, and started after the restart",
       dice(["rest"]), (True, True, True, True))
 MARK[0] = False
+check("... the maintenance notice over a visit: the dice run was on, and is started again on the new game; over a page at rest nothing is owed",
+      (dice(["down", "rest"])[:2], dice(["down_rest", "rest"])[:2]), ((True, True), (False, False)))
+check("... a new game that shows the notice too: the maintenance is not over, exit 1 at once", run(["down", "down_rest"])[0], 1)
 check("... a dry run owes nothing", dice(["auto"], dry=True)[:2], (False, False))
 print("FAILED: " + "; ".join(fails) if fails else "all passed", flush=True)
 sys.exit(1 if fails else 0)

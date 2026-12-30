@@ -256,6 +256,8 @@ single_find_map = {
     # the way in after the game was started anew (see zone_explore.LOGIN_PAGES)
     "ZLoginNotice": get_image_path("zone/login_notice.png"),    # the title 公告 of the notice over the title screen
     "ZStartGame": get_image_path("zone/start_game.png"),        # the title screen's 开始游戏
+    "ZStartGame8": get_image_path("zone/start_game_v8.png"),    # ... as of the game's 8.0.0 (2026-12-30): a new title screen
+    "ZChessOffer": get_image_path("zone/chess_offer.png"),      # 棋子招募, the title of an offer (好礼, 购买 for 点券) that comes after the login
     "ZEventBanner": get_image_path("zone/event_banner.png"),    # 立即前往>> of the event banner over the main screen
     # factory page
     "ZFactoryPage": get_image_path("zone/factory_page.png"),
@@ -533,6 +535,7 @@ single_find_map = {
     "ZDtRbOnPair": get_image_path("zone/dt_rb_on_pair.png"),    # "双人榜" while it is the open one
     "ZDtRbVisit": get_image_path("zone/dt_rb_visit.png"),       # "参观" of a row (0.92 on the podium's three)
     "ZDtVisitHome": get_image_path("zone/dt_visit_home.png"),   # "回家" of a map that is being visited
+    "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board
     "ZDtMainStone": get_image_path("zone/dt_main_stone.png"),   # "猫神符石", the label in the main page's top row (0.78 under a gift banner)
     "ZDtStoneCut": get_image_path("zone/dt_stone_cut.png"),     # "切石头" of 猫神符石: the page, at its fixed place

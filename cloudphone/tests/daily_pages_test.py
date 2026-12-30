@@ -747,6 +747,47 @@ if have("ad_package"):
     world_boss.DICE_GUARD, world_boss.GAME_WAIT = guard, wait
     OFFER[0] = True
 
+# ---- 服务器维护中: the server's notice over a visit of the dice run is no visit to wait for
+if have("maintenance_visit"):
+    gs = s.show("maintenance_visit")
+    check("the maintenance notice is known by its words at their place (回家 of the visit under it shows through); no other page has them",
+          (s.maintenance(gs), s.visiting(gs), [s.maintenance(s.show(p)) for p in (MAIN, VISIT, "ad_package")]), (True, True, [False, False, False]))
+    f = Film(["maintenance_visit"])
+    f.relaunch = lambda: False              # (no game is started in a check)
+    check("a run that meets it waits for no visit: it ends at once, without a tap; the dice run that was on under the notice (a visit) is owed",
+          (f.reach_main(), f.naps, f.taps, f.holds, f.down, f.dice_was_on), (False, 0, [], [], True, True))
+    f = Film(["maintenance_visit"])
+    def up():
+        f.pages = [MAIN]
+        f.invalidate_shot()
+        return True
+    f.relaunch = up
+    check("... with the game started anew and its main page there, the run goes on", (f.reach_main(), f.taps), (True, []))
+    f = Film([VISIT, "maintenance_visit"])
+    check("... a notice that comes up while a visit is waited for ends the wait", (f.wait_visit(), f.down, f.taps), (False, True, []))
+    f = Film(["maintenance_visit"])
+    f.dry_run = True
+    check("... a dry run starts no game", (f.relaunch(), f.relaunched), (False, False))
+
+# ---- the game's 8.0.0 (2026-12-30): a new title screen, and an offer over the main page after the login
+if have("title_v8", "chess_offer"):
+    gs = s.show("title_v8")
+    start = [dt.Point(c.x + dx, c.y + dy) for key, th, (dx, dy), _ in zone_explore.LOGIN_PAGES
+             for c in [zone_explore.get_center_with_path(dt.single_find_map[key], gs, th)] if c is not None]
+    check("the new title screen: 开始游戏 is found by its new picture (the old one is not on it), and nothing else of the login pages",
+          (near(start, 248, 661, 2), zone_explore.get_center_with_path(dt.single_find_map["ZStartGame"], gs, 0.8)), (True, None))
+    gs = s.show("chess_offer")
+    spots_ = [(round(c.x + dx), round(c.y + dy), what) for key, th, (dx, dy), what in zone_explore.LOGIN_PAGES
+              for c in [zone_explore.get_center_with_path(dt.single_find_map[key], gs, th)] if c is not None]
+    event = s.board_event(gs)
+    check("the 棋子招募 offer over the main page: the login's way and the way home both leave it by its X (never 购买, which is at (248, 566))",
+          (spots_, event is not None and [(round(p.x), round(p.y)) for p in event[0]]),
+          ([(425, 285, "the X of the 棋子招募 offer (nothing is bought)")], [(425, 285)]))
+    wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
+    f = Film(["chess_offer"], on_tap=[MAIN])
+    check("... a run that meets it over the main page closes it and is on the main page", (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(425, 285)]))
+    world_boss.GAME_WAIT = wait
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
@@ -892,7 +933,7 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
     if f.board_event(f.shot()[1]) is not None:
         found.append(name)
 check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer page, which is one",
-      found, [os.path.join("..", "daily", "ad_package")] if have("ad_package") else [])
+      found, [os.path.join("..", "daily", n) for n in ("ad_package", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))])
 
 # the dice run that is owed goes from one process to the next by a mark
 os.environ["IP_SLOT_NEXT"] = "boss_fight.py"

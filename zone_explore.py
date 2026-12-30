@@ -165,7 +165,10 @@ ELSEWHERE_POLL = 30            # seconds of that pause
 # gone when the tap arrives; its pictures change, its line 立即前往>> does not (0.98 on three).
 LOGIN_PAGES = (("ZLoginNotice", 0.9, (0, 711), "below the notice (公告) to close it"),
                ("ZStartGame", 0.8, (0, 0), "开始游戏"),
-               ("ZEventBanner", 0.9, (-48, 67), "below the event banner to close it"))
+               ("ZStartGame8", 0.8, (0, 0), "开始游戏"),     # (8.0.0, 2026-12-30: the old picture scores 0.16 on it)
+               ("ZEventBanner", 0.9, (-48, 67), "below the event banner to close it"),
+               # (8.0.0: an offer over the main screen after the banner, 购买 for 点券; its X is this far from its title)
+               ("ZChessOffer", 0.9, (205.5, -87), "the X of the 棋子招募 offer (nothing is bought)"))
 LOGIN_TIMEOUT = 120            # seconds for all of it
 LOGIN_FIRST = 30               # seconds the first of these pages is waited for after that 确定
 # Monitor mode: stay in the dice run ("自动投掷中") and switch to 星际探险 once the dice run out
