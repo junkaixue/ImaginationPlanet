@@ -989,8 +989,8 @@ class StarMap(DailyTasks):
 
     def bear_out(self, color, skip=()):
         """The view is borne out by the coordinates of a cell under fog in sight whose line fits
-        on the screen (its popup is closed again). True when the view is known for sure now
-        (also when it was put right by them); False when no such cell gave its coordinates.
+        on the screen (its popup is closed again). True when the view is as it was believed,
+        "moved" when it was put right by them; False when no such cell gave its coordinates.
         `skip`: cells that are not asked."""
         other = (self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip)
                  or self.fog_in_sight(color, line=True, skip=lambda c, r: (c, r) in skip, anywhere=True))
@@ -999,8 +999,9 @@ class StarMap(DailyTasks):
         at = self.read_cell(*other)
         if at is None or at == "blank":
             return False
-        if at != "moved":
-            self.close_cell_popup(*at)
+        if at == "moved":
+            return "moved"                  # (true as well: the view is known now, but it was not the one believed)
+        self.close_cell_popup(*at)
         return True
 
     def in_place(self, col, row):
@@ -1057,10 +1058,11 @@ class StarMap(DailyTasks):
                 # right. The view is borne out by a cell outside the block: its own cells are the doubtful ones)
                 if self.verified:
                     return "stuck"
-                if not self.bear_out(seen[0], tried | block):
+                held = self.bear_out(seen[0], tried | block)
+                if not held:
                     return "unsure"
-                if self.verified and max(abs(a - b) for a, b in zip(self.origin, seen_at)) < CELL / 2:
-                    return "stuck"
+                if held is True and max(abs(a - b) for a, b in zip(self.origin, seen_at)) < CELL / 2:
+                    return "stuck"          # (the cells were the ones meant: the view was as believed, and did not move)
                 log(f"The block around {name}: the view was put right by another cell; its cells are tried again (try {attempt + 1})")
                 tried = set()
                 continue
@@ -1072,18 +1074,21 @@ class StarMap(DailyTasks):
                     return "unsure"
                 # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
                 # edge: a cell under fog elsewhere in sight says whether the view is where it is believed to be)
-                if not self.bear_out(seen[0], tried):
+                held = self.bear_out(seen[0], tried)
+                if not held:
                     return "unsure"
                 off = max(abs(a - b) for a, b in zip(self.origin, seen_at))
-                if off >= CELL / 2:
-                    tried = set()           # (the view was put right: what was tapped before was another cell)
+                if held == "moved" or off >= CELL / 2:
+                    # (the view was another one, or the game moved the map for the asked cell's popup: what was
+                    # tapped before was another cell, and the block is brought into place again)
+                    tried = set()
                     log(f"The block around {name}: the view was put right by another cell, by ({self.origin[0] - seen_at[0]:+.1f}, "
                         f"{self.origin[1] - seen_at[1]:+.1f}) px (try {attempt + 1})")
                 else:
                     # (borne out, to a part of a cell: the block is looked at as the view stands, with no drag
                     # between; a correction of a pixel is no new view)
                     log(f"The block around {name}: the view was borne out by another cell (try {attempt + 1})")
-                stay = True
+                    stay = True
                 continue
             c, r = cells[0]
             at = self.read_cell(c, r)       # (what came of it is in the log: no 探索, not read, the view put right)
