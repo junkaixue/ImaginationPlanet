@@ -113,6 +113,8 @@ GALAXY_TH = 0.93            # a zone's number in its label on the galaxy's page 
                             # number scores 0.85 at the most there)
 LABEL_DIGIT = (59, 76)      # ... the columns of the label's picture that hold the number's second digit
 ISLAND_DY = 38.0            # a zone's island on the galaxy's page, under its label
+ASK_PARTS = ((123, 181), (450, 489))    # the columns of the prompt's picture that hold its price (150) and its number (×5) ...
+ASK_EXACT = 0.97            # ... each has to be the picture's own to this score before 确定 is tapped (another digit: far below)
 HALF_TH = 0.85              # the left half of 探索 (the other half under a button of the page's right side)
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
@@ -125,6 +127,8 @@ SM = {
     "zone_sub": (72.0, 106.0),          # 彼岸0 of another zone's title, 彼岸0N区 (where its picture is) ...
     "zone_digit": (93.0, 97.0, 104.5, 115.0),   # ... and the box of the N after it: x1, y1, x2, y2
     "galaxy_title": (210.25, 106.5),    # 彼岸星河, the title of the galaxy's page (where its picture is)
+    "buy_ask": (244.0, 410.0),          # 是否花费150幻想币购买星际指令×5? (where its picture is) ...
+    "buy_ok": (353.0, 551.0), "buy_cancel": (143.0, 551.0),     # ... and that prompt's 确定 and 取消
     "dice_count": (215.0, 810.0, 310.0, 828.0), # the main page: the count of dice under the dice button ("3/1678") ...
     "dice_mult": (194.0, 638.0, 223.0, 659.0),  # ... and the multiplier that is set, over 倍数 (read only: never tapped)
     "zoom50": (170.0, 740.0),           # the zoom's 50% (its picture while it is the chosen one; where it is tapped)
@@ -283,6 +287,7 @@ class StarMap(DailyTasks):
         self.misses = 0                     # rounds in which the zone's grid could not be measured
         self.plain_color = self.plain_origin = None     # the last capture of the plain map, and the view's origin then
         self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
+        self.buys = 0                       # times this run bought five 星际指令 for 150 幻想币
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
 
     def set_zone(self, zone):
@@ -469,6 +474,9 @@ class StarMap(DailyTasks):
         if self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
             self.click(*SM["list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
             return True
+        if self.buy_ask(gs):
+            self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought on the way home)", force=True)
+            return True
         if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
             # (a cell's popup, known by its 探索; another thing over the map, a prompt of the game's, gets no tap)
             at = self.popup_cell(gs)
@@ -652,16 +660,19 @@ class StarMap(DailyTasks):
 
     def popup_cell(self, gs):
         """Where the cell is whose popup is open (by its 探索, 83.5 px right of it), or None. A
-        探索 under the buttons at the page's right side is known by its left half."""
+        探索 under the buttons at the page's right side is known by its left half. Only a popup
+        that is the top thing on the page: under a prompt of the game's its 探索 is dimmed, and
+        a tap meant to close the popup would go into the prompt."""
         c = self.at("ZZsExplore", gs, LABEL_TH)
         if c is not None:
-            return c.x - SM["explore"][0], c.y - SM["explore"][1]
+            return (c.x - SM["explore"][0], c.y - SM["explore"][1]) if self.brightness("ZZsExplore", gs, c) >= BRIGHT else None
         picture = fixed_picture("ZZsExplore")
         half = picture[:, :picture.shape[1] // 2]
         x1 = int((SIDE_X - 40) * self.sft)
         res = cv2.matchTemplate(gs[:, x1:], half, cv2.TM_CCOEFF_NORMED)
         _, score, _, loc = cv2.minMaxLoc(res)
-        if score < HALF_TH:
+        patch = gs[loc[1]:loc[1] + half.shape[0], x1 + loc[0]:x1 + loc[0] + half.shape[1]]
+        if score < HALF_TH or float(patch.mean()) / max(1.0, float(half.mean())) < BRIGHT:
             return None
         return ((x1 + loc[0] + picture.shape[1] / 2) / self.sft - SM["explore"][0], (loc[1] + picture.shape[0] / 2) / self.sft - SM["explore"][1])
 
@@ -862,9 +873,46 @@ class StarMap(DailyTasks):
         the map (a fleet that shows 空闲中 but has no 能量 line in 派遣舰队)."""
         return [k for k in self.idle_fleets(gs) if k not in self.skip_fleets]
 
-    def send(self, x, y, fleet, what):
+    def buy_ask(self, gs, exact=False):
+        """提示: 是否花费150幻想币购买星际指令×5? The game's answer to a dispatch with no 星际指令
+        (action) left; its words at their place. `exact` (asked before 确定 is tapped): its
+        price and its number are the picture's own, each compared by itself: in the whole line
+        another digit would change the score too little to tell."""
+        c = self.at_place("ZZsBuyAsk", gs, SM["buy_ask"])
+        if c is None or not exact:
+            return c is not None
+        picture = fixed_picture("ZZsBuyAsk")
+        x0 = int(round(c.x * self.sft - picture.shape[1] / 2))
+        y0 = int(round(c.y * self.sft - picture.shape[0] / 2))
+        pad = int(2 * self.sft)
+        for a, b in ASK_PARTS:
+            box = gs[max(y0 - pad, 0):y0 + picture.shape[0] + pad, max(x0 + a - pad, 0):x0 + b + pad]
+            part = picture[:, a:b]
+            if box.shape[0] < part.shape[0] or box.shape[1] < part.shape[1] or float(cv2.matchTemplate(box, part, cv2.TM_CCOEFF_NORMED).max()) < ASK_EXACT:
+                return False
+        return True
+
+    def buy_actions(self):
+        """确定 of that prompt: five 星际指令 for 150 幻想币 (the user's rule from the start: "用幻想币
+        买", and "先开完主图"). The gift page that follows (恭喜获得 星际指令×5, 点击任意处继续) is
+        closed. True when they came."""
+        self.click(*SM["buy_ok"], 1.5, "确定 (150 幻想币 for five 星际指令)", force=True)
+        gs = self.wait_plain(self.zs_gift, 10.0)[1]
+        if not self.zs_gift(gs):
+            log("星际指令 were not bought: no gift page came after 确定 (not enough 幻想币?)")
+            self.save_debug("zs_odd")
+            return False
+        self.buys += 1
+        log(f"Five 星际指令 bought for 150 幻想币 ({self.buys} time(s) in this run)")
+        if not self.zs_close_gift():
+            log("... the gift page of that purchase is still there")
+        return True
+
+    def send(self, x, y, fleet, what, bought=False):
         """探索 of the cell whose popup is open at (x, y), and the card of `fleet` in 派遣舰队.
-        True when the fleet is under way. A dry run closes the list instead."""
+        True when the fleet is under way. A dry run closes the list instead. With no 星际指令
+        left the game asks whether to buy five: they are bought (buy_actions), and the fleet is
+        sent again from the cell's popup, which stays open under all that."""
         self.click(*self.explore_spot(x, y), 1.0, f"探索 ({what})", force=True)
         listed = lambda g: self.at_place("ZZsListTitle", g, SM["list_title"]) is not None
         gs = self.wait_plain(listed, 5.0)[1]
@@ -885,13 +933,26 @@ class StarMap(DailyTasks):
             return False
         self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
-        gs = self.wait_plain(lambda g: gone(g) or self.offer(g), 6.0)[1]
+        gs = self.wait_plain(lambda g: gone(g) or self.offer(g) or self.buy_ask(g), 6.0)[1]
         if self.offer(gs):                  # (a thing for sale came up over the map: closed, then the fleet is looked for)
             self.save_debug("zs_odd")       # (kept as it was before the tap)
             self.close_offer(gs)
             gs = self.wait_plain(gone, 4.0)[1]
         if gone(gs):
             return True
+        if self.buy_ask(gs) and not bought:
+            if not self.buy_ask(gs, exact=True):
+                log(f"{what}: the prompt to buy 星际指令 does not name 150 幻想币 for five: nothing is bought")
+                self.save_debug("zs_odd")
+                self.blocked = "the price of 星际指令 is not the one that is known (see the kept picture zs_odd)"
+                return False
+            if not self.buy_actions():
+                self.blocked = "星际指令 could not be bought (see the kept picture zs_odd)"
+                return False
+            if self.explore_shown(self.wait_plain(lambda g: self.explore_shown(g, x, y), 3.0)[1], x, y):
+                return self.send(x, y, fleet, what, bought=True)
+            log(f"{what}: the cell's popup is not there any more after the purchase; the cell is picked once more")
+            return "again"
         # (the actions may have run out: what the game asks then is not known yet; the page is kept)
         log(f"{what}: fleet {fleet + 1} is not seen under way after its card was tapped")
         self.save_debug("zs_odd")
@@ -915,6 +976,9 @@ class StarMap(DailyTasks):
                 return color, gs
             if self.offer(gs):
                 self.close_offer(gs)
+                continue
+            if self.buy_ask(gs):
+                self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令 was left open: nothing is bought here)", force=True)
                 continue
             c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
             if c is None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
@@ -1084,7 +1148,11 @@ class StarMap(DailyTasks):
             x, y, (c, r) = at
             what = f"block {a + 1},{b + 1} (cell {self.x0 + c},{self.y0 + r})"
             fleet = idle.pop(0)             # (a fleet whose dispatch failed is not tried on the blocks that follow)
-            if self.send(x, y, fleet, what):
+            went = self.send(x, y, fleet, what)
+            if went == "again":             # (星际指令 were bought, and the cell's popup went with the gift page)
+                at = self.pick(col, row)
+                went = at not in (None, "open", "unsure") and self.send(at[0], at[1], fleet, what, bought=True) is True
+            if went is True:
                 log(f"Fleet {fleet + 1} is under way to {what}")
                 sent += 1
                 self.plan["sent"][key] = time.time()
@@ -1094,6 +1162,13 @@ class StarMap(DailyTasks):
         if self.blocked:
             return "blocked"
         return "sent" if sent else "none"
+
+    def unknown_page(self, gs):
+        """Something of the game's that this script does not know lies over the map: not the
+        plain map, not a cell's popup as the top thing (popup_cell: under a prompt its 探索 is
+        dimmed), not 派遣舰队, not a thing for sale it closes, not the prompt it answers."""
+        return not (self.on_zone(gs) or self.popup_cell(gs) is not None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None
+                    or self.offer(gs) or self.buy_ask(gs) or self.zs_gift(gs))
 
     def wait_fleet(self, until):
         """On the map page with the fleets under way: a look every FLEET_POLL seconds until one
@@ -1139,7 +1214,7 @@ class StarMap(DailyTasks):
                     if why != "idle":       # ("time": the dice are looked at again; a stop; the map page is gone)
                         empty = why == "gone"
                         break
-                if came == "blocked" and not self.on_zone(self.look()[1]) and not self.visible("ZZsExplore", self.look()[1], LABEL_TH):
+                if came == "blocked" and self.unknown_page(self.look()[1]):
                     # (something of the game's that this script does not know lies on the map: it gets no
                     # tap, and stays for a look; see the kept picture)
                     log("开图 ends here, with the page left as it is: " + self.blocked)

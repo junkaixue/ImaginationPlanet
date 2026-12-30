@@ -83,6 +83,8 @@ WB = {
     "chess_x": (205.5, -87.0),          # the X of the 棋子招募 offer, from the middle of its title
     "zs_bar_shop": (231.5, 820.0),      # the new 星际探险 map page: 商店 of its bottom bar (where its picture is) ...
     "zs_back": (33.0, 821.0),           # ... its < ...
+    "zs_buy_ask": (244.0, 410.0), "zs_buy_cancel": (143.0, 551.0),     # ... the prompt to buy 星际指令 there, and its 取消
+    "continue_dy": 60.0,                # ... a gift page there: under its 点击任意处继续
     "zs_map_blank": (245.0, 420.0),     # ... and the map's middle (a popup is closed 40 px right of it, above or below its cell)
     "offer_line": (242.0, 189.5),       # the 特惠礼包 offer page: where its "只能进行一次购买！" is ...
     "offer_blank": (246.0, 842.0),      # ... and a blank spot under its prices (the lowest, 我全都要, ends at 735)
@@ -478,12 +480,22 @@ class WorldBoss(ZoneExplore):
                     log("On the 星际探险 map: back to the main page")
                     self.click(*WB["zs_back"], 2.0, "< (leave 星际探险)", force=True)
                     self.wait_for("ZWbPlay", PAGE_WAIT)
+                elif get_center_with_path(single_find_map["ZContinueHint"], gs, MATCH_TH) is not None:
+                    # (a gift page over the map, 恭喜获得 with 点击任意处继续: the 星际指令 that were bought, jx 2026-12-30,
+                    # left open by a run that was stopped there; no way to the main page knew it)
+                    at = get_center_with_path(single_find_map["ZContinueHint"], gs, MATCH_TH)
+                    self.click(at.x, at.y + WB["continue_dy"], 1.5, "点击任意处继续 (a gift page over the 星际探险 map)", force=True)
+                elif fixed_places.picture_at("ZZsBuyAsk", gs, WB["zs_buy_ask"], OFFER_TH) is not None:
+                    # (是否花费150幻想币购买星际指令×5? left open by the map script: 取消; nothing is bought on the way home)
+                    self.click(*WB["zs_buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令)", force=True)
                 elif self.sale_blank(gs, None) is not None:
                     # (a thing for sale that the game put over the map by itself: closed by its 点击空白处关闭)
                     at = self.sale_blank(gs, None)
                     self.click(at.x, at.y, 1.5, SALE_WHAT, force=True)
-                elif get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH) is not None:
-                    # (a tap on the popup's own cell, left of its 探索, keeps it open: a spot well above or below)
+                elif (get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH) is not None
+                      and self.shine("ZZsExplore", gs, get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH)) >= MAIN_BRIGHT):
+                    # (a cell's popup as the top thing: under a prompt of the game's its 探索 is dimmed, and gets no
+                    # tap. A tap on the popup's own cell, left of its 探索, keeps it open: a spot well above or below)
                     at = get_center_with_path(single_find_map["ZZsExplore"], gs, OFFER_TH)
                     self.click(WB["zs_map_blank"][0] + 40, at.y + 190 if at.y < 430 else at.y - 190, 1.5, "the map (closes a cell's popup)", force=True)
                 else:

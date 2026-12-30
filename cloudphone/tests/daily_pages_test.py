@@ -867,7 +867,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_batt
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
-star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
+star_map_pages = ("map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
@@ -876,7 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
-            self.skip_fleets, self.round_idle = set(), 0
+            self.skip_fleets, self.round_idle, self.buys = set(), 0, 0
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1005,6 +1005,41 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           "read; with the view two cells short of the left end a block's first column would not be): a block without fog of which a part was not read is "
           "looked at once more with the view taken all the way",
           (m.all_read(2, 2), m.all_read(2, 12), short.all_read(2, 12), o.pick(30, 51), asked, o.taps), (False, True, False, "open", [False, True], []))
+    # (jx, 2026-12-30: with no 星际指令 left the game asks 是否花费150幻想币购买星际指令×5?; the user's rule from the start: bought for 幻想币.
+    # 确定 -> 恭喜获得 星际指令×5 -> the cell's popup is still open under it -> 探索 and the card again)
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],
+                then=[[STAR("buy_actions")], [STAR("buy_gift")], [STAR("coord_7048_8537")], [STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    m.origin = sm.ORIGIN_TL
+    went = m.send(154.8, 193.3, 0, "a block")
+    h = MapFilm([STAR("buy_actions")])
+    h.step_home(h.shot()[1])
+    f = Film([STAR("buy_actions")], on_tap=[STAR("popup_mid")], then=[[STAR("map_battle")], [MAIN]])
+    check("a dispatch with no 星际指令 left: the game's prompt is answered by 确定 (five for 150 幻想币), the gift page is closed, and the fleet is sent again "
+          "from the cell's popup; on a way home the prompt is answered by 取消, and a popup under a prompt is not taken for one to close by a tap on the map",
+          (went, m.buys, [what.split(" (")[0] for _, _, what in m.taps], [(round(x), round(y)) for x, y, _ in m.taps][2], m.buy_ask(s.show(STAR("buy_actions"))),
+           [m.buy_ask(s.show(STAR(p))) for p in ("buy_gift", "popup_mid", "offer_explore", "shop_buy", "map_battle")],
+           [(round(x), round(y)) for x, y, _ in h.taps], h.popup_cell(s.show(STAR("buy_actions"))), h.popup_cell(s.show(STAR("buy_gift"))),
+           f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps][0]),
+          (True, 1, ["探索", "fleet 1", "确定", "点击任意处继续", "探索", "fleet 1"], (353, 551), True, [False] * 5, [(143, 551)], None, None, True, (143, 551)))
+    other = cv2.imread(os.path.join(PAGES, STAR("buy_actions") + ".png"))
+    x0, y0 = int(244.0 * 2 - 504 / 2), int(410.0 * 2 - 36 / 2)
+    other[y0:y0 + 36, x0 + 145:x0 + 160] = other[y0:y0 + 36, x0 + 162:x0 + 177]      # (150 -> 100: the 0 where the 5 was)
+    MADE["buy_other_price"] = other
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[["buy_other_price"]])
+    m.origin = sm.ORIGIN_TL
+    went = m.send(154.8, 193.3, 0, "a block")
+    g = s.show("buy_other_price")
+    r = MapFilm([STAR("buy_gift")])
+    check("... only those very words: with another price in the line (one digit) the prompt is still known, for 取消 on a way home, but 确定 is not tapped; "
+          "the page is then one the script leaves as it is, as is a gift page that stays",
+          (went, m.buys, [what.split(" (")[0] for _, _, what in m.taps], m.blocked is not None, m.buy_ask(g), m.buy_ask(g, exact=True),
+           m.buy_ask(s.show(STAR("buy_actions")), exact=True), m.unknown_page(s.show(STAR("buy_actions"))), m.unknown_page(s.show(STAR("popup_mid"))),
+           m.unknown_page(s.show(STAR("map_battle"))), m.unknown_page(s.show(STAR("handbook")))),
+          (False, 0, ["探索", "fleet 1"], True, True, False, True, False, False, False, True))
+    f = Film([STAR("buy_gift")], on_tap=[STAR("popup_mid")], then=[[STAR("map_battle")], [MAIN]])
+    check("... the gift page of that purchase, left over the map by a run that was stopped there (no way to the main page knew it, and the map script could "
+          "not start): a tap under its 点击任意处继续, then the popup under it, then the map's <",
+          (f.reach_main(), [what.split(" (")[0] for _, _, what in f.taps], len(f.taps)), (True, ["点击任意处继续", "the map", "<"], 3))
     # (jx, 2026-12-30: at the map's right end the page's side button 任务榜 lies over the right part of a cell's 探索: the cell 7103,8542)
     m = MapFilm([STAR("popup_edge")])
     g = m.shot()[1]

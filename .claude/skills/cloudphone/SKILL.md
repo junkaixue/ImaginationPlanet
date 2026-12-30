@@ -136,6 +136,9 @@ debugging on in the phone's 开发者选项.
   lie over the right half of a cell's 探索; the game puts things for sale over the map by itself (启明探索礼's
   里程5千万礼包, 点击空白处关闭): the user's rule is to tap the blank part whenever a 点券 mark is on a price. The map
   moves exactly as far as the finger (within 0.2 px, both ways; measured with ten drags against cells' coordinates).
+  With no 星际指令 (action) left, the card's tap in 派遣舰队 is answered by 提示: 是否花费150幻想币购买星际指令×5? (取消 left,
+  确定 right); 确定 -> 恭喜获得 星际指令×5 (点击任意处继续) -> the cell's popup is still open -> 探索 and the card again. The
+  user's rule: bought ("用幻想币买"); the map script does it, and answers 取消 when it meets the prompt on a way home.
   探索手册 (left side of the map page): 手册任务 (daily and era tasks, 未达成 until reached), 集结啦星友圈 (点击充能 with
   cans, rewards at marks of energy), 补给礼包 (纪元卡's daily 领取; packs for 点券, never bought); closed by 点击空白处关闭.
   The dice multiplier (倍数: a tap on it opens a row x1 x2 x5 x10 x15 x20 x28 x36 x50) is the user's and is never

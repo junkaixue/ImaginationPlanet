@@ -548,6 +548,7 @@ single_find_map = {
     "ZZsGalaxy04": get_image_path("zone/zs_galaxy_04.png"),
     "ZZsGalaxy05": get_image_path("zone/zs_galaxy_05.png"),
     "ZZsGalaxy06": get_image_path("zone/zs_galaxy_06.png"),
+    "ZZsBuyAsk": get_image_path("zone/zs_buy_ask.png"),          # 是否花费150幻想币购买星际指令×5? (a dispatch with no 星际指令 left)
     "ZZsCoupon": get_image_path("zone/zs_coupon.png"),           # the 点券 mark on the price of a thing for sale (an offer the game puts over a page)
     "ZZsZoom50": get_image_path("zone/zs_zoom50.png"),           # 50% of the map's zoom while it is the chosen one
     "ZZsIdle": get_image_path("zone/zs_idle.png"),               # 空闲中 under a fleet in the bar on top
