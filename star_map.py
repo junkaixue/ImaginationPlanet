@@ -151,6 +151,7 @@ HALF_TH = 0.85              # the left half of 探索 (the other half under a bu
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
                             # more than that (two counts that differ in one digit: some hundred)
+CARD_MISSES = 6             # ... and after so many fleets in a row whose cards took none of them the run ends
 CARD_TAPS = 3               # a fleet's card in 派遣舰队 is tapped again when the list stays as it was: this often in all
 ASK_TRIES = 3               # cells that are asked for their coordinates, one after the other, until one is read
 SURVEY_TRIES = 3            # rounds in which a zone's grid is tried to be measured before the run ends for it
@@ -329,6 +330,7 @@ class StarMap(DailyTasks):
         self.plain_color = self.plain_origin = None     # the last capture of the plain map, and the view's origin then
         self.skip_fleets = set()            # fleets that show 空闲中 but could not be sent on this visit of the map
         self.buys = 0                       # times this run bought five 星际指令 for 150 幻想币
+        self.card_misses = 0                # fleets in a row whose cards in 派遣舰队 took no tap
         self.no_icon = False                # the last enter() failed at the tap on 星际探险 (the main page was there)
         self.book_after = self.book_due = 0.0       # 探索手册 is looked into: not before the one, at the latest at the other
         self.round_idle = 0                 # the fleets the last round found idle (those apart)
@@ -568,6 +570,8 @@ class StarMap(DailyTasks):
             if not self.open_zone():
                 return False                # (another zone's map was on the page, and the zone's own did not come)
         zoomed = lambda gs: self.at_place("ZZsZoom50", gs, SM["zoom50"]) is not None
+        if not zoomed(self.look()[1]):
+            self.origin = None              # (another zoom: the view that was known is not this one)
         if not self.tap_to(SM["zoom50"], "50% (the map's zoom)", zoomed, frm=self.on_zone):
             log("The map's zoom is not seen at 50%")
             self.save_debug("zs_odd")
@@ -1177,12 +1181,19 @@ class StarMap(DailyTasks):
             return False
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
         waiting = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
+        came = lambda g: gone(g) or self.offer(g) or self.buy_ask(g)
         for n in range(CARD_TAPS):
             # (a tap that the game did not take leaves the list as it was, the fleet's card with its 能量 line: tapped
-            # again. jx, 2026-12-30 21:53: one such tap ended the whole run as "a dispatch did not go through")
+            # again. jx, 2026-12-30 21:53: one such tap ended the whole run as "a dispatch did not go through".
+            # Not with the game's prompt or a thing for sale over the list, not on a stop, and only on a fresh look
+            # that still shows the list as it was: a tap that was taken late must not be followed by one on the map)
             self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
-            gs = self.wait_plain(lambda g: gone(g) or self.offer(g) or self.buy_ask(g), 6.0)[1]
+            gs = self.wait_plain(lambda g: came(g) or not waiting(g), 6.0)[1]
+            if self.stop_requested or came(gs):
+                break
+            gs = self.look()[1]
             if not waiting(gs):
+                gs = self.wait_plain(came, 4.0)[1]      # (the list changed: the tap was taken; what comes of it)
                 break
             log(f"{what}: the tap on fleet {fleet + 1}'s card was not taken" + ("; once more" if n + 1 < CARD_TAPS else ""))
         if self.offer(gs):                  # (a thing for sale came up over the map: closed, then the fleet is looked for)
@@ -1190,6 +1201,7 @@ class StarMap(DailyTasks):
             self.close_offer(gs)
             gs = self.wait_plain(gone, 4.0)[1]
         if gone(gs):
+            self.card_misses = 0
             return True
         if self.buy_ask(gs) and not bought:
             if not self.buy_ask(gs, exact=True):
@@ -1206,9 +1218,16 @@ class StarMap(DailyTasks):
             return "again"
         log(f"{what}: fleet {fleet + 1} is not seen under way after its card was tapped")
         self.save_debug("zs_odd")
-        if waiting(gs):
+        if waiting(gs) and not self.stop_requested:
             # (the list is still there with the fleet's card as it was: the taps were not taken. Nothing of the game's
-            # that the script does not know: the list is closed, and the fleet is left out for the rest of this visit)
+            # that the script does not know: the list is closed, and the fleet is left out for the rest of this visit.
+            # CARD_MISSES fleets in a row with no dispatch between them: the cards take no tap, and the run ends)
+            self.leave_list(x, y)
+            self.card_misses += 1
+            if self.card_misses >= CARD_MISSES:
+                self.blocked = f"the fleets' cards in 派遣舰队 take no tap ({self.card_misses} in a row; see the kept picture zs_odd)"
+            return False
+        if self.stop_requested:
             self.leave_list(x, y)
             return False
         self.blocked = "a dispatch did not go through (see the kept picture zs_odd)"
@@ -1413,11 +1432,13 @@ class StarMap(DailyTasks):
             self.blocked = "the map could not be dragged to its top-left corner"
             return "blocked"
         sent, failed = 0, []                # (failed: the blocks that could not be reached, one after the other)
+        doubts, held = 0, False             # (picks that could not bear the view out; one that could)
         for a, b in left:
             if not idle or self.stop_requested or self.blocked:
                 break
             key, (col, row) = f"{a},{b}", self.middle(a, b)
             at = self.pick(col, row)
+            doubts, held = doubts + (at == "unsure"), held or isinstance(at, tuple) or at in ("open", "stuck")
             if at == "open":
                 failed = self.put_off(failed)
                 self.plan["open"][key] = time.time()
@@ -1462,6 +1483,8 @@ class StarMap(DailyTasks):
                 save_state(self.state)
             elif not self.dry_run and not self.blocked:
                 self.skip_fleets.add(fleet) # (not asked again on this visit: the others are not held up by it)
+        if doubts and not held:
+            self.origin = None              # (the view that was kept could not be borne out: from the corner next time)
         if self.blocked:
             return "blocked"
         return "sent" if sent else "none"

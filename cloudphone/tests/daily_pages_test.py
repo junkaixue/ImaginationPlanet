@@ -876,7 +876,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
-            self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why = set(), 0, 0, False, "page"
+            self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why, self.card_misses = set(), 0, 0, False, "page", 0
             self.book_after = self.book_due = 0.0
             self.set_zone(zone)
 
@@ -1215,8 +1215,23 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     lost = n.send(154.8, 193.3, 0, "a block")
     check("a tap on a fleet's card that the game does not take (the list stays as it was) is made again, three times in all; when none is taken the "
           "list is closed and the run goes on with the other fleets: nothing the script does not know has come up",
-          (went, [w.split(" (")[0] for _, _, w in m.taps], lost, n.blocked, [w.split(" (")[0] for _, _, w in n.taps][-2:]),
-          (True, ["探索", "fleet 1", "fleet 1"], False, None, ["above 派遣舰队", "the map"]))
+          (went, [w.split(" (")[0] for _, _, w in m.taps], lost, n.blocked, [w.split(" (")[0] for _, _, w in n.taps][-2:], n.card_misses),
+          (True, ["探索", "fleet 1", "fleet 1"], False, None, ["above 派遣舰队", "the map"], 1))
+    b = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],
+                then=[[STAR("buy_actions")], [STAR("buy_gift")], [STAR("coord_7048_8537")], [STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    b.origin = sm.ORIGIN_TL
+    bought = b.send(154.8, 193.3, 0, "a block")
+    k = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("dispatch_far")], [STAR("dispatch_far")], [STAR("dispatch_far")], [STAR("coord_7048_8537")]])
+    k.origin, k.card_misses = sm.ORIGIN_TL, sm.CARD_MISSES - 1
+    k.send(154.8, 193.3, 0, "a block")
+    u = MapFilm([STAR("map_tl_sent2")])
+    u.origin, u.verified = (-300.0, -200.0), False
+    u.pick = lambda col, row: "unsure"
+    u.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) != (6, 10)}}
+    u.round()
+    check("... with the game's prompt over the list the card is not tapped again (the prompt is answered); cards that take no tap, fleet after fleet, "
+          "end the run; a kept view that no cell could bear out on a whole visit is dropped, for the corner next time",
+          (bought, [w.split(" (")[0] for _, _, w in b.taps].count("fleet 1"), k.blocked is not None, u.origin), (True, 2, True, None))
     # (jx, 2026-12-30: with no 星际指令 left the game asks 是否花费150幻想币购买星际指令×5?; the user's rule from the start: bought for 幻想币.
     # 确定 -> 恭喜获得 星际指令×5 -> the cell's popup is still open under it -> 探索 and the card again)
     m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],
