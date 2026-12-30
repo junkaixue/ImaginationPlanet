@@ -1001,14 +1001,19 @@ class StarMap(DailyTasks):
         cells of the block look like fog but gave no 探索, on a view that is borne out (another
         cell of the block is tried after one that gave none, STUCK_CELLS in all); None when no
         cell could be picked (said in the log)."""
-        exact, tried, half = False, set(), self.reveal // 2
+        exact, tried, half, edged = False, set(), self.reveal // 2, False
         block = {(c, r) for r in range(row - half, row + half + 1) for c in range(col - half, col + half + 1)}
+        name = (self.x0 + col, self.y0 + row)
         for attempt in range(10):
-            if self.bring(col, row, exact) is None:
+            # (the view is taken all the way to the map's edge once; the tries after that leave it where it is,
+            # or each of them would go back and forth again and undo what bore the view out: jx, 2026-12-30
+            # 21:25, three minutes on one block without a line in the log)
+            if self.bring(col, row, exact and not edged) is None:
                 if self.bring_why != "reach":
                     return "page" if self.bring_why == "page" else "unsure"     # (no fault of the block)
                 log(f"The block around {(self.x0 + col, self.y0 + row)} could not be brought into view")
                 return None
+            edged = edged or exact
             seen = self.plain_map()
             if seen is None:
                 return "page"
@@ -1037,6 +1042,7 @@ class StarMap(DailyTasks):
                     # (cells of the block lie outside the part of the page that is read: the view is taken as
                     # far as the map's edge lets it, and the block is looked at again; what is still not read
                     # then, the top row under the page's bar, cannot be)
+                    log(f"The block around {name}: no fog in the cells that are read; the view is taken to the map's edge for the others")
                     exact = True
                     continue
                 # (no fog where the block is believed, or a cell whose own coordinates are cut off by the screen's
@@ -1045,6 +1051,7 @@ class StarMap(DailyTasks):
                     return "unsure"
                 if self.origin != seen_at:
                     tried = set()           # (the view was put right: what was tapped before was another cell)
+                log(f"The block around {name}: the view was borne out by another cell (try {attempt + 1})")
                 continue
             c, r = cells[0]
             at = self.read_cell(c, r)
