@@ -151,6 +151,7 @@ HALF_TH = 0.85              # the left half of 探索 (the other half under a bu
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
                             # more than that (two counts that differ in one digit: some hundred)
+CARD_TAPS = 3               # a fleet's card in 派遣舰队 is tapped again when the list stays as it was: this often in all
 ASK_TRIES = 3               # cells that are asked for their coordinates, one after the other, until one is read
 SURVEY_TRIES = 3            # rounds in which a zone's grid is tried to be measured before the run ends for it
 
@@ -558,9 +559,14 @@ class StarMap(DailyTasks):
             if not self.offer(gs):
                 break
             self.close_offer(gs)
-        self.origin = None
-        if not self.on_zone(self.look()[1]) and not self.open_zone():
-            return False                    # (another zone's map was on the page, and the zone's own did not come)
+        # (the view's origin: the map comes back as it was left, so what was known of it is kept, not borne out: the
+        # first cell that is read says whether it holds, without the way to the top-left corner on every visit. Not
+        # when the zone's map had to be opened anew)
+        self.verified = False
+        if not self.on_zone(self.look()[1]):
+            self.origin = None
+            if not self.open_zone():
+                return False                # (another zone's map was on the page, and the zone's own did not come)
         zoomed = lambda gs: self.at_place("ZZsZoom50", gs, SM["zoom50"]) is not None
         if not self.tap_to(SM["zoom50"], "50% (the map's zoom)", zoomed, frm=self.on_zone):
             log("The map's zoom is not seen at 50%")
@@ -1169,9 +1175,16 @@ class StarMap(DailyTasks):
             log(f"[DRY] {what}: fleet {fleet + 1} would be sent")
             self.leave_list(x, y)
             return False
-        self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
-        gs = self.wait_plain(lambda g: gone(g) or self.offer(g) or self.buy_ask(g), 6.0)[1]
+        waiting = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
+        for n in range(CARD_TAPS):
+            # (a tap that the game did not take leaves the list as it was, the fleet's card with its 能量 line: tapped
+            # again. jx, 2026-12-30 21:53: one such tap ended the whole run as "a dispatch did not go through")
+            self.click(SM["card"][0], card_y, 1.5, f"fleet {fleet + 1} ({what})", force=True)
+            gs = self.wait_plain(lambda g: gone(g) or self.offer(g) or self.buy_ask(g), 6.0)[1]
+            if not waiting(gs):
+                break
+            log(f"{what}: the tap on fleet {fleet + 1}'s card was not taken" + ("; once more" if n + 1 < CARD_TAPS else ""))
         if self.offer(gs):                  # (a thing for sale came up over the map: closed, then the fleet is looked for)
             self.save_debug("zs_odd")       # (kept as it was before the tap)
             self.close_offer(gs)
@@ -1191,10 +1204,14 @@ class StarMap(DailyTasks):
                 return self.send(x, y, fleet, what, bought=True)
             log(f"{what}: the cell's popup is not there any more after the purchase; the cell is picked once more")
             return "again"
-        # (the actions may have run out: what the game asks then is not known yet; the page is kept)
         log(f"{what}: fleet {fleet + 1} is not seen under way after its card was tapped")
         self.save_debug("zs_odd")
-        self.blocked = "a dispatch did not go through (no actions left? see the kept picture zs_odd)"
+        if waiting(gs):
+            # (the list is still there with the fleet's card as it was: the taps were not taken. Nothing of the game's
+            # that the script does not know: the list is closed, and the fleet is left out for the rest of this visit)
+            self.leave_list(x, y)
+            return False
+        self.blocked = "a dispatch did not go through (see the kept picture zs_odd)"
         return False
 
     def leave_list(self, x, y):

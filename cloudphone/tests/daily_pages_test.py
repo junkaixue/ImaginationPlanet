@@ -1198,6 +1198,25 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           (got, len(cells), len(set(cells)), before, skipped, (1, 2) in list(m.blocks()), unsure, len(asked),
            all(f"({sm.X0 + c}, {sm.Y0 + r})" not in w for w in asked for c, r in block), put_off, d.round()),
           ("stuck", 3, 3, True, False, True, "unsure", 1, True, ("none", True), "done"))
+    e = MapFilm([MAIN], on_tap=[STAR("map_battle")])
+    e.origin, e.verified = (-300.0, -200.0), True
+    back = (e.enter(), e.origin, e.verified)
+    z = MapFilm([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("map_battle")]])
+    z.origin, z.verified = (-300.0, -200.0), True
+    check("back on the map after a look at the dice the view's origin is kept, not borne out (the first cell read says whether it holds): no way to "
+          "the corner on every visit; when the zone's map had to be opened anew nothing is known of the view",
+          (back, z.enter(), z.origin, z.verified), ((True, (-300.0, -200.0), False), True, None, False))
+    # (jx, 2026-12-30 21:53: a tap on a fleet's card that the game did not take ended the whole run)
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    m.origin = sm.ORIGIN_TL
+    went = m.send(154.8, 193.3, 0, "a block")
+    n = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("dispatch_far")], [STAR("dispatch_far")], [STAR("dispatch_far")], [STAR("coord_7048_8537")]])
+    n.origin = sm.ORIGIN_TL
+    lost = n.send(154.8, 193.3, 0, "a block")
+    check("a tap on a fleet's card that the game does not take (the list stays as it was) is made again, three times in all; when none is taken the "
+          "list is closed and the run goes on with the other fleets: nothing the script does not know has come up",
+          (went, [w.split(" (")[0] for _, _, w in m.taps], lost, n.blocked, [w.split(" (")[0] for _, _, w in n.taps][-2:]),
+          (True, ["探索", "fleet 1", "fleet 1"], False, None, ["above 派遣舰队", "the map"]))
     # (jx, 2026-12-30: with no 星际指令 left the game asks 是否花费150幻想币购买星际指令×5?; the user's rule from the start: bought for 幻想币.
     # 确定 -> 恭喜获得 星际指令×5 -> the cell's popup is still open under it -> 探索 and the card again)
     m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],
