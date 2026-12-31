@@ -983,6 +983,55 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           (abs(x - 154.8) < 0.5 and abs(y - 193.3) < 0.5, max(abs(tl[0] - sm.ORIGIN_TL[0]), abs(tl[1] - sm.ORIGIN_TL[1])) < 1.5,
            max(abs(br[0] - br_true[0]), abs(br[1] - br_true[1])) < 1.5, m.fog(s.color, 150, 400), m.fog(s.color, 217, 556), m.fog(s.color, 290, 515)),
           (True, True, True, True, False, False))
+    # (jx, 2026-12-31: in the bottom-right corner, all of it open, the view was believed five cells left of where it stood; no cell under fog
+    # was there to say so, every block "could not be reached", and the visit ended before the blocks that were still fog were come to)
+    if os.path.exists(os.path.join(PAGES, STAR("corner_br_open") + ".png")):
+        fo = lambda page: (s.show(STAR(page)), m.frame_origin(s.color))[1]
+        told = lambda got, want: all((g is None) == (w is None) and (g is None or abs(g - w) < 2.0) for g, w in zip(got, want))
+        check("the frame's lines around the map say where the view is: both at a corner, one at an end, none under a popup or on another page",
+              (told(fo("corner_tl"), sm.ORIGIN_TL), told(fo("corner_br"), br_true), told(fo("corner_br_open"), br_true),
+               told(fo("map_battle"), (None, br_true[1])), fo("fog_popup"), fo("handbook_packs")),
+              (True, True, True, True, (None, None), (None, None)))
+        c = MapFilm([STAR("corner_br_open")])
+        c.origin, moved = (-746.8, -532.6), []
+        sm.drag = lambda *a: moved.append(a)
+        at = c.bring(57, 47)
+        came = (at is not None and max(abs(at[0] - (br_true[0] + 57.5 * sm.CELL)), abs(at[1] - (br_true[1] + 47.5 * sm.CELL))) < 1.5, len(moved),
+                bool(max(abs(a - b) for a, b in zip(c.origin, br_true)) < 1.5), c.verified)
+        c.origin, c.verified = (-746.8, -532.6), False
+        got = c.pick(57, 47)
+        sm.drag = dt.drag
+        half = MapFilm([STAR("map_battle")])
+        half.origin = (196.5 - 22.5 * sm.CELL, br_true[1] + 3 * sm.CELL)     # (five cells off across, where no line says so; three down, where one does)
+        half.frame_view(half.shot())
+        check("a view believed five cells from the map's end, with the frame in sight: put right by it with no drag, the block is taken where it stands, "
+              "and with both lines in sight a block without fog is called open; one line puts its own axis right and bears nothing out",
+              (came, got, len(moved), [round(half.origin[0] - (196.5 - 22.5 * sm.CELL), 1), bool(abs(half.origin[1] - br_true[1]) < 1.5)], half.verified, c.framed),
+              ((True, 0, True, True), "open", 0, [0.0, True], False, 2))      # (put right twice: in the bring, and in the pick that began off again)
+        kept = MapFilm([STAR("corner_br_open")])
+        kept.origin, kept.verified = (-746.8, -532.6), True
+        held = (kept.frame_view(kept.shot()), kept.origin, kept.verified, kept.framed)
+        z6 = MapFilm([STAR("map_06")], zone="06")       # (another zone, its size measured on a visit: 40 x 50 here, off by what the measure may be)
+        z6.cols, z6.rows = 40, 50
+        z6.origin = (sm.ORIGIN_TL[0] - 3 * sm.CELL, sm.ORIGIN_TL[1])
+        z6.frame_view(z6.shot())
+        s.show(STAR("corner_br_open"))
+        thin = s.color.copy()
+        thin[int(430 * 2):int(650 * 2), int(385 * 2):int(400 * 2)] = thin[int(430 * 2):int(650 * 2), int(360 * 2):int(375 * 2)]   # (the upright line, half its stretch only)
+        check("... a view that a cell's coordinates bore out is not given up for the frame; on a map whose size was measured the left and upper lines put "
+              "the view right and bear nothing out, the right and lower ones are not gone by; a purple line that does not run all along its stretch is no "
+              "line of the frame",
+              (held, max(abs(a - b) for a, b in zip(z6.origin, sm.ORIGIN_TL)) < 1.5, z6.verified,
+               (z6.show(STAR("corner_br_open")), z6.frame_origin(z6.color))[1], told(m.frame_origin(thin), (None, br_true[1]))),
+              ((False, (-746.8, -532.6), True, 0), True, False, (None, None), True))
+        o = MapFilm([STAR("map_battle")])
+        fresh = list(o.blocks())
+        o.plan["sent"]["6,10"] = 1.0
+        o.plan.setdefault("stuck", {})["6,9"] = 1.0
+        late = list(o.blocks())
+        check("a block no fleet was ever sent to comes before those that were sent to long ago, among each the nearest to our base first; one that was "
+              "put off and never sent to keeps its place among the first",
+              (fresh[0], len(late) == len(fresh), late[:2], late[-1]), ((6, 10), True, [(5, 10), (6, 9)], (6, 10)))
     m = MapFilm([STAR("corner_tl")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("map_tl_sent")]])
     m.origin = sm.ORIGIN_TL
     at = m.pick(2, 2)
@@ -1168,7 +1217,8 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     drags, asks = [], []
     sm.drag = lambda *a: drags.append(a)
     b = MapFilm([STAR("map_battle")])
-    b.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)                       # (the view believed eight rows higher than it is: the map at its end)
+    OFF = (TRUE[0] + 8 * sm.CELL, TRUE[1])    # (the view believed eight columns right of where it is; the page shows the frame's lower line
+    b.origin = OFF                            # only, which says nothing across: a line in sight would put the view right before any drag)
     def put_right(color, skip=()):
         asks.append(len(drags))
         b.origin, b.verified = TRUE, True
@@ -1176,18 +1226,18 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     b.bear_out = put_right
     got = b.bring(27, 51)
     n = MapFilm([STAR("map_battle")])
-    n.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    n.origin = OFF
     held = []
     n.bear_out = lambda color, skip=(): held.append(len(drags)) or True
     before = len(drags)
     none = n.bring(27, 51)
     made, spots = len(drags) - before, len({(round(a[0]), round(a[1])) for a in drags[before:]})
     u = MapFilm([STAR("map_battle")])
-    u.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    u.origin = OFF
     u.bear_out = lambda color, skip=(): setattr(u, "origin", TRUE) or False      # (the line was not read, and the game moved the map for the popup)
     unread = u.bring(27, 51)
     o = MapFilm([STAR("map_battle")])
-    o.origin = (TRUE[0], TRUE[1] - 8 * sm.CELL)
+    o.origin = OFF
     o.bear_out = lambda color, skip=(): setattr(o, "plain_map", lambda: None) or True     # (the tap that asked opened a page of its own)
     other = (o.bring(27, 51), o.bring_why)
     sm.drag = dt.drag
@@ -1314,6 +1364,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.plan = later
     u = MapFilm([STAR("map_tl_sent2")])
     u.origin = sm.ORIGIN_TL
+    u.frame_view = lambda seen: False       # (as on a view with the frame out of sight: at this corner both its lines bear the view out)
     unsure = u.pick(7, 12)
     block = {(c, r) for c in range(5, 10) for r in range(10, 15)}
     asked = [w for _, _, w in u.taps][3:]
@@ -1323,7 +1374,8 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     d.plan["open"]["1,2"] = time.time()
     check("a block whose cells look like fog but give no 探索 (a fleet's picture passing, a building of ours in the fog): another cell of the block is "
           "tried after one that gave none, three in all, no cell twice; then the block is left alone for half an hour and looked at again after that. "
-          "On a view that nothing bore out a cell outside the block is asked first (not one of its own), and without an answer nothing is said of the block. "
+          "On a view that nothing bore out (no cell's coordinates, no frame in sight) a cell outside the block is asked first (not one of its own), "
+          "and without an answer nothing is said of the block. "
           "Blocks that are only put off do not end the run as done",
           (got, len(cells), len(set(cells)), before, skipped, (1, 2) in list(m.blocks()), unsure, len(asked),
            all(f"({sm.X0 + c}, {sm.Y0 + r})" not in w for w in asked for c, r in block), put_off, d.round()),
@@ -1487,8 +1539,9 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     top = sorted(b for b in plan if b[1] == 0)[:3]
     m.plan = {"sent": {"6,10": time.time()}, "open": {"5,10": time.time()}}
     check("the blocks still to look at: not one seen open lately, nor one a fleet was sent to a while ago only; one seen open long ago is looked at again. "
-          "Their order: the nearest to our base first (a fleet is back from there in a minute, from the far corner in half an hour), the far corners last",
-          (top, len(plan), plan[:4], plan[-1], list(m.blocks())[:2]), ([(1, 0), (3, 0), (4, 0)], 142, [(6, 10), (5, 10), (6, 9), (5, 9)], (11, 0), [(6, 9), (5, 9)]))
+          "Their order: the nearest to our base first (a fleet is back from there in a minute, from the far corner in half an hour), the far corners last, "
+          "and after them the one a fleet was sent to before",
+          (top, len(plan), plan[:4], plan[-2:], list(m.blocks())[:2]), ([(1, 0), (3, 0), (4, 0)], 142, [(6, 10), (5, 10), (6, 9), (5, 9)], [(11, 0), (1, 0)], [(6, 9), (5, 9)]))
     old = os.path.join(tempfile.mkdtemp(prefix="starmap."), "star_map.json")
     with open(old, "w") as fh:
         json.dump({"sent": {"7,0": 5.0}, "open": ["0,0"], "zones": {"03": {"sent": {}, "open": {"1,1": 7.0}, "grid": {"x0": 1, "y0": 2, "cols": 40, "rows": 50, "z": 9}}}}, fh)

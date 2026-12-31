@@ -159,6 +159,17 @@ debugging on in the phone's 开发者选项.
   the bottom rows at 22:48 (cause not known: the map at its end with the view believed elsewhere, or starts on
   things): after two such drags a cell's coordinates are asked, and the next four keep the page (zs_odd) and say the
   drag, its starts and the believed origin in the log. Read that line and that picture first.
+  The cause, seen 2026-12-31 in such a picture: the map stood in its bottom-right corner (the frame's two purple lines in
+  sight at (393.5, 711)) and the view was believed five cells left of that: a drag the map's end had cut short was
+  measured by the grid's lines, which say a cell's part and not which cell. All was open there, so no cell under fog
+  could bear the view out, every block of the corner "could not be reached", three in a row ended each visit, and the
+  ten blocks still under fog, the farthest from our base and so the last in the order, were never come to (探索度
+  stood at 93%). Now the frame's lines put the view right before every step of a drag (`frame_view`: the upright ones
+  are looked for between the page's side buttons, the level ones at their places; a line is thin and purple all along
+  its stretch; both in sight bear the view out as a cell's coordinates do, on the battlefield, whose size is given; a
+  view that a cell's coordinates bore out since the last drag is not given up for a line, the page is kept instead),
+  and blocks no fleet was ever sent to come first in the order. A view in the map's middle,
+  all open around it, still has nothing to bear it out: such a block stays "unsure" and is looked at again each visit.
   With no 星际指令 (action) left, the card's tap in 派遣舰队 is answered by 提示: 是否花费150幻想币购买星际指令×5? (取消 left,
   确定 right); 确定 -> 恭喜获得 星际指令×5 (点击任意处继续) -> the cell's popup is still open -> 探索 and the card again. The
   user's rule: bought ("用幻想币买"); the map script does it, and answers 取消 when it meets the prompt on a way home.

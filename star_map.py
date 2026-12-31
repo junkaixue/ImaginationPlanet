@@ -114,6 +114,11 @@ ZOOM_HALF = (28.0, 10.0)    # half the box, around the middle of the zoom's 50%,
 ZOOM_CHOSEN = 40.0          # ... its red is this much over its green then (the purple of the chosen one: 86; the others: 0)
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
+FRAME_WIDE = 8              # px of the capture: the frame's line is 1 to 4 wide, and what is purple and wider is something else
+FRAME_WHOLE = 0.9           # ... and it is purple along this part of the stretch it is looked for on, or more (1.0 on every page
+                            # that shows one): a thing that is purple on the stretch's average is not the line
+FRAME_BELOW = 11.0          # the frame's lower line is looked for down to this far under its place at the map's end (then the
+                            # zoom's bar begins); its upper line only at its place: over it lies the page's bar
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
 FOG_SLACK = (9.0, 6.0, 8.0)
 POLL = 300                  # seconds on the main page between two visits of the map, after a visit that could send nothing
@@ -317,6 +322,8 @@ def read_coords(color, cx, cy, sheet, sft=2):
 
 
 class StarMap(DailyTasks):
+    framed = 0                  # how often the frame's lines put the view right (pick: the cells tried on the view before are tried again)
+
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False):
         super().__init__(dry_run=dry_run, steps=(), any_game=True)
         self.rounds = rounds                # --rounds: the visits of the map this run makes (0: until the map is open)
@@ -662,6 +669,72 @@ class StarMap(DailyTasks):
         self.origin, self.verified = ORIGIN_TL, False
         return True
 
+    def frame_origin(self, color):
+        """The view's origin on each axis as the frame's lines around the map say it: (x, y), None
+        for an axis that shows no line. The game lets a line in no further than its place at the
+        map's end (ORIGIN_TL, EDGE_BR), so a line in sight says which end it is and where the
+        map stands, to a pixel or two: the upright ones are looked for between the buttons at the
+        page's sides, the level ones at their places (the lower one a little under it too). A
+        line is thin and purple all along its stretch. The right and the lower line say the
+        origin by the map's size: only where that is given (the battlefield), not where a visit
+        measured it."""
+        k = self.sft
+        purple = lambda a: (a[..., 0] >= LINE_RED) & (a[..., 0] - a[..., 1] >= LINE_OVER_GREEN)
+        def middle(part, axis, lo):
+            part = part.astype(float)
+            hit = np.nonzero(purple(part.mean(axis)))[0]
+            if not len(hit) or hit[-1] - hit[0] >= FRAME_WIDE:
+                return None
+            band = part[:, hit[0]:hit[-1] + 1] if axis == 0 else part[hit[0]:hit[-1] + 1].transpose(1, 0, 2)
+            if float(purple(band).any(1).mean()) < FRAME_WHOLE:
+                return None
+            return (int(lo * k) + (hit[0] + hit[-1]) / 2 + 0.5) / k
+        def upright(a, b):
+            return middle(color[int(200 * k):int(650 * k), int(a * k):int(b * k), :3], 0, a)
+        def level(a, b, along):
+            return middle(color[int(a * k):int(b * k), int(along[0] * k):int(along[1] * k), :3], 1, a)
+        given = "cols" in ZONES[self.zone]
+        x, y = upright(CLEAR[0] + 2, ORIGIN_TL[0] + 3), level(ORIGIN_TL[1] - 3, ORIGIN_TL[1] + 3, (345, 390))
+        if x is None and given:
+            right = upright(EDGE_BR[0] - 3, SIDE_X - 4)
+            x = None if right is None else right - self.cols * CELL
+        if y is None and given:
+            bottom = level(EDGE_BR[1] - 3, EDGE_BR[1] + FRAME_BELOW, (150, 350))
+            y = None if bottom is None else bottom - self.rows * CELL
+        return x, y
+
+    def frame_view(self, seen):
+        """The view is put right by the frame's lines in sight, on the axes that show one (the
+        grid's lines say it to the pixel), where it was believed half a cell or more from that;
+        True then. A view at the map's end shows no cell under fog once all is open there, and
+        nothing else could say that a drag the end cut short, measured by the grid's lines, left
+        the view whole cells from where it is believed (jx, 2026-12-31: five cells, in the
+        bottom-right corner; every block there "could not be reached", visit after visit). With
+        both lines in sight, on a map whose size is given, the view is known as well as by a
+        cell's coordinates. A view that a cell's coordinates bore out since the last drag is not
+        given up for a line: the page is kept instead."""
+        if self.origin is None:
+            return False
+        by = self.frame_origin(seen[0])
+        if by[0] is None and by[1] is None:
+            return False
+        fit = self.measure(seen[1], tuple(self.origin[i] if by[i] is None else by[i] for i in (0, 1)))
+        new = tuple(self.origin[i] if by[i] is None else fit[i] for i in (0, 1))
+        both = by[0] is not None and by[1] is not None and "cols" in ZONES[self.zone]
+        if max(abs(a - b) for a, b in zip(new, self.origin)) < CELL / 2:
+            self.verified = self.verified or both
+            return False
+        which = "both lines" if by[0] is not None and by[1] is not None else "the upright line" if by[0] is not None else "the level line"
+        if self.verified:
+            log(f"The map's frame ({which}) would have the view's origin at ({new[0]:.1f}, {new[1]:.1f}); a cell's coordinates bore out "
+                f"({self.origin[0]:.1f}, {self.origin[1]:.1f}), which is kept")
+            self.save_debug("zs_odd")
+            return False
+        log(f"The map's frame is in sight ({which}): the view's origin is ({new[0]:.1f}, {new[1]:.1f}), not ({self.origin[0]:.1f}, "
+            f"{self.origin[1]:.1f}) as believed")
+        self.origin, self.verified, self.framed = new, both, self.framed + 1
+        return True
+
     def grid_phase(self, gs):
         """Where the grid's lines are on the capture, as (x, y) px of the capture modulo a cell:
         the lines are a little brighter than the cells, and CELL apart."""
@@ -784,6 +857,7 @@ class StarMap(DailyTasks):
         for _ in range(24):
             if self.stop_requested:
                 return None
+            self.frame_view(seen)           # (at the map's end the frame says where the view is, whatever the drags came to)
             x, y = self.spot(col, row)
             if not exact and SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3]:
                 return x, y
@@ -1103,11 +1177,14 @@ class StarMap(DailyTasks):
         for attempt in range(10):
             # (a view that a cell has just borne out, with the block where it can be tapped, is not dragged again:
             # jx, 2026-12-30 21:41, ten tries in a row each bore the view out and each next one dragged it anew)
+            framed = self.framed
             if stay and self.verified and self.near_enough(*self.spot(col, row)):
                 went = self.spot(col, row)
             else:
                 went = self.bring(col, row, exact)
             exact, stay = False, False      # (each for one try)
+            if self.framed != framed:
+                tried = set()               # (the frame put the view right: what was tapped before were other cells)
             if went is None:
                 if self.bring_why != "reach":
                     return "page" if self.bring_why == "page" else "unsure"     # (no fault of the block)
@@ -1461,15 +1538,21 @@ class StarMap(DailyTasks):
         """The blocks that are still to be looked at: (a, b), see middle. The blocks themselves are
         laid out from the top-left corner (the battlefield: 12 x 12 blocks of 5 x 5 cells; a zone
         of 3 x 3 explorations four cells apart: the cells 1, 5, 9, ... of every axis). Their
-        order: the nearest to our base first, where the base is known (a fleet is back sooner
-        from there), else row by row from the top-left. Not those seen open less than OPEN_TRUST
-        ago, nor those a fleet was sent to less than RESEND ago."""
+        order: those no fleet was ever sent to first, then the others; among each the nearest
+        to our base first, where the base is known (a fleet is back sooner from there), else row
+        by row from the top-left. Not those seen open less than
+        OPEN_TRUST ago, nor those a fleet was sent to less than RESEND ago."""
         now = time.time()
         first = self.reveal // 2
         order = [(a, b) for b in range((self.rows - first - 1) // self.step + 1) for a in range((self.cols - first - 1) // self.step + 1)]
         if self.base is not None:
             far = lambda ab: (self.middle(*ab)[0] - self.base[0]) ** 2 + (self.middle(*ab)[1] - self.base[1]) ** 2
             order.sort(key=far)
+        # (a block no fleet was ever sent to is fog for sure; one that was is most likely open by now and only has
+        # to be looked at, which takes drags and a view that is borne out: jx, 2026-12-31, the last ten blocks under
+        # fog were never come to, behind forty-six that had been sent to. A block that was put off and never sent
+        # to is fog as well: it keeps its place among the first once its time is up)
+        order.sort(key=lambda ab: f"{ab[0]},{ab[1]}" in self.plan["sent"])
         for a, b in order:
             key = f"{a},{b}"
             if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
