@@ -119,6 +119,17 @@ FRAME_WHOLE = 0.9           # ... and it is purple along this part of the stretc
                             # that shows one): a thing that is purple on the stretch's average is not the line
 FRAME_BELOW = 11.0          # the frame's lower line is looked for down to this far under its place at the map's end (then the
                             # zoom's bar begins); its upper line only at its place: over it lies the page's bar
+BANNER = (136.5, 158.0, 360.0, 210.0)   # the banner of the task that is tracked (任务榜: 使用星际指令31次 and its count), which the
+                            # page draws over the map under the chat line: a cell whose middle lies in this box is under it
+                            # (x1, y1, x2, y2). A tap there is the banner's and the cell's colour is not seen: jx, 2026-12-31,
+                            # 彼岸06区, the cells of the first row of blocks gave no 探索, block after block. The map's
+                            # first rows cannot come lower, so their cells are taken beside the banner (BANNER_SIDE)
+BANNER_LINES = (162.0, 205.0)           # the banner is there when its outline is: a line of bright purple at its top and one at
+BANNER_ALONG = (190.0, 330.0)           # its foot, along this stretch (the banner itself is see-through: what lies under it shows) ...
+BANNER_RED = 60.0           # ... the red of such a line is this much over its green in the middle one of its columns (119 on both
+                            # lines, with fog under the banner and with the open map; without the banner: 1 at the most)
+BANNER_SIDE = 112.0         # where a cell that would lie under the banner is brought to: left of it (the three columns of a
+                            # block of 3 x 3 fit between the buttons of the page's left side and the banner)
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
 FOG_SLACK = (9.0, 6.0, 8.0)
 POLL = 300                  # seconds on the main page between two visits of the map, after a visit that could send nothing
@@ -323,8 +334,9 @@ def read_coords(color, cx, cy, sheet, sft=2):
 
 class StarMap(DailyTasks):
     framed = 0                  # how often the frame's lines put the view right (pick: the cells tried on the view before are tried again)
+    banner = False              # the banner of a tracked task lies over the map's top (the last look at the plain map says)
 
-    def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False):
+    def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
         super().__init__(dry_run=dry_run, steps=(), any_game=True)
         self.rounds = rounds                # --rounds: the visits of the map this run makes (0: until the map is open)
         self.origin = None                  # where the map's top-left corner is on the screen (None: not known)
@@ -332,6 +344,8 @@ class StarMap(DailyTasks):
         self.sheet = glyph_sheet()
         self.state = load_state()
         self.set_zone(zone)
+        if base is not None:
+            self.base = base                # --base: our base's cell in the zone (an account's own: in its list of scripts)
         self.resurvey = resurvey            # --survey: the zone's grid is measured anew by this run's first round
         self.blocked = None                 # why no more fleets are sent in this run
         self.refused = None                 # the dice count and the multiplier as they were when a press of the dice
@@ -766,7 +780,38 @@ class StarMap(DailyTasks):
     def near_enough(self, x, y):
         """A cell at (x, y) can be tapped there, though it is not where cells are brought to (a
         block at the map's edge cannot come further in)."""
-        return CLEAR[0] <= x <= SAFE[2] + 60 and CLEAR[1] - 15 <= y <= CLEAR[3]
+        return CLEAR[0] <= x <= SAFE[2] + 60 and CLEAR[1] - 15 <= y <= CLEAR[3] and not self.under_banner(x, y)
+
+    def banner_there(self, color):
+        """The banner of the task that is tracked lies over the map's top on this capture of the
+        plain map: the two lines of its outline are where they stand."""
+        k = self.sft
+        a, b = int(BANNER_ALONG[0] * k), int(BANNER_ALONG[1] * k)
+        def line(y):                        # (a row or two around its place: the page's own things do not move)
+            rows = color[int((y - 1) * k):int((y + 1.5) * k), a:b, :3].astype(float)
+            return rows.size > 0 and float(np.median(rows[..., 0] - rows[..., 1], axis=1).max()) >= BANNER_RED
+        return all(line(y) for y in BANNER_LINES)
+
+    def under_banner(self, x, y):
+        """A cell whose middle is at (x, y) lies under that banner: no tap reaches it there, and
+        its colour is the banner's."""
+        return self.banner and BANNER[0] <= x <= BANNER[2] and BANNER[1] <= y <= BANNER[3]
+
+    def aim(self, col, row):
+        """Where the view's origin belongs for the block around (col, row): its middle cell at
+        PREFER, as far as the map's ends let it come. Where the cell would lie under the banner
+        of a tracked task then (the map's first rows, which cannot come lower than the page's
+        top), left of the banner instead, at BANNER_SIDE or as near to it as the map's right end
+        lets it come. None when the cell is under the banner on every view."""
+        low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
+        at = lambda px, i: min(max(px - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i])
+        want = [at(PREFER[0], 0), at(PREFER[1], 1)]
+        spot = lambda: (want[0] + (col + 0.5) * CELL, want[1] + (row + 0.5) * CELL)
+        if self.under_banner(*spot()):
+            want[0] = at(BANNER_SIDE, 0)
+            if self.under_banner(*spot()):
+                return None
+        return want
 
     def all_read(self, col, row):
         """Every cell of the block around (col, row) lies in the part of the page whose colours
@@ -848,9 +893,9 @@ class StarMap(DailyTasks):
         too short to be one, none a whole number of cells long), and measured after each.
         `exact`: as far as the map's edge lets it, also when the cell could be tapped before
         that (the block's outer cells may lie outside what is read until then)."""
-        low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
         self.bring_why = "page"             # (why None came back: the page was another one, or a stop; "view": the view could
-        seen = self.plain_map()             # not be borne out; "reach": the map did not go there)
+        seen = self.plain_map()             # not be borne out; "reach": the map did not go there; "banner": the cell is
+                                            # under the banner of a tracked task wherever the map can go)
         if seen is None:
             return None
         before, unmoved, nudged, lost, asked = self.map_part(seen[1]).astype(int), 0, False, set(), False
@@ -865,7 +910,10 @@ class StarMap(DailyTasks):
                 # (the view is borne out and the whole block can be read and tapped where it is: no drag for the
                 # sake of the usual place. Above our base drags go wrong often, and each one has to be borne out anew)
                 return x, y
-            want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
+            want = self.aim(col, row)
+            if want is None:
+                self.bring_why = "banner"
+                return None
             delta = [want[i] - self.origin[i] for i in (0, 1)]
             axis = 0 if abs(delta[0]) >= abs(delta[1]) else 1
             calm = all(self.pan_free(*self.spot(c, r)) for c in range(col - self.reveal // 2, col + self.reveal // 2 + 1)
@@ -1029,7 +1077,7 @@ class StarMap(DailyTasks):
     def in_clear(self, x, y, button=False):
         """(x, y) lies where the page shows only map (`button`: and a cell there has room for its
         探索 at its right, clear of the page's buttons)."""
-        return CLEAR[0] <= x <= (SAFE[2] + 60 if button else CLEAR[2]) and CLEAR[1] <= y <= CLEAR[3]
+        return CLEAR[0] <= x <= (SAFE[2] + 60 if button else CLEAR[2]) and CLEAR[1] <= y <= CLEAR[3] and not self.under_banner(x, y)
 
     def cut_off(self, x):
         """The coordinate line of a cell at x begins left of the screen's edge."""
@@ -1156,9 +1204,8 @@ class StarMap(DailyTasks):
         """The view is where bring() takes it for the block around (col, row), to a part of a
         cell: as far as the map's edges let it come. What is not read of the block then (the top
         row under the page's bar) cannot be."""
-        low = (EDGE_BR[0] - self.cols * CELL, EDGE_BR[1] - self.rows * CELL)
-        want = [min(max(PREFER[i] - ((col, row)[i] + 0.5) * CELL, low[i]), ORIGIN_TL[i]) for i in (0, 1)]
-        return all(abs(want[i] - self.origin[i]) < REST * CELL for i in (0, 1))
+        want = self.aim(col, row)
+        return want is not None and all(abs(want[i] - self.origin[i]) < REST * CELL for i in (0, 1))
 
     def pick(self, col, row):
         """A cell of the block around (col, row) that is still fog (the middle one when it is),
@@ -1169,8 +1216,9 @@ class StarMap(DailyTasks):
         let it come (in_place); "unsure" when nothing in sight could bear the view out, or the
         view could not be taken there; "page" when the page was not the plain map; "stuck" when
         cells of the block look like fog but gave no 探索, on a view that is borne out (another
-        cell of the block is tried after one that gave none, STUCK_CELLS in all); None when no
-        cell could be picked (said in the log)."""
+        cell of the block is tried after one that gave none, STUCK_CELLS in all); "covered" when
+        its middle cell lies under the banner of a tracked task wherever the map can go; None
+        when no cell could be picked (said in the log)."""
         exact, tried, half, edges, stay = False, set(), self.reveal // 2, 0, False
         block = {(c, r) for r in range(row - half, row + half + 1) for c in range(col - half, col + half + 1)}
         name = (self.x0 + col, self.y0 + row)
@@ -1186,6 +1234,8 @@ class StarMap(DailyTasks):
             if self.framed != framed:
                 tried = set()               # (the frame put the view right: what was tapped before were other cells)
             if went is None:
+                if self.bring_why == "banner":
+                    return "covered"
                 if self.bring_why != "reach":
                     return "page" if self.bring_why == "page" else "unsure"     # (no fault of the block)
                 log(f"The block around {name} could not be brought into view")
@@ -1407,6 +1457,7 @@ class StarMap(DailyTasks):
             color, gs = self.look()
             if self.on_zone(gs):
                 self.plain_color, self.plain_origin = color, self.origin
+                self.banner = self.banner_there(color)
                 return color, gs
             if self.book_open(gs):
                 self.close_book()
@@ -1585,8 +1636,12 @@ class StarMap(DailyTasks):
         left = list(self.blocks())
         if not left:
             now = time.time()
-            if any(now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST for key, t in self.plan.get("stuck", {}).items()):
-                self.round_idle = max(len(idle), 1)     # (blocks are only put off: looked at again later, from the main page)
+            off = [key for key, t in self.plan.get("stuck", {}).items() if now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST]
+            if off:
+                # (blocks are only put off: looked at again later, from the main page. The run does not end on them:
+                # what keeps them, a thing that stands on their cells, the banner of a tracked task, may go)
+                log(f"Nothing is left to send but to {len(off)} block(s) that are put off: looked at again when their time is up")
+                self.round_idle = max(len(idle), 1)
                 return "none"
             return "done"
         self.round_idle = len(idle)
@@ -1608,12 +1663,20 @@ class StarMap(DailyTasks):
             if time.monotonic() - began >= SLOW_PICK:
                 log(f"(block {a + 1},{b + 1}: {at if isinstance(at, str) or at is None else 'a cell picked'} after {time.monotonic() - began:.0f} s "
                     f"and {self.drags - drags} drags)")
-            doubts, held = doubts + (at == "unsure"), held or isinstance(at, tuple) or at in ("open", "stuck")
+            doubts, held = doubts + (at == "unsure"), held or isinstance(at, tuple) or at in ("open", "stuck", "covered")
             if at == "open":
                 failed = self.put_off(failed)
                 self.plan["open"][key] = time.time()
                 self.plan["sent"].pop(key, None)
                 self.plan.get("stuck", {}).pop(key, None)
+                save_state(self.state)
+                continue
+            if at == "covered":
+                # (the banner goes when its task is done, or another one is tracked: looked at again later)
+                failed = self.put_off(failed)
+                log(f"The block around {(self.x0 + col, self.y0 + row)} lies under the banner of the task that is tracked (任务榜), where no tap "
+                    f"reaches its cells; left alone for {STUCK_TRUST // 60} min")
+                self.plan.setdefault("stuck", {})[key] = time.time()
                 save_state(self.state)
                 continue
             if at == "stuck":
@@ -1853,12 +1916,20 @@ def main(args):
     device = AdbDevice(args.adb)
     use_device(device)
     time.sleep(args.delay)
-    task = StarMap(dry_run=args.dry, rounds=args.rounds, zone=args.zone, resurvey=args.survey)
+    task = StarMap(dry_run=args.dry, rounds=args.rounds, zone=args.zone, resurvey=args.survey, base=args.base)
     try:
         status = task.run()
     finally:
         device.show_overlay()
     return 143 if task.stop_requested else status
+
+
+def cell_arg(text):
+    """--base: "COL,ROW", a cell of the zone counted from its top-left one."""
+    m = re.fullmatch(r"(\d{1,3}),(\d{1,3})", text.strip())
+    if not m:
+        raise argparse.ArgumentTypeError(f"a cell is COL,ROW (two numbers from 0 on), not {text!r}")
+    return int(m.group(1)), int(m.group(2))
 
 
 if __name__ == "__main__":
@@ -1871,6 +1942,10 @@ if __name__ == "__main__":
     parser.add_argument("--zone", default="battle", metavar="N",
                         help="the zone: battle, the default (彼岸争夺战场: 5x5, block beside block), or 1 to 6 (彼岸0N区: 3x3, the cells "
                              "four apart, so that one row and one column stay under fog between two explorations)")
+    parser.add_argument("--base", type=cell_arg, metavar="COL,ROW",
+                        help="our base's cell in the zone, counted from the zone's top-left cell (0,0): the blocks nearest to it are "
+                             "opened first (a fleet is back sooner from there). The battlefield's is known; another zone without it "
+                             "is opened row by row from the top-left")
     parser.add_argument("--survey", action="store_true",
                         help="measure the zone's grid anew in the first round (two cells near the top-left corner and one near the "
                              "bottom-right one are asked for their coordinates; nothing is sent for it)")

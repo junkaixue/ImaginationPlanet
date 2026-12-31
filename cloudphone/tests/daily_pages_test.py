@@ -1676,6 +1676,44 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         m.step_home(m.shot()[1])
         check(f"开图's way home from {page}: {what}", [(round(x), round(y)) for x, y, _ in m.taps], [want])
 
+# ---- 开图: the banner of a tracked task lies over the map's first rows (jx 12-31, 彼岸06区: its first row of blocks gave no 探索)
+if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_06_banner", "map_06", "map_battle", "corner_tl", "map_base", "fog_popup")):
+    def banner_map():
+        f = MapFilm([STAR("map_06_banner")], zone="06")
+        f.title = f.cut_title(s.show(STAR("map_06_banner")))
+        f.x0, f.y0, f.cols, f.rows = 7001, 8645, 45, 40
+        f.origin = sm.ORIGIN_TL
+        return f
+    b = banner_map()
+    seen_on = [n for n in ("map_06_banner", "map_06", "map_battle", "corner_tl", "map_base", "fog_popup") if (s.show(STAR(n)), b.banner_there(s.color))[1]]
+    check("the banner of a tracked task over the map's top is told by the two lines of its outline: on the page that has it, on no other", seen_on, ["map_06_banner"])
+    plain = b.plain_map()
+    check("... a look at the plain map notes it; a cell whose middle lies under it is none to tap, to read or to begin a drag on, the cells beside and below it are",
+          (plain is not None, b.banner, b.in_clear(190, 172.6), b.near_enough(190, 172.6), b.in_clear(134.1, 172.6), b.in_clear(112, 193.3), b.in_clear(190, 214.0),
+           b.in_clear(372, 172.6)),
+          (True, True, False, False, True, True, True, True))
+    cells = ((1, 1), (5, 1), (29, 1), (32, 1), (33, 1), (41, 1), (5, 5))
+    at = lambda w, c, r: None if w is None else (round(w[0] + (c + 0.5) * sm.CELL, 1), round(w[1] + (r + 0.5) * sm.CELL, 1))
+    check("the first row's cells are aimed left of the banner, as far as the map's right end lets them come; the last ones stay under it; a row below is aimed as ever",
+          [at(b.aim(c, r), c, r) for c, r in cells], [(134.1, 172.6), (112.0, 172.6), (112.0, 172.6), (134.4, 172.6), None, None, (190.0, 255.5)])
+    b.banner = False
+    check("... without the banner every cell is aimed as ever", [at(b.aim(c, 1), c, 1) for c in (5, 33)], [(190.0, 172.6), (190.0, 172.6)])
+    b = banner_map()
+    got = b.bring(33, 1)
+    check("a cell that stays under the banner is not dragged to: bring says why, the pick calls its block covered, and no tap went out",
+          (got, b.bring_why, b.pick(33, 1), b.taps), (None, "banner", "covered", []))
+    b.pick = lambda col, row: "covered" if (col, row) == (33, 1) else "open"
+    came = b.round()
+    check("... the round puts such a block off, for as long as one whose cells gave no 探索, and goes on to the next ones",
+          (came, list(b.plan.get("stuck", {})), "8,0" in b.plan["open"], len(b.plan["open"])), ("none", ["8,0"], False, 109))
+    check("... and a round with nothing left but blocks that are put off does not end the run: they are looked at again", (b.round(), b.round_idle >= 1), ("none", True))
+    o = banner_map()
+    first = next(o.blocks())
+    o.base = sm.cell_arg("17,13")
+    near_base = next(o.blocks())
+    check("our base's cell in another zone (--base, in the account's own list of scripts): the blocks nearest to it come first; without it row by row from the top-left",
+          (first, near_base, o.middle(*near_base)), ((0, 0), (4, 3), (17, 13)))
+
 # ---- a card that the dice run's last throw brought stays over the main page: left by its own 点击任意处关闭
 if have("card_wealth"):
     wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
