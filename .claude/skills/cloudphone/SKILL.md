@@ -15,6 +15,8 @@ talks to the phone over adb through Tailscale, with `cloudphone/cp.sh`.
 Read `cloudphone/README.md` for the layout of the files; this skill is the procedure.
 `cloudphone/USER_GUIDE.md` is the user's guide (Chinese): when a change alters what it
 describes (panel, scripts, update, restart rules, commands), update it in the same commit.
+`cloudphone/STAR_POINTS.md` holds what the new 星际探险 (v8) gives 探索积分 for, what the things
+on its map are, and the mine trial of 2026-12-31: read it before changing `star_map.py`.
 
 ## Rules
 - Answer the user in Chinese.
