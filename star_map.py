@@ -49,6 +49,7 @@ open, whoever opened it.
 """
 import argparse
 import json
+import math
 import os
 import re
 import signal
@@ -61,9 +62,12 @@ import numpy as np
 import fixed_places
 from adb_device import AdbLost
 from common import single_find_map
-from daily_tasks import BANNER_WAIT, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag, fixed_picture
+import daily_tasks
+from click import current_device
+from daily_tasks import BANNER_WAIT, BASE_WAY, BRIGHT, DT, LABEL_TH, PAGE_WAIT, DailyTasks, drag, fixed_picture, game_day
 from log_helper import log
 from world_boss import SALE_WHAT, WorldBoss
+from restart_game import before_today
 from zone_explore import PlayedElsewhere, pause
 
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
@@ -159,6 +163,8 @@ STUCK_TRUST = 30 * 60       # a block whose cells look like fog but gave no 探�
                             # same cell was tapped five times a visit, half a minute each time; a fleet's picture was passing
                             # over it, or a building of ours stands in the fog there)
 STUCK_CELLS = 3             # ... after this many of its cells were tapped for nothing
+BASE_AGAIN = 30 * 60        # seconds after a turn at our army's base that brought nothing (no fleet went, a page did not
+                            # open) before the next one: the map's own work is not held up by it visit after visit
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "star_map.json")
 GLYPHS = "0123456789xyz,"
 GLYPH_H, GLYPH_W = 24, 14
@@ -341,6 +347,7 @@ def read_coords(color, cx, cy, sheet, sft=2):
 class StarMap(DailyTasks):
     framed = 0                  # how often the frame's lines put the view right (pick: the cells tried on the view before are tried again)
     banner = False              # the banner of a tracked task lies over the map's top (the last look at the plain map says)
+    base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
         super().__init__(dry_run=dry_run, steps=(), any_game=True)
@@ -379,6 +386,58 @@ class StarMap(DailyTasks):
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
         self.base = z.get("base")           # our base's cell in the zone, where it is known
         self.title = None                   # the zone's number in the title over the map, cut when the zone was opened
+
+    # ------------------------------------------------------------------ our army's base, once a day
+    def day_state(self):
+        """The day's state of the routine (daily_tasks.json): this script's own self.state is its
+        plan of the map."""
+        return daily_tasks.load_state()
+
+    def day_save(self, state):
+        return daily_tasks.save_state(state)
+
+    def base_turn(self):
+        """On the zone's plain map page, between two dispatches: the day's visit to our army's
+        base as far as it goes without a wait (DailyTasks.step_starbase waits; from 彼岸06区 a
+        fleet is forty minutes on its way there, in which the other fleets go on opening the
+        map). The fleet this script noted is inside by the bar on top (据点中), or any fleet is
+        on a day whose 报到 is still to make: the base's page, the 报到, and the noted fleet
+        sent home (zs_base_visit; another one, the user's, stays). Else, on such a day, with no
+        fleet noted as on its way and one idle: it is sent in (zs_base_send). The base's page
+        has the last word on whether a fleet is inside. True when the map page was left for it:
+        the battlefield's map is open then, and the zone's own is opened anew by the run.
+
+        Not in a dry run. Not while the game still shows the day before (it runs since before
+        0:00: its 今日已报到 would be taken for today's, and today's lost). Not again for
+        BASE_AGAIN after a turn that brought nothing; no fleet is sent on a day whose 报到 was
+        tried with a fleet inside and could not be made (each try is a fleet's way there and
+        back and a 星际指令)."""
+        if self.dry_run or time.monotonic() < self.base_after:
+            return False
+        if before_today(current_device()):
+            return False
+        gs = self.look()[1]
+        note, done = self.base_noted(), self.base_done()
+        inside = self.zs_fleets("ZZsInBase", gs)
+        ours = bool(note) and int(note[1]) in inside
+        on_way = bool(note) and not ours and time.time() - note[0] < BASE_WAY
+        send = not done and not on_way and not self.base_tried() and bool(self.zs_fleets("ZZsIdle", gs))
+        if not (ours or (inside and not done) or send):
+            return False
+        log("Our army's base: " + ("a fleet is inside" if inside else "the day's 报到 is still to make")
+            + (", the one this script sent" if ours else ""))
+        came = self.zs_base_send(send=send)
+        if came == "inside":
+            came = self.zs_base_visit(game_day(), opened=True, home=ours)
+        elif came == "empty":
+            if ours:                        # (the noted fleet shows 据点中 and is not in our army's base: its note is stale)
+                log("... the base's page shows 派遣舰队: the fleet that was noted is not inside; its note is dropped")
+                self.base_note(None)
+            came = None
+        if not came:
+            self.base_after = time.monotonic() + BASE_AGAIN
+        self.origin = None                  # (the battlefield's map was opened, with the base in its middle)
+        return True
 
     # ------------------------------------------------------------------ the dice go first
     def dice_over(self, gs):
@@ -512,7 +571,7 @@ class StarMap(DailyTasks):
             self.save_debug("zs_odd")
             return False
         opened = lambda gs: self.zs_map(gs) and self.zone_title(gs)
-        if not self.tap_to(z["island"], self.name, opened, frm=self.galaxy, wait=PAGE_WAIT):
+        if not self.zs_island(self.island_spots(), self.name, opened, self.galaxy):
             log(f"{self.name} did not open")
             self.save_debug("zs_odd")
             return False
@@ -524,6 +583,22 @@ class StarMap(DailyTasks):
                 return False
             self.title = self.cut_title(gs)
         return True
+
+    def island_spots(self):
+        """Where the zone's island on the galaxy's page is tapped, one place after the other
+        (DailyTasks.zs_island). A fleet of ours on its way between two zones is drawn on that
+        page, on the islands it leaves and comes to, and a tap on it opens its popup (加速, 返航)
+        in place of the zone: jx, 2026-12-31, the fleet sent from 彼岸06区 to our army's base lay
+        on 06's island, "彼岸06区 did not open", no way home knew the popup, and the run ended
+        twice over it. The ways between the zones lead over the battlefield in the page's
+        middle: a numbered zone's island is tapped on its side away from that first, then beside
+        its middle; the battlefield's at the routine's places."""
+        if self.zone == "battle":
+            return DT["zs_battle_spots"]
+        (x, y), (bx, by) = ZONES[self.zone]["island"], ZONES["battle"]["island"]
+        d = math.hypot(x - bx, y - by)
+        ux, uy = (x - bx) / d, (y - by) / d
+        return ((x + 22.0 * ux, y + 22.0 * uy), (x - 16.0 * uy, y + 16.0 * ux), (x + 16.0 * uy, y - 16.0 * ux))
 
     def offer(self, gs):
         """A thing for sale that the game put over the map by itself (jx, 2026-12-30: 启明探索礼's
@@ -1905,6 +1980,13 @@ class StarMap(DailyTasks):
                     status = 1
                     break
                 misses = 0
+                if self.base_turn():
+                    # (our army's base was visited, or a fleet sent there: the map shows the battlefield now. Home,
+                    # and the zone's own map is opened anew by the next pass; the dice are looked at on the way)
+                    if not self.go_home():
+                        status = 1
+                        break
+                    continue
                 stay, empty = time.monotonic() + MAP_STAY, False
                 self.skip_fleets = set()
                 while True:

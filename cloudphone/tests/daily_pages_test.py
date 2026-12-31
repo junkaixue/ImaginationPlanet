@@ -996,6 +996,18 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
     got, taps = f.step_starbase(), flat(f)
     check("... the bar shows a fleet inside and the base's page says 派遣舰队: the page is believed, and a fleet is sent",
           (got, close(taps[5:7], [(249, 847), (230, 746)]), len(taps), "base_sent" in f.state), (True, True, 17, False))
+    flight, dt.BASE_FLIGHT = dt.BASE_FLIGHT, 0.2
+    f = Film([MAIN], on_tap=[STAR("base_returning")])
+    f.state = dict(today(), base_sent=[time.time() - 1500, 4])      # (sent 25 minutes ago from another zone: forty on its way)
+    check("... a fleet noted longer ago than a run waits, and not inside yet: still on its way, and no second one is sent",
+          (f.step_starbase(), flat(f), f.state["base_sent"][1]), (False, [(460, 715)], 4))
+    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=inside)
+    f.state = dict(today(), base_sent=[time.time() - 60, 0])        # (fleet 1 is on its way; the fleet inside, 5, is the user's)
+    got, taps = f.step_starbase(), flat(f)
+    check("... the user's fleet inside while this script's own is still on its way: the 报到 is made with it, it is not sent home, and the note of ours stays",
+          (got, (339, 529) in taps, (230, 746) in taps, close(taps[-1:], [(248, 857)]), f.state.get("base_sent", [0, 9])[1], f.state["done"].get("starbase")),
+          (True, False, False, True, 0, True))
+    dt.BASE_FLIGHT = flight
     under = cv2.imread(os.path.join(PAGES, STAR("post_gift") + ".png"))
     done_ = cv2.imread(os.path.join(PAGES, STAR("post_done") + ".png"))
     half = (done_ * 0.4).astype(done_.dtype)        # (指挥所 with 今日已报到, dimmed by a gift page that has not come in yet)
@@ -1039,6 +1051,12 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
              + way + [[STAR("base_inside")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
     f.state = today()
     check("... and goes on as soon as one is idle", (f.step_starbase(), f.naps > 0, len(flat(f))), (True, True, 15))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_06", "galaxy")):
+        f = Film([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("base_returning")]] + way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]] + inside)
+        f.state = today()
+        got, taps = f.step_starbase(), flat(f)
+        check("... with another zone's map on the page (our own base moved there) the battlefield's map is opened first, by the galaxy's page: 前往据点 is offered only there",
+              (got, close(taps[:7], [(460, 715), (460, 733), (248, 464)] + WAY), len(taps)), (True, True, 19))
     other = cv2.imread(os.path.join(PAGES, STAR("base_popup") + ".png"))
     other[800:850, 180:270] = other[900:950, 180:270]       # (the name line's end is another thing's: not …据点)
     MADE["popup_other"] = other
@@ -1081,6 +1099,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
             self.plain_color = self.plain_origin = None
             self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why, self.card_misses, self.drags = set(), 0, 0, False, "page", 0, 0
             self.book_after = self.book_due = 0.0
+            self.base_after = float("inf")      # (no turn at our army's base in these runs, but where one is asked for)
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1750,10 +1769,76 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("galaxy")], [STAR("map_06")]], zone="06")
     went = m.enter()
     b = MapFilm([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("map_battle")]])
-    check("a numbered zone is opened from the galaxy's page: 星际探险, the round button, the zone's island under its label; its number is cut from the title then. "
-          "The battlefield from another zone's map likewise, by its own island",
+    check("a numbered zone is opened from the galaxy's page: 星际探险, the round button, the zone's island under its label, on its side away from the page's "
+          "middle; its number is cut from the title then. The battlefield from another zone's map likewise, by its own island",
           (went, [(round(x), round(y)) for x, y, _ in m.taps], m.title is not None and m.on_zone(m.shot()[1]), b.enter(), [(round(x), round(y)) for x, y, _ in b.taps]),
-          (True, [(460, 715), (460, 733), (130, 487)], True, True, [(460, 715), (460, 733), (248, 480)]))
+          (True, [(460, 715), (460, 733), (108, 488)], True, True, [(460, 715), (460, 733), (248, 464)]))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("galaxy_fleet", "galaxy_fleet_popup")):
+        # (jx, 2026-12-31: a fleet on its way from 彼岸06区 to the battlefield is drawn on 06's island; the tap on the island's middle opened its 加速 / 返航)
+        check("the galaxy's page under the popup of a fleet that lies on an island is told by its dimmed title; with the fleet only drawn there it is plain",
+              [m.zs_galaxy_dim(s.show(STAR(n))) for n in ("galaxy", "galaxy_fleet", "galaxy_fleet_popup", "map_06")], [False, False, True, False])
+        m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[[STAR("galaxy_fleet")], [STAR("galaxy_fleet_popup")], [STAR("galaxy_fleet")], [STAR("map_06")]], zone="06")
+        went, taps = m.enter(), [(round(x), round(y)) for x, y, _ in m.taps]
+        check("... a tap on the island that opened such a popup: closed on an empty part of the page, and the island is tapped at its next place; no tap near 加速 or 返航",
+              (went, taps, any(200 <= x <= 262 and 455 <= y <= 535 for x, y in taps)), (True, [(460, 715), (460, 733), (108, 488), (330, 590), (129, 471)], False))
+        got = home_tap(m, STAR("galaxy_fleet_popup"))
+        check("... and the way home leaves that popup by the same empty part", got, (330, 590))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("base_returning", "base_in_map", "base_centred", "army", "base_popup", "base_page",
+                                                                             "base_inside", "base_list", "base_return_ask")):
+        # (开图 makes the day's visit to our army's base between its dispatches, without waiting for the fleet: forty minutes from 彼岸06区)
+        day = {"day": dt.game_day(), "done": {}, "arena_fights": 0}
+        kept_state = dt.load_state, dt.save_state, sm.before_today
+        dt.load_state, dt.save_state = (lambda path=None: day), (lambda state, path=None: True)
+        sm.before_today = lambda device, now=None: None
+        way = [[STAR("army")], [STAR("base_centred")], [STAR("base_popup")]]
+        flat = lambda f: [(round(x), round(y)) for x, y, _ in f.taps]
+        t = MapFilm([STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
+        t.base_after, t.origin = 0.0, sm.ORIGIN_TL
+        went = t.base_turn()
+        check("开图, on a day whose 报到 is still to make, with an idle fleet and none noted as on its way: one is sent to our army's base and noted; the view is "
+              "not known after it, and nothing waits for the fleet",
+              (went, close(flat(t), [(38, 205), (407, 298), (248, 436), (424, 426), (249, 847), (230, 746)]), day.get("base_sent", [0, 0])[1], t.origin, t.naps),
+              (True, True, 4, None, 0))
+        t = MapFilm([STAR("base_returning")])
+        t.base_after = 0.0
+        check("... with that fleet on its way nothing more is done for the base", (t.base_turn(), flat(t)), (False, []))
+        t = MapFilm([STAR("base_in_map")], then=way + [[STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
+        t.base_after = 0.0
+        day["done"]["starbase"] = True
+        went = t.base_turn()
+        check("... once it is inside (据点中): the base's page, and with the day's 报到 made already it is sent home; its note is gone",
+              (went, close(flat(t), [(38, 205), (407, 298), (248, 436), (424, 426), (249, 847), (339, 529)]), "base_sent" in day), (True, True, False))
+        t = MapFilm([STAR("base_in_map")])
+        t.base_after = 0.0
+        check("... a fleet inside that this script did not send, on a day whose 报到 is made: left alone", (t.base_turn(), flat(t)), (False, []))
+        day["base_sent"] = [time.time() - 600, 0]
+        t = MapFilm([STAR("base_in_map")])
+        t.base_after = 0.0
+        check("... nor is the user's fleet inside touched while this script's own is still on its way", (t.base_turn(), flat(t), day["base_sent"][1]), (False, [], 0))
+        day.pop("base_sent")
+        day["done"].pop("starbase")
+        t = MapFilm([STAR("base_returning")])
+        t.base_after, t.dry_run = 0.0, True
+        check("... a dry run makes no such turn; nor does a run within its time after one that brought nothing",
+              (t.base_turn(), MapFilm([STAR("base_returning")]).base_turn()), (False, False))
+        t = MapFilm([STAR("base_returning")])
+        t.base_after = 0.0
+        sm.before_today = lambda device, now=None: "12-30 23:10"
+        early = (t.base_turn(), flat(t))
+        sm.before_today = lambda device, now=None: None
+        day["base_tried"] = day["day"]
+        tried = (t.base_turn(), flat(t))
+        check("... no turn while the game still shows the day before (its 今日已报到 would pass for today's); no fleet is sent on a day whose 报到 was tried and "
+              "could not be made", (early, tried), ((False, []), (False, [])))
+        day.pop("base_tried")
+        memo = MapFilm([STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
+        memo.base_after = 0.0
+        dt.save_state = lambda state, path=None: False          # (the phone's storage is full: nothing is written)
+        dt.load_state = lambda path=None: {"day": dt.game_day(), "done": {}, "arena_fights": 0}
+        first = memo.base_turn()
+        memo.taps = []
+        check("... a note that could not be written is kept by the run: no second fleet is sent on the next pass", (first, memo.base_turn(), flat(memo)), (True, False, []))
+        dt.load_state, dt.save_state, sm.before_today = kept_state
     m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[["galaxy_swapped"]], zone="05")
     check("... with another label where the zone's should be, no island is tapped", (m.enter(), [(round(x), round(y)) for x, y, _ in m.taps]), (False, [(460, 715), (460, 733)]))
 

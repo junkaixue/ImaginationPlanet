@@ -585,6 +585,7 @@ single_find_map = {
     "ZZsPostDone": get_image_path("zone/zs_post_done.png"),      # 今日已报到, in its place once the day's is made
     "ZZsReturnAsk": get_image_path("zone/zs_return_ask.png"),    # 是否确认返航? (the prompt after 返航)
     "ZZsInBase": get_image_path("zone/zs_in_base.png"),          # 据点中 under a fleet in the bar on top: it is inside a base
+    "ZZsFleetSpeed": get_image_path("zone/zs_fleet_speed.png"),  # 加速, of the popup of a fleet on its way between two zones (the galaxy's page; 返航 under it)
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board

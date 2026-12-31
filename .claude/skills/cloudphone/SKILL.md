@@ -924,6 +924,18 @@ debugging on in the phone's 开发者选项.
   never seen though the fleet went ("派遣舰队 did not open after 探索" ended the run with four fleets
   idle): `send` takes a fleet that is under way on the plain map as sent, and taps a 探索 that was not
   taken once more.
+- With our own base in another zone (jx: 彼岸06区 since 2026-12-31) the way to our army's base changes: 前往据点
+  is on our army's page only while the map shows the battlefield (from 06's map the page has no such
+  button: `zs_battlefield` opens the battlefield by the galaxy's page first), and a fleet is forty
+  minutes on its way (跨区域前往中 in the bar; 3 minutes from a base in the battlefield). The routine's
+  step waits 20 minutes at the most; 开图 makes the same visit between its dispatches without waiting
+  (`StarMap.base_turn`: sends a fleet on a day whose 报到 is still to make, and when a fleet it noted
+  shows 据点中, goes in, reports and sends it home; the note is `base_sent` in daily_tasks.json). A fleet
+  on its way between two zones is drawn on the galaxy's page, on the islands it leaves and comes to: a
+  tap on the island's middle opened its popup (加速, 返航) in place of the zone, no way home knew it,
+  and 开图 ended twice ("彼岸06区 did not open", "Could not get back to the main page"). Islands are
+  tapped on their side away from the page's middle now, a dimmed galaxy page is closed by a tap on
+  its empty part (330, 590), and the next place of the island is tried (`zs_island`, `island_spots`).
 - Our army's base (据点, the new 星际探险; jx's army is 归帆, its base at x7080,y8576 of 彼岸争夺战场, four
   cells wide): its buildings (商店, 委托站, 指挥所, 资源库, 军事基地) take a tap only while a fleet of ours is
   inside (查看 without one shows the page, and the taps do nothing). The way in at fixed places: the army's
