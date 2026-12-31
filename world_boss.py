@@ -1395,12 +1395,14 @@ class WorldBoss(ZoneExplore):
         """One fight. The exit status: 0 done (or the boss is not here), 1 a page did not open or
         the fight did not end as it should."""
         try:
-            return self.fights()
+            return self.fight_through()
         finally:
             self.hand_on_dice()             # (also on the ways out that did not get to resume_dice)
 
-    def fights(self):
-        """run's work: the fight, begun anew after 账号在其他设备登录, then the user's dice run."""
+    def fight_through(self):
+        """run's work: the fight, begun anew after 账号在其他设备登录, then the user's dice run. (Not
+        named fights: ArenaFight counts its fights in self.fights, which would hide a method of
+        that name on every object of the classes built on it.)"""
         for _ in range(ELSEWHERE_MAX + 1):
             try:
                 status = self.play()

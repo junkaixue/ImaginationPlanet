@@ -956,9 +956,12 @@ class StarMap(DailyTasks):
                 break
         return self.on_zone(self.look()[1])
 
-    def attack(self, x, y):
+    def fight_ship(self, x, y):
         """The big yellow ship whose middle is at (x, y) on the plain map is fought by the hunting
-        fleet: the ship, 前往 of its popup (only a 远航哨舰's: ship_popup), 袭击 at the foot of its
+        fleet (not named attack: that is the dice button's place in WorldBoss, set on every way
+        to the main page, and a method of that name is hidden by it: jx 2027-01-01, the first
+        hunt on the phone ended in "'Point' object is not callable"): the ship, 前往 of its popup
+        (only a 远航哨舰's: ship_popup), 袭击 at the foot of its
         page, the fleet's card in the list, and 袭击 of 战斗预估 where that says 大胜 (else 取消:
         no fight that is not a clear win). With no 星际指令 left the game asks whether to buy
         five: bought as for an exploration; the attack is the caller's to make anew then, with
@@ -1063,7 +1066,7 @@ class StarMap(DailyTasks):
 
     def hunt(self, color):
         """With the hunting fleet idle and its energy read and not low: a big yellow ship is
-        fought (attack). One in sight on this capture of the plain map, in the part of the
+        fought (fight_ship). One in sight on this capture of the plain map, in the part of the
         page where its popup fits (SHIP_TAP), is taken as it stands; else the one that is noted
         nearest to the page's middle is brought into view and looked for by sight near its
         cell's place (find_ship). True when the fleet went: the ship then rests SHIP_FLIGHT,
@@ -1102,7 +1105,7 @@ class StarMap(DailyTasks):
                     log(f"The big yellow ship noted at about {name} is not there any more")
                     self.ships.pop(cell, None)
                 return False
-            went = self.attack(*at)
+            went = self.fight_ship(*at)
             self.verified = False
             if went != "again":
                 break

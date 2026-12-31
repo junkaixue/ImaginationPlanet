@@ -2148,7 +2148,7 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
           (round(m.fleet_energy(s.color, 0)) < 60, mended, left), (True, [0], [1, 2]))
     a = zone_map([STAR("ships_map")], on_tap=[STAR("ship_popup")], then=[[STAR("ship_page")], [STAR("ship_list")], [STAR("ship_forecast")], [STAR("fleet_79")]])
     a.origin = (-100.0, 141.1)
-    got, taps = a.attack(186.5, 596.8), flat(a)
+    got, taps = a.fight_ship(186.5, 596.8), flat(a)
     check("the big yellow ship is fought: the ship, 前往 of its popup, 袭击 of its page, the strongest fleet's card, and 袭击 of 战斗预估, which says 大胜; "
           "the fleet is under way on the plain map", (got, close(taps, [(186, 597), (300, 580), (247, 708), (230, 236), (336, 604)])), (True, True))
     even = cv2.imread(os.path.join(PAGES, STAR("ship_forecast") + ".png"))
@@ -2157,25 +2157,47 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     a = zone_map([STAR("ships_map")], on_tap=[STAR("ship_popup")], then=[[STAR("ship_page")], [STAR("ship_list")], ["forecast_even"], [STAR("ship_page")], [STAR("ship_popup")],
                                                                        [STAR("ships_map")]])
     a.origin = (-100.0, 141.1)
-    got, taps = a.attack(186.5, 596.8), flat(a)
+    got, taps = a.fight_ship(186.5, 596.8), flat(a)
     check("... a forecast that does not say 大胜: 取消, the ship's page and its popup are closed, and the ship is not gone to again for a while",
           (got, (336, 604) in taps, close(taps[4:6], [(160, 604), (248, 785)]), len(taps)), ("weak", False, True, 7))
     a = zone_map([STAR("ships_map")], on_tap=[STAR("base_popup")], then=[[STAR("ships_map")]])
     a.origin = (-100.0, 141.1)
-    got, taps = a.attack(186.5, 596.8), flat(a)
+    got, taps = a.fight_ship(186.5, 596.8), flat(a)
     check("... a big yellow thing whose popup is no 远航哨舰's: its 前往 is not tapped, the popup is closed by a tap on the map", (got, len(taps), (300, 580) in taps), ("other", 2, False))
     if os.path.exists(os.path.join(PAGES, STAR("offer_explore") + ".png")):
         a = zone_map([STAR("ships_map")], on_tap=[STAR("offer_explore")], then=[[STAR("ships_map")]])
         a.origin = (-100.0, 141.1)
         check("... a thing for sale that came up over the tap is closed, and the ship is not taken for another thing (a try that did not come about)",
-              (a.attack(186.5, 596.8), len(a.taps)), (False, 2))
+              (a.fight_ship(186.5, 596.8), len(a.taps)), (False, 2))
     a = zone_map([STAR("ships_map")])
     a.origin = (-100.0, 141.1)
-    check("... a tap that opened nothing is a try that did not come about, not a thing that is no ship", (a.attack(186.5, 596.8), len(a.taps)), (False, 1))
+    check("... a tap that opened nothing is a try that did not come about, not a thing that is no ship", (a.fight_ship(186.5, 596.8), len(a.taps)), (False, 1))
+    # (a method must not bear the name of a thing the classes keep on the object: WorldBoss keeps the dice button's place in
+    # self.attack, and a method of that name was hidden by it on the phone, where every run goes by the main page)
+    import ast as _ast
+    kept, made = set(), {}
+    for _mod in ("zone_explore.py", "world_boss.py", "arena_fight.py", "daily_tasks.py", "star_map.py"):
+        _tree = _ast.parse(open(os.path.join(os.path.dirname(os.path.abspath(sm.__file__)), _mod), encoding="utf-8").read())
+        for _node in _ast.walk(_tree):
+            if isinstance(_node, _ast.ClassDef):
+                made.update({f.name: _mod for f in _node.body if isinstance(f, _ast.FunctionDef)})
+            _targets = list(_node.targets) if isinstance(_node, _ast.Assign) else [_node.target] if isinstance(_node, (_ast.AugAssign, _ast.AnnAssign)) else []
+            while _targets:                 # (self.x = ..., and self.x in a tuple of targets; not what stands inside an index)
+                _target = _targets.pop()
+                if isinstance(_target, (_ast.Tuple, _ast.List)):
+                    _targets.extend(_target.elts)
+                elif isinstance(_target, _ast.Starred):
+                    _targets.append(_target.value)
+                elif isinstance(_target, _ast.Attribute) and isinstance(_target.value, _ast.Name) and _target.value.id == "self":
+                    kept.add(_target.attr)
+    check("no method of these scripts bears the name of something they keep on the object (self.attack is the dice button's place: the ship is fought by "
+          "fight_ship; self.fights is the arena's count: the boss fight's loop is fight_through)",
+          (sorted(n for n in made if n in kept), "attack" in kept, "fights" in kept, hasattr(sm.StarMap, "fight_ship"), hasattr(world_boss.WorldBoss, "fight_through")),
+          ([], True, True, True, True))
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified = (-100.0, 141.1), True
     fought = []
-    hn.attack = lambda x, y: fought.append((round(x), round(y))) or True
+    hn.fight_ship = lambda x, y: fought.append((round(x), round(y))) or True
     s.show(STAR("ships_map"))
     went = hn.hunt(s.color)
     hn.note_ships(s.color)
@@ -2184,12 +2206,12 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified = (-100.0, 141.1), True
     calls = []
-    hn.attack = lambda x, y: (calls.append((round(x), round(y))), "again" if len(calls) == 1 else True)[1]
+    hn.fight_ship = lambda x, y: (calls.append((round(x), round(y))), "again" if len(calls) == 1 else True)[1]
     s.show(STAR("ships_map"))
     check("... 星际指令 bought in the middle of it: the ship is found again by sight and the attack made anew", (hn.hunt(s.color), calls), (True, [(186, 597)] * 2))
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified, hn.ships, hn.ships_off = (-100.0, 141.1), True, {(14, 16): 0}, {}
-    hn.attack = lambda x, y: calls.append("far") or True
+    hn.fight_ship = lambda x, y: calls.append("far") or True
     s.show(STAR("fleet_79"))
     check("... a ship that was noted and is gone is not replaced by the yellow ship further off on the same view: forgotten, no attack",
           (hn.hunt(s.color), hn.find_ship((14, 16)), "far" in calls, hn.ships), (False, None, False, {}))
@@ -2198,18 +2220,18 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     MADE["ships_unread"] = dark
     hn = zone_map(["ships_unread"])
     hn.origin, hn.verified = (-100.0, 141.1), True
-    hn.attack = lambda x, y: calls.append("unread") or True
+    hn.fight_ship = lambda x, y: calls.append("unread") or True
     s.show("ships_unread")
     check("... not with the fleet's energy not read", (hn.fleet_energy(s.color, 0), hn.hunt(s.color), "unread" in calls), (None, False, False))
     hn = zone_map(["ships_low"])
     hn.origin, hn.verified = (-100.0, 141.1), True
-    hn.attack = lambda x, y: fought.append("low") or True
+    hn.fight_ship = lambda x, y: fought.append("low") or True
     s.show("ships_low")
     check("... not with the fleet under 60% of its energy (its repair did not come about): the ship stays noted, nothing is tapped",
           (hn.hunt(s.color), fought, len(hn.ships), hn.taps), (False, [(186, 597)], 1, []))
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified = (-100.0, 141.1), True
-    hn.attack = lambda x, y: "weak"
+    hn.fight_ship = lambda x, y: "weak"
     s.show(STAR("ships_map"))
     first = hn.hunt(s.color)
     hn.note_ships(s.color)
@@ -2221,7 +2243,7 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified = (-100.0, 141.1), True
     tries = []
-    hn.attack = lambda x, y: tries.append(1) and False
+    hn.fight_ship = lambda x, y: tries.append(1) and False
     s.show(STAR("ships_map"))
     went = [hn.hunt(s.color), hn.hunt(s.color), hn.hunt(s.color)]
     check("... an attack that did not come about is tried once more on a later look, then the ship rests", (went, len(tries), len(hn.ships), len(hn.ships_off)), ([False] * 3, 2, 0, 1))

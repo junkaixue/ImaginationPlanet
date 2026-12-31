@@ -932,7 +932,9 @@ debugging on in the phone's 开发者选项.
   (`HUNT_FLEET`, jx's strongest; the others never) before it opens a block: a ship in sight inside
   `SHIP_TAP` is tapped as it stands, else its cell is brought in and the ship found by sight within
   two cells of it (`find_ship`; none there: forgotten, and a ship that rests is not taken in its
-  place). `attack`: the ship, 前往 only in a popup whose first line ends in 远航哨舰
+  place). `fight_ship` (not `attack`: WorldBoss keeps the dice button's place in `self.attack`, and a
+  method of that name is hidden by it once the run was on the main page; the first hunt on the phone
+  ended in "'Point' object is not callable"): the ship, 前往 only in a popup whose first line ends in 远航哨舰
   (`ship_popup`: our army's base has a 前往 too), 袭击 of its page, the fleet's card, and 袭击 of 战斗预估
   only under 大胜 (else 取消, and the ship rests `SHIP_OFF`, 30 min; a thing whose popup is another's
   rests 6 h; a ship the fleet is under way to rests 10 min, it stands there until the fight). After
