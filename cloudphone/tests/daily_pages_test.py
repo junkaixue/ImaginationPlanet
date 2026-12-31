@@ -1872,6 +1872,49 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     check("our base's cell in another zone (--base, in the account's own list of scripts): the blocks nearest to it come first; without it row by row from the top-left",
           (first, near_base, o.middle(*near_base)), ((0, 0), (4, 3), (17, 13)))
 
+# ---- 开图: the game moves the map to the right for the popup of a cell left of x 154.5 (jx 12-31, 彼岸06区: "no 探索 came", tap after tap)
+if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("popup_left", "map_06", "coord_7048_8537", "map_tl_sent", "dispatch_far")):
+    def left_map(pages, **more):
+        f = MapFilm(pages, zone="06", **more)
+        f.title = f.cut_title(s.show(STAR("map_06")))
+        f.x0, f.y0, f.cols, f.rows = 7001, 8645, 45, 40
+        return f
+    l = left_map([STAR("popup_left")])
+    gl = s.show(STAR("popup_left"))
+    cell = l.popup_cell(gl)
+    l.origin = (-168.5, 141.1)              # (the view is thirteen cells from the map's left end: room for the whole move)
+    check("a popup whose cell the game put on its line at the left: the cell is where the popup shows it, and it is the tapped cell's own though it stands two cells "
+          "right of the tap; one further off, or off its row, is not",
+          (cell is not None and abs(cell[0] - sm.PAN_LEFT) < 1.5 and abs(cell[1] - 255.0) < 1.5, l.near_popup(gl, 111.3, 255.0) == cell, l.own_popup(cell, 111.3, 255.0),
+           l.near_popup(gl, 111.3, 300.0), l.own_popup(cell, 111.3, 300.0), l.own_popup(cell, 200.0, 255.0)),
+          (True, True, True, None, False, False))
+    inner = (l.pan_free(111.3, 255.0), l.pan_free(190.0, 255.0))
+    l.origin = sm.ORIGIN_TL
+    check("a cell left of that line is not one the game leaves the map alone for, but at the map's left end, where it cannot move", (inner, l.pan_free(134.1, 255.0)), ((False, True), True))
+    check("... and there a popup that stands at the line is the neighbour's, a cell further right, not the tapped cell's moved",
+          (l.own_popup(cell, 134.1, 255.0), l.near_popup(gl, 111.3, 255.0)), (False, None))
+    l.origin = (75.0, 141.1)                # (28 px of room before the map's left end: the game moves the map by that, no more)
+    check("near the map's left end the move is what the map has room for: a cell tapped at x 106 stands at 134, and that popup is its own; one at the line is not",
+          (l.left_move(106.0), l.own_popup((134.0, 255.0), 106.0, 255.0), l.own_popup((154.5, 255.0), 106.0, 255.0), l.left_move(190.0)), (28.0, True, False, 0.0))
+    l = left_map([STAR("map_06")], on_tap=[STAR("popup_left")])
+    l.origin = (111.3 - 17.5 * sm.CELL, 255.0 - 5.5 * sm.CELL)      # (the cell 7018,8650 believed at x 111.3)
+    was = l.origin
+    at = l.read_cell(17, 5)
+    check("... tapped there, its popup is read where the game put it: the coordinates are the cell's own, and the view is put right by the move",
+          (isinstance(at, tuple) and abs(at[0] - sm.PAN_LEFT) < 1.5 and abs(at[1] - 255.0) < 1.5, abs(l.origin[0] - was[0] - (sm.PAN_LEFT - 111.3)) < 1.5,
+           abs(l.origin[1] - was[1]) < 1.5, l.verified), (True, True, True, True))
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("map_tl_sent")])
+    m.origin = sm.ORIGIN_TL
+    x, y = m.spot(2, 2)
+    check("a dispatch whose list was never seen, with the plain map back and the fleet under way: taken as sent, and nothing stops the run",
+          (m.send(x, y, 0, "a cell"), m.blocked, len(m.taps)), (True, None, 1))
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("map_battle")])
+    m.origin = sm.ORIGIN_TL
+    check("... with the fleet still idle there it is what it was: no dispatch, and the run is told why", (m.send(x, y, 0, "a cell"), m.blocked is not None), (False, True))
+    m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    m.origin = sm.ORIGIN_TL
+    check("a 探索 that was not taken, its popup as it was: tapped once more, then the list and the fleet's card", (m.send(x, y, 0, "a cell"), m.blocked, len(m.taps)), (True, None, 3))
+
 # ---- a card that the dice run's last throw brought stays over the main page: left by its own 点击任意处关闭
 if have("card_wealth"):
     wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0

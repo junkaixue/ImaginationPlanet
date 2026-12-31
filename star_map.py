@@ -84,6 +84,12 @@ PAN_TOP, PAN_RIGHT = 347.5, 362.0       # the game itself moves the map when a c
                             # was at 362). Not at the map's top and right ends, where it cannot move. Down to y 690 and
                             # left to x 144 nothing moves. Above our base this put the view off by 8 to 13 rows, tap after
                             # tap, until every cell of a block is brought below PAN_TOP before it is tapped (SAFE)
+PAN_LEFT = 154.5            # ... and no further left than this, as far as the map has room before its left end (left_move):
+                            # the popup's lines stand left of its cell and want their room
+                            # (jx, 2026-12-31, 彼岸06区: a cell tapped at x 111 was at 154.5 with its popup open. The move was
+                            # not known here: "no 探索 came" three taps in a row, the view seven cells off after them, and the
+                            # block put off as one whose cells give none; so on every visit, for the blocks left of the view).
+                            # Not at the map's left end
 CLEAR = (74.0, 165.0, 420.0, 715.0)     # the part of the page that shows only map: a cell's colour is read there only
 DRAG_MAX = 7.5 * CELL       # a drag moves the map this far at most (measured afterwards by the grid's lines) ...
 REST = 0.45                 # the view is where it should be to this part of a cell: no drag for less (a drag is shortened
@@ -904,7 +910,9 @@ class StarMap(DailyTasks):
                 return None
             self.frame_view(seen)           # (at the map's end the frame says where the view is, whatever the drags came to)
             x, y = self.spot(col, row)
-            if not exact and SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3]:
+            if not exact and SAFE[0] <= x <= SAFE[2] and SAFE[1] <= y <= SAFE[3] and self.all_tappable(col, row):
+                # (... and every cell of the block where the game leaves the map alone for its popup: a block whose
+                # left column stands left of PAN_LEFT is taken further, to where it is aimed)
                 return x, y
             if self.verified and not exact and self.near_enough(x, y) and self.all_tappable(col, row):
                 # (the view is borne out and the whole block can be read and tapped where it is: no drag for the
@@ -1160,28 +1168,41 @@ class StarMap(DailyTasks):
     def near_popup(self, gs, x, y):
         """The middle of the cell whose popup is open after a tap at (x, y), wherever it stands
         (popup_cell: by its 探索): the tap may have fallen off the cell's middle, and the game
-        moves the map for a popup that would not fit (PAN_TOP, PAN_RIGHT). None without one."""
+        moves the map for a popup that would not fit (PAN_TOP, PAN_RIGHT, PAN_LEFT). None without
+        one."""
         c = self.popup_cell(gs)
         if c is None:
             return None
         dx, dy = c[0] - x, c[1] - y
         moved_down = dy > 0 and abs(c[1] - PAN_TOP) < CELL / 2 + 2      # (the game put the cell on its line)
         moved_left = dx < 0 and abs(c[0] - PAN_RIGHT) < CELL / 2 + 2
-        return c if (abs(dx) < CELL or moved_left) and (abs(dy) < CELL or moved_down) else None
+        moved_right = dx > 0 and abs(dx - self.left_move(x)) < CELL / 2 + 2
+        return c if (abs(dx) < CELL or moved_left or moved_right) and (abs(dy) < CELL or moved_down) else None
+
+    def left_move(self, x):
+        """How far to the right the game moves the map for the popup of a cell tapped at x: up to
+        PAN_LEFT, as far as the map has room before its left end; 0 for a cell right of that
+        line, or at that end."""
+        if self.origin is None:
+            return 0.0
+        return max(0.0, min(PAN_LEFT - x, ORIGIN_TL[0] - self.origin[0]))
 
     def own_popup(self, c, x, y):
         """The popup whose cell stands at `c` is that of the cell tapped at (x, y), not of the one
         beside it: on each axis within half a cell of the tap, or moved there by the game."""
         dx, dy = c[0] - x, c[1] - y
-        return ((abs(dx) < CELL / 2 or (dx < 0 and abs(c[0] - PAN_RIGHT) < CELL / 2 + 2))
+        # (to the right: by the move the game makes for a cell tapped there, which is none at the map's left end
+        # and for a cell right of PAN_LEFT: a neighbour's popup that happens to stand at that line is not it)
+        return ((abs(dx) < CELL / 2 or (dx < 0 and abs(c[0] - PAN_RIGHT) < CELL / 2 + 2) or (dx > 0 and abs(dx - self.left_move(x)) < CELL / 2))
                 and (abs(dy) < CELL / 2 or (dy > 0 and abs(c[1] - PAN_TOP) < CELL / 2 + 2)))
 
     def pan_free(self, x, y):
         """A cell at (x, y) can be tapped without the game moving the map for its popup: inside
-        PAN_TOP and PAN_RIGHT, or at the map's end on that side, where it cannot move."""
+        PAN_TOP, PAN_RIGHT and PAN_LEFT, or at the map's end on that side, where it cannot move."""
         top = y >= PAN_TOP + 3 or self.origin[1] >= ORIGIN_TL[1] - 2
         right = x <= PAN_RIGHT - 2 or self.origin[0] <= EDGE_BR[0] - (self.cols or SIDE) * CELL + 2
-        return top and right
+        left = x >= PAN_LEFT + 3 or self.origin[0] >= ORIGIN_TL[0] - 2
+        return top and right and left
 
     def bear_out(self, color, skip=()):
         """The view is borne out by the coordinates of a cell under fog in sight whose line fits
@@ -1366,18 +1387,38 @@ class StarMap(DailyTasks):
             log("... the gift page of that purchase is still there")
         return True
 
-    def send(self, x, y, fleet, what, bought=False):
+    def send(self, x, y, fleet, what, bought=False, again=False):
         """探索 of the cell whose popup is open at (x, y), and the card of `fleet` in 派遣舰队.
         True when the fleet is under way. A dry run closes the list instead. With no 星际指令
         left the game asks whether to buy five: they are bought (buy_actions), and the fleet is
-        sent again from the cell's popup, which stays open under all that."""
+        sent again from the cell's popup, which stays open under all that. A 探索 that was not
+        taken (the popup still shows it, no list came) is tapped once more (`again`); with the
+        list never seen and the fleet under way on the plain map the fleet counts as sent."""
         self.click(*self.explore_spot(x, y), 1.0, f"探索 ({what})", force=True)
         listed = lambda g: self.at_place("ZZsListTitle", g, SM["list_title"]) is not None
         gs = self.wait_plain(listed, 5.0)[1]
+        if not listed(gs) and not again and not self.stop_requested:
+            # (a fresh look: a list that came late is no popup to tap again. 探索 once more only on the cell's own
+            # popup as the top thing of the page: under a prompt of the game's, or a thing for sale, its 探索 is
+            # found through the dimming, and the tap would fall into that)
+            gs = self.look()[1]
+            c = None if listed(gs) or self.offer(gs) or self.buy_ask(gs) or self.zs_gift(gs) else self.popup_cell(gs)
+            if c is not None and abs(c[0] - x) < CELL / 2 and abs(c[1] - y) < CELL / 2:
+                log(f"{what}: 探索 was not taken (its popup is as it was); once more")
+                return self.send(x, y, fleet, what, bought, again=True)
         if not listed(gs):
             # (the game may answer 探索 itself when the actions are used up: what it shows is kept)
             log(f"{what}: 派遣舰队 did not open after 探索")
             self.save_debug("zs_odd")
+            # (jx, 2026-12-31 16:35: the list was never seen, the plain map was back with the fleet under way on its
+            # line to the cell, and the run ended on "派遣舰队 did not open" with four fleets idle after it. Two looks
+            # a second apart have to show the plain map with the fleet not idle: one look may miss 空闲中 under a
+            # thing that crosses the bar)
+            away = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
+            if away(self.look()[1]) and (self.nap(1) or True) and away(self.look()[1]):
+                log(f"... the plain map is back and fleet {fleet + 1} is under way: taken as sent")
+                self.card_misses = 0
+                return True
             self.blocked = "派遣舰队 did not open after 探索 (no actions left? see the kept picture zs_odd)"
             return False
         card_y = SM["card_energy"][1] + fleet * SM["card_dy"]

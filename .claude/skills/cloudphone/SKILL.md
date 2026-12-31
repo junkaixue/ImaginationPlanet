@@ -914,6 +914,16 @@ debugging on in the phone's 开发者选项.
   40 cells from (7001, 8645), jx's base at cell 17,13 (`--base`, in jx's list of scripts: the nearest
   blocks first). Its first real round sent five fleets (16:26 Beijing); the banner's handling had not
   run on the phone when this was written: watch its first visit for the first row's cells.
+- The game moves the map for a cell's popup on three sides: the cell is kept no higher than y 347.5, no
+  further right than x 362, and no further left than x 154.5 (the popup's lines stand left of the cell),
+  each but at the map's end on that side. The third was not known until 彼岸06区 (2026-12-31): a cell
+  tapped at x 111 stood at 154.5 with its popup, star_map looked for 探索 a cell's width around the tap,
+  logged "no 探索 came" three times, was seven cells off after them ("The cell at the tap is ..., not
+  ..."), and put the block off as one whose cells give none: on every visit, for the blocks left of the
+  view. `near_popup`, `own_popup` and `pan_free` know PAN_LEFT now. The same hour a dispatch's list was
+  never seen though the fleet went ("派遣舰队 did not open after 探索" ended the run with four fleets
+  idle): `send` takes a fleet that is under way on the plain map as sent, and taps a 探索 that was not
+  taken once more.
 - Our army's base (据点, the new 星际探险; jx's army is 归帆, its base at x7080,y8576 of 彼岸争夺战场, four
   cells wide): its buildings (商店, 委托站, 指挥所, 资源库, 军事基地) take a tap only while a fleet of ours is
   inside (查看 without one shows the page, and the taps do nothing). The way in at fixed places: the army's
