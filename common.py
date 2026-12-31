@@ -597,6 +597,16 @@ single_find_map = {
     "ZZsBshopCoin": get_image_path("zone/zs_bshop_coin.png"),    # 幻想币x100, the name of its tile there
     "ZZsBshopFull": get_image_path("zone/zs_bshop_full.png"),    # 个人已购满, on a tile's bar once the day's are bought
     "ZZsBshopBuyTitle": get_image_path("zone/zs_bshop_buy_title.png"),   # 购买确认 of that shop (another size than 星际商店's)
+    # (开图: the big yellow ship of a zone is fought, and a fleet low on energy repaired)
+    "ZZsShipFar": get_image_path("zone/zs_ship_far.png"),        # 远航哨舰, the end of the name in that ship's popup (满载的远航哨舰)
+    "ZZsShipGo": get_image_path("zone/zs_ship_go.png"),          # 前往 of a ship's popup
+    "ZZsShipAttack": get_image_path("zone/zs_ship_attack.png"),  # 袭击 at the foot of the ship's page
+    "ZZsForecastWin": get_image_path("zone/zs_forecast_win.png"),# 大胜 of 战斗预估
+    "ZZsForecastGo": get_image_path("zone/zs_forecast_go.png"),  # 袭击 of 战斗预估 (the fight is begun by it)
+    "ZZsFleetsTitle": get_image_path("zone/zs_fleets_title.png"),# 我的舰队 (队伍 of the map page's bar)
+    "ZZsRepair": get_image_path("zone/zs_repair.png"),           # 修理舰队 at its foot
+    "ZZsRepairAsk": get_image_path("zone/zs_repair_ask.png"),    # 是否确认修理舰队 ...
+    "ZZsRepairing": get_image_path("zone/zs_repairing.png"),     # 舰队修理中, where 修理舰队 was (立即修理 beside it is never tapped)
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board

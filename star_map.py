@@ -120,8 +120,6 @@ UNMOVED_PHASE = 0.1         # the grid's lines stand where they did, to this par
                             # and no drag is nearer than OFF_GRID, 0.3 of a cell, to a whole number of cells)
 NUDGE = 3.5 * CELL          # where less than MIN_DRAG is left to go and the cell cannot be tapped where it is: this far back
                             # first, so that the way there is a drag again
-ZOOM_HALF = (28.0, 10.0)    # half the box, around the middle of the zoom's 50%, whose colour says whether it is the chosen one
-ZOOM_CHOSEN = 40.0          # ... its red is this much over its green then (the purple of the chosen one: 86; the others: 0)
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FRAME_WIDE = 8              # px of the capture: the frame's line is 1 to 4 wide, and what is purple and wider is something else
@@ -163,6 +161,27 @@ STUCK_TRUST = 30 * 60       # a block whose cells look like fog but gave no 探�
                             # same cell was tapped five times a visit, half a minute each time; a fleet's picture was passing
                             # over it, or a building of ours stands in the fog there)
 STUCK_CELLS = 3             # ... after this many of its cells were tapped for nothing
+HUNT_FLEET = 0              # the fleet that fights the big yellow ships: the first of the list, jx's strongest (612万; the
+                            # user, 2026-12-31: "只拿最大的船打，省血"). No other fleet is sent to one. It goes to a ship
+                            # that is known before it opens a block, and not with less energy than REPAIR_BELOW
+REPAIR_BELOW = 60.0         # a fleet that is idle with less energy than this many % is repaired before anything else (the
+                            # user: "血掉到60%以下自动修"): 修理舰队 costs nothing but time (jx: 5 minutes for 21%)
+ENERGY_FROM, ENERGY_LONG = -20.0, 40.5      # a fleet's energy in the bar on top is a bar: its fill begins this far from the
+                            # fleet's x and is this long when full (jx: 79% read 79.0, 94% 95.1, 96% 98.8, 100% 101.2) ...
+ENERGY_ROWS = (45.0, 54.0)  # ... read along these two rows of it, over and under its digits
+SHIP_SIZE = (24.0, 38.0)    # a big yellow ship (满载的远航哨舰: two cells by two, yellow blocks; jx 彼岸06区, 367万, 4 points,
+                            # 钻石 x444) is a cluster of strong yellow this wide and high (30 x 28.5); the one-cell things in
+                            # yellow are 15 at the most, one half under fog 15 wide, a mine's yellow crystals 59
+SHIP_TRIES = 2              # times a ship that is known is gone to and not fought before it is left alone ...
+SHIP_OFF = 30 * 60          # ... for this long (also one whose forecast is no 大胜: the fleet may be repaired by then) ...
+OTHER_OFF = 6 * 3600        # ... and a yellow thing of a ship's size whose popup is not a 远航哨舰's for this long (it is
+                            # tapped once and its popup closed: not every half hour). Not noted again meanwhile
+SHIP_FLIGHT = 10 * 60       # a ship the fleet was sent to stands on the map until the fleet has come and fought (jx: 2 min
+                            # 18 s of flight): not noted again for this long
+SHIP_NEAR = 2 * CELL        # a ship that was noted is looked for this near its cell's place once that is in view: another
+                            # yellow thing further off is not it
+SHIP_TAP = (180.0, 395.0, 300.0, 663.0)     # a ship in sight is tapped as it stands in this part of the page (jx: at 186.5,
+                            # 596.8 its popup fits, name from x 15 on, and the map stays); elsewhere its cell is brought in
 BASE_AGAIN = 30 * 60        # seconds after a turn at our army's base that brought nothing (no fleet went, a page did not
                             # open) before the next one: the map's own work is not held up by it visit after visit
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "star_map.json")
@@ -202,7 +221,8 @@ SM = {
     "buy_ok": (353.0, 551.0), "buy_cancel": DT["zs_buy_cancel"],        # ... and that prompt's 确定 and 取消
     "dice_count": (215.0, 810.0, 310.0, 828.0), # the main page: the count of dice under the dice button ("3/1678") ...
     "dice_mult": (194.0, 638.0, 223.0, 659.0),  # ... and the multiplier that is set, over 倍数 (read only: never tapped)
-    "zoom50": (170.0, 740.0),           # the zoom's 50% (its picture while it is the chosen one; where it is tapped)
+    "zoom50": DT["zs_zoom50"],          # the zoom's 50% (its picture while it is the chosen one; where it is tapped;
+                                        # DailyTasks.zoom50_chosen tells the chosen one)
     "overview": (460.0, 733.0),         # the round button at the bottom right: the galaxy's zones
     "fleets_x": DT["zs_fleets_x"], "fleet_y": DT["zs_fleet_y"],         # 空闲中 under each fleet of the bar on top
     "explore": (83.5, -0.5),            # a cell's 探索, from the cell's middle
@@ -212,6 +232,21 @@ SM = {
     "card": (230.0, 235.5),             # the first card's middle (where it is tapped)
     "list_close": DT["zs_list_close"],  # above the list: closes it, no fleet is sent
     "drag_from": (245.0, 420.0),        # a drag of the map begins here (fog or open cells: no button)
+    "fleets": (335.0, 820.0),           # 队伍 of the map page's bar: 我的舰队 ...
+    "fleets_title": DT["zs_fleets_title"],      # ... its title (where its picture is) ...
+    "fleet_tabs": (99.0, 172.0, 248.0, 324.0, 400.0), "fleet_tab_y": 177.0,     # ... its five tabs (where they are tapped) ...
+    "fleet_tab_mark": (163.0, 22.0),    # ... a tab is the chosen one by its colour: the row its upper rim is in, half the stretch
+    "repair": (163.0, 775.5),           # ... 修理舰队 at its foot (where its picture is, and where it is tapped) ...
+    "repairing": (165.5, 775.5),        # ... 舰队修理中 in its place once the repair is on (立即修理 beside it: never tapped)
+    "repair_ask": DT["zs_repair_ask"],  # 是否确认修理舰队 ... (where its picture is)
+    "repair_ok": (339.0, 529.0), "repair_cancel": DT["zs_repair_cancel"],       # ... and that prompt's 确认 and 取消
+    "fleets_blank": DT["zs_fleets_blank"],      # 我的舰队's 点击空白处关闭
+    "ship_name": (-260.0, -130.0, -105.0, -60.0),       # a ship's popup: where its name's end lies from 前往 (jx: -202.5,
+                                        # -80.5): dx from, dx to, dy from, dy to
+    "ship_attack": DT["zs_ship_attack"],        # 袭击 at the foot of a ship's page (where its picture is, and where it is tapped) ...
+    "ship_blank": DT["zs_ship_blank"],  # ... and that page's 点击空白处关闭
+    "forecast_win": (285.0, 256.75),    # 大胜 of 战斗预估 (where its picture is)
+    "forecast_go": DT["zs_forecast_go"], "forecast_cancel": DT["zs_forecast_cancel"],   # its 袭击 (picture and tap) and its 取消
 }
 
 # The zones: the cells an exploration opens (`reveal` x `reveal`), how far apart the cells are that fleets are sent to
@@ -347,6 +382,9 @@ def read_coords(color, cx, cy, sheet, sft=2):
 class StarMap(DailyTasks):
     framed = 0                  # how often the frame's lines put the view right (pick: the cells tried on the view before are tried again)
     banner = False              # the banner of a tracked task lies over the map's top (the last look at the plain map says)
+    ships = None                # the big yellow ships that were seen: {(column, row) of the cell under their middle: tries}
+    ships_off = None            # those left alone for a while: {cell: until when}
+    energy_unread = False       # an idle fleet's energy bar was not read (said once a run)
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
@@ -386,6 +424,329 @@ class StarMap(DailyTasks):
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
         self.base = z.get("base")           # our base's cell in the zone, where it is known
         self.title = None                   # the zone's number in the title over the map, cut when the zone was opened
+
+    # ------------------------------------------------------------------ energy and repair; the big yellow ships
+    def fleet_energy(self, color, fleet, green=True):
+        """The energy of `fleet` (0 to 4) in %, by the fill of its bar on top of the map page: how
+        far its green reaches (the bar's digits lie over it: the last green of the row counts).
+        A bar without that green (the fill of a fleet low on energy may be of another colour:
+        none was seen yet; `green` False reads every bar so) is read by any strong colour
+        inside the bar's frame that begins at its left end and ends alike on both rows. None
+        when neither is there (a fleet under repair shows 维修中 and a countdown in the bar's
+        place)."""
+        x, k, ends, runs = SM["fleets_x"][fleet], self.sft, [], []
+        for y in ENERGY_ROWS:
+            row = color[int(y * k), int((x - 24) * k):int((x + 24) * k), :3].astype(int)
+            cols = np.nonzero((row[:, 1] > 190) & (row[:, 0] < 110))[0]
+            if len(cols) and green:
+                ends.append(x - 24 + (cols.max() + 1) / k)
+            a, b = int(round((24 + ENERGY_FROM) * k)), int(round((24 + ENERGY_FROM + ENERGY_LONG + 1.0) * k))
+            strong = np.nonzero((row[a:b].max(1) > 150) & (row[a:b].max(1) - row[a:b].min(1) > 80))[0]
+            if len(strong) and strong.min() <= 3 * k:
+                runs.append(x + ENERGY_FROM + (strong.max() + 1) / k)
+        if not ends and (len(runs) < len(ENERGY_ROWS) or max(runs) - min(runs) > 2.0):
+            return None
+        end = max(ends or runs)
+        return float(max(0.0, min(100.0, (end - (x + ENERGY_FROM)) / ENERGY_LONG * 100.0)))
+
+    def tab_chosen(self, color, fleet):
+        """The tab of `fleet` on 我的舰队 is the chosen one: its rim is orange (249, 210, 124; the
+        others: the panel's dark blue)."""
+        y, half = SM["fleet_tab_mark"]
+        x, k = SM["fleet_tabs"][fleet], self.sft
+        r, g, b = color[int((y - 1.5) * k):int((y + 1.5) * k), int((x - half) * k):int((x + half) * k), :3].astype(float).reshape(-1, 3).mean(0)
+        return r > 180 and r - b > 80
+
+    def repair(self, fleet):
+        """修理舰队 of `fleet`: 队伍 in the map page's bar, the fleet's tab on 我的舰队 (seen chosen),
+        修理舰队 at the page's foot, 确认 of its prompt; 舰队修理中 stands there then, and the page
+        is closed. It costs time only; the fleet cannot be sent meanwhile (维修中 in the bar on
+        top). 立即修理, which takes 修理舰队's neighbour's place, is never tapped, nor 一键配队. True
+        when the repair is on (by this, or already)."""
+        page = lambda gs: self.zs_top("ZZsFleetsTitle", gs, SM["fleets_title"])
+        if not self.tap_to(SM["fleets"], "队伍 (星际探险)", page, frm=self.on_zone, wait=PAGE_WAIT):
+            log("我的舰队 did not open (队伍 of the map page's bar)")
+            self.save_debug("zs_odd")
+            return False
+        chosen = lambda gs: page(gs) and self.tab_chosen(self.shot()[0], fleet)
+        going = lambda gs: chosen(gs) and self.at_place("ZZsRepairing", gs, SM["repairing"]) is not None
+        can = lambda gs: chosen(gs) and self.zs_top("ZZsRepair", gs, SM["repair"])
+        ask = lambda gs: self.zs_top("ZZsRepairAsk", gs, SM["repair_ask"])
+        on = False
+        if not self.tap_to((SM["fleet_tabs"][fleet], SM["fleet_tab_y"]), f"舰队{fleet + 1} (我的舰队)", chosen, frm=page):
+            log(f"我的舰队: the tab of fleet {fleet + 1} is not seen chosen; nothing is tapped on it")
+        elif going(self.look()[1]):
+            on = True
+        elif self.dry_run:
+            log(f"[DRY] 修理舰队 would be tapped for fleet {fleet + 1}")
+        elif self.tap_to(SM["repair"], f"修理舰队 (fleet {fleet + 1})", ask, frm=can):
+            on = self.tap_to(SM["repair_ok"], "确认 (是否确认修理舰队?)", going, frm=ask, wait=PAGE_WAIT)
+            if not on:
+                log(f"Fleet {fleet + 1}: 舰队修理中 is not seen after 确认")
+                self.save_debug("zs_odd")
+        else:
+            log(f"Fleet {fleet + 1}: 修理舰队 brought no prompt (it is under way, or as it should be)")
+        gs = self.look()[1]
+        if ask(gs):                         # (a prompt that stayed: left by its 取消, never by a tap that would repair or not)
+            self.click(*SM["repair_cancel"], 1.0, "取消 (是否确认修理舰队?)", force=True)
+        self.tap_to(SM["fleets_blank"], "点击空白处关闭 (我的舰队)", self.on_zone, frm=page, taps=1)
+        return bool(on)
+
+    def mend(self, color, idle):
+        """Every idle fleet with less energy than REPAIR_BELOW is sent to repair (the user:
+        "血掉到60%以下自动修"). The fleets of `idle` that are left to send: one whose repair did
+        not come about still opens blocks (that costs no energy), it only fights no ship."""
+        left = []
+        for fleet in idle:
+            energy = self.fleet_energy(color, fleet)
+            if energy is None and not self.energy_unread:
+                # (an idle fleet has a bar: one that is not read is kept for a look, once a run)
+                self.energy_unread = True
+                log(f"Fleet {fleet + 1} is idle and its energy bar is not read: it is not repaired by this run (see the kept picture zs_odd)")
+                self.save_debug("zs_odd")
+            if energy is not None and energy < REPAIR_BELOW and not self.stop_requested:
+                log(f"Fleet {fleet + 1} has {energy:.0f}% of its energy: under {REPAIR_BELOW:.0f}%, it is repaired")
+                if self.repair(fleet) or self.dry_run:
+                    continue                # (under repair: not sent on this visit)
+            left.append(fleet)
+        return left
+
+    def yellow_ships(self, color):
+        """Where the big yellow ships stand in the clear part of the page: the middles of the
+        clusters of strong yellow that are a ship's size (SHIP_SIZE), not under the banner. A
+        cluster that reaches the edge of that part is not measured whole (a mine's crystals,
+        twice as wide, half outside it): none."""
+        k = self.sft
+        x1, y1, x2, y2 = (int(v * k) for v in CLEAR)
+        part = color[y1:y2, x1:x2, :3].astype(int)
+        r, b = part[..., 0], part[..., 2]
+        mask = ((r > 200) & (part[..., 1] > 170) & (b < 90) & (r - b > 140)).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        n, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+        out = []
+        for i in range(1, n):
+            px, py, pw, ph = (int(v) for v in stats[i][:4])
+            if px <= 1 or py <= 1 or px + pw >= mask.shape[1] - 1 or py + ph >= mask.shape[0] - 1:
+                continue
+            x, y, w, h = px / k, py / k, pw / k, ph / k
+            at = (CLEAR[0] + x + w / 2, CLEAR[1] + y + h / 2)
+            if SHIP_SIZE[0] <= w <= SHIP_SIZE[1] and SHIP_SIZE[0] <= h <= SHIP_SIZE[1] and not self.under_banner(*at):
+                out.append(at)
+        return out
+
+    def note_ships(self, color):
+        """The big yellow ships on this capture of the plain map are noted by the cell under their
+        middle (a view whose origin is not known notes none). Those in sight, as yellow_ships."""
+        seen = self.yellow_ships(color)
+        if self.ships is None:
+            self.ships, self.ships_off = {}, {}
+        if self.origin is not None and self.cols is not None:
+            now = time.time()
+            self.ships_off = {cell: t for cell, t in (self.ships_off or {}).items() if t > now}
+            for x, y in seen:
+                cell = (int((x - self.origin[0]) // CELL), int((y - self.origin[1]) // CELL))
+                known = any(abs(cell[0] - c) <= 1 and abs(cell[1] - r) <= 1 for c, r in list(self.ships) + list(self.ships_off))
+                if 0 <= cell[0] < self.cols and 0 <= cell[1] < self.rows and not known:
+                    self.ships[cell] = 0
+                    log(f"A big yellow ship stands at about {(self.x0 + cell[0], self.y0 + cell[1])}: noted for fleet {HUNT_FLEET + 1}")
+        return seen
+
+    def ship_popup(self, gs):
+        """Where 前往 of the popup of a 远航哨舰 is: 前往 as the top thing of the page, with the
+        end of the ship's name (…远航哨舰) in the popup's first line, left of it and above. None
+        for another thing's popup (a mine, a chest, another kind of ship: not fought here), or
+        none."""
+        go = self.at("ZZsShipGo", gs, LABEL_TH)
+        if go is None or self.brightness("ZZsShipGo", gs, go) < BRIGHT:
+            return None
+        name = self.at("ZZsShipFar", gs, LABEL_TH)
+        x1, x2, y1, y2 = SM["ship_name"]
+        return go if name is not None and x1 <= name.x - go.x <= x2 and y1 <= name.y - go.y <= y2 else None
+
+    def leave_ship(self, x, y):
+        """Back to the plain map from what an attack left open: 战斗预估 by its 取消, the list of
+        fleets by the tap above it, the game's prompt for 星际指令 by its 取消, the ship's page by
+        its 点击空白处关闭, a popup on the map by a tap on the map away from it. True on the map."""
+        for _ in range(6):
+            gs = self.look()[1]
+            if self.on_zone(gs):
+                return True
+            if self.offer(gs):
+                self.close_offer(gs)
+            elif self.buy_ask(gs):
+                self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought here)", force=True)
+            elif self.zs_top("ZZsForecastGo", gs, SM["forecast_go"]):
+                self.click(*SM["forecast_cancel"], 1.5, "取消 (战斗预估: no fight)", force=True)
+            elif self.zs_top("ZZsListTitle", gs, SM["list_title"]):
+                self.click(*SM["list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
+            elif self.zs_top("ZZsShipAttack", gs, SM["ship_attack"]):
+                self.click(*SM["ship_blank"], 1.5, "点击空白处关闭 (the ship's page)", force=True)
+            elif self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
+                self.click(*self.away_spot(x, y), 1.0, "the map (closes a thing's popup)", force=True)
+            else:
+                break
+        return self.on_zone(self.look()[1])
+
+    def attack(self, x, y):
+        """The big yellow ship whose middle is at (x, y) on the plain map is fought by the hunting
+        fleet: the ship, 前往 of its popup (only a 远航哨舰's: ship_popup), 袭击 at the foot of its
+        page, the fleet's card in the list, and 袭击 of 战斗预估 where that says 大胜 (else 取消:
+        no fight that is not a clear win). With no 星际指令 left the game asks whether to buy
+        five: bought as for an exploration; the attack is the caller's to make anew then, with
+        the ship found again by sight ("again": the map may have moved for the popup). True
+        when the fleet is under way; "other" when a popup opened that is not such a ship's,
+        "weak" when the forecast is no 大胜 (neither is gone to again for a while); False when
+        the attack did not come about (a tap that opened nothing, a thing for sale or a page
+        that is not known in the popup's place, a page that did not come). The map is plain
+        again in each case, as far as leave_ship gets."""
+        fleet = HUNT_FLEET
+        self.click(x, y, 1.0, "a big yellow ship", force=True)
+        gs = self.wait_plain(lambda g: self.ship_popup(g) is not None, 3.0)[1]
+        go = self.ship_popup(gs)
+        if go is None:
+            if self.on_zone(gs):
+                log("The tap on the big yellow ship opened nothing")
+                return False
+            # (another thing's popup: the map page under it, its bar's 商店 at its place, no thing for sale, no
+            # prompt, and nowhere the ship's name. Anything else, a popup that is still coming, an offer that came
+            # up over the tap, is a try that did not come about: a real ship is not put off for hours by it)
+            popup = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None and not self.offer(gs) and not self.buy_ask(gs)
+            other = popup and self.at("ZZsShipFar", gs, LABEL_TH) is None
+            log("The big yellow thing is no 远航哨舰 (its popup does not say so): left alone" if other else
+                "The ship's popup is not seen after the tap (something else is on the page)")
+            self.save_debug("zs_odd")
+            self.leave_ship(x, y)
+            return "other" if other else False
+        page = lambda g: self.zs_top("ZZsShipAttack", g, SM["ship_attack"])
+        listed = lambda g: self.zs_top("ZZsListTitle", g, SM["list_title"])
+        card_y = SM["card_energy"][1] + fleet * SM["card_dy"]
+        ready = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
+        forecast = lambda g: self.zs_top("ZZsForecastGo", g, SM["forecast_go"])
+        won = lambda g: forecast(g) and self.at_place("ZZsForecastWin", g, SM["forecast_win"]) is not None
+        gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
+
+        def after_prompt():
+            # (the game's prompt for 星际指令, wherever in the attack it comes: five are bought as for an exploration,
+            # and the caller makes the attack anew; a prompt that is not the known one is left)
+            fresh = self.buy_ask(self.look()[1], exact=True) and self.buy_actions()
+            self.leave_ship(x, y)
+            return "again" if fresh else False
+
+        came = False
+        if not self.tap_to((go.x, go.y), "前往 (远航哨舰)", page, frm=lambda g: self.ship_popup(g) is not None, wait=PAGE_WAIT):
+            log("The ship's page did not open after 前往")
+        elif not self.tap_to(SM["ship_attack"], "袭击 (远航哨舰)", lambda g: listed(g) or self.buy_ask(g), frm=page):
+            log("派遣舰队 did not open after 袭击")
+        elif self.buy_ask(self.look()[1]):
+            return after_prompt()
+        elif not ready(self.look()[1]):
+            log(f"Fleet {fleet + 1} is not idle in 派遣舰队: no attack")
+        elif self.dry_run:
+            log(f"[DRY] fleet {fleet + 1} would attack the 远航哨舰")
+        elif not self.tap_to((SM["card"][0], card_y), f"fleet {fleet + 1} (to the 远航哨舰)", lambda g: forecast(g) or self.buy_ask(g), frm=ready):
+            log("战斗预估 did not come after the fleet's card")
+        elif self.buy_ask(self.look()[1]):
+            return after_prompt()
+        elif not won(self.look()[1]):
+            log(f"战斗预估 does not say 大胜 for fleet {fleet + 1}: 取消, the ship is not fought")
+            self.save_debug("zs_odd")
+            self.leave_ship(x, y)
+            return "weak"
+        else:
+            self.tap_to(SM["forecast_go"], "袭击 (战斗预估: 大胜)", lambda g: gone(g) or self.buy_ask(g) or self.offer(g), frm=won, taps=1, wait=PAGE_WAIT)
+            gs = self.look()[1]
+            if self.offer(gs):
+                self.close_offer(gs)
+                gs = self.wait_plain(gone, 4.0)[1]
+            if self.buy_ask(gs):
+                return after_prompt()
+            came = gone(gs)
+            if not came:
+                log(f"Fleet {fleet + 1} is not seen under way after 袭击")
+                self.save_debug("zs_odd")
+        if not came:
+            self.leave_ship(x, y)
+        return came
+
+    def ship_cell(self, x, y, known=None):
+        """The noted ship that the one seen at (x, y) is: its cell, within a cell; else None.
+        `known`: the cells to look among (the noted ones)."""
+        at = (int((x - self.origin[0]) // CELL), int((y - self.origin[1]) // CELL))
+        cells = (self.ships if known is None else known) or {}
+        return next((cell for cell in cells if abs(cell[0] - at[0]) <= 1 and abs(cell[1] - at[1]) <= 1), None)
+
+    def find_ship(self, cell):
+        """Where the ship noted by `cell` stands on the plain map as it is now: the big yellow
+        ship nearest to the cell's place, within SHIP_NEAR of it, that is not one of those left
+        alone (another ship on the same view, put off, is not fought in its place). None when
+        there is none; False when the page is not the plain map."""
+        page = self.plain_map()
+        if page is None:
+            return False
+        x0, y0 = self.spot(*cell)
+        here = [p for p in self.yellow_ships(page[0]) if abs(p[0] - x0) <= SHIP_NEAR and abs(p[1] - y0) <= SHIP_NEAR
+                and self.ship_cell(*p, known=self.ships_off) is None]
+        return min(here, key=lambda p: abs(p[0] - x0) + abs(p[1] - y0)) if here else None
+
+    def hunt(self, color):
+        """With the hunting fleet idle and its energy read and not low: a big yellow ship is
+        fought (attack). One in sight on this capture of the plain map, in the part of the
+        page where its popup fits (SHIP_TAP), is taken as it stands; else the one that is noted
+        nearest to the page's middle is brought into view and looked for by sight near its
+        cell's place (find_ship). True when the fleet went: the ship then rests SHIP_FLIGHT,
+        it stands on the map until the fleet has fought. A ship that is not seen where it was
+        noted is forgotten at once (somebody sank it); one that could not be gone to or fought
+        in SHIP_TRIES tries is left alone for SHIP_OFF, one whose forecast is no 大胜 at once, a
+        thing that is no such ship for OTHER_OFF. After a try the view counts as not borne out:
+        a popup may have moved the map."""
+        seen = self.note_ships(color)
+        if not self.ships or self.origin is None:
+            return False
+        energy = self.fleet_energy(color, HUNT_FLEET)
+        if energy is None or energy < REPAIR_BELOW:
+            return False                    # (not read, or its repair did not come about: no fight as it is)
+        rest = lambda cell, seconds: (self.ships.pop(cell, None), self.ships_off.update({cell: time.time() + seconds}))
+        tappable = lambda p: SHIP_TAP[0] <= p[0] <= SHIP_TAP[2] and SHIP_TAP[1] <= p[1] <= SHIP_TAP[3]
+        at = next((p for p in seen if tappable(p) and self.ship_cell(*p) is not None), None)
+        if at is not None:
+            cell = self.ship_cell(*at)
+        else:
+            near = lambda c: abs(self.origin[0] + (c[0] + 0.5) * CELL - PREFER[0]) + abs(self.origin[1] + (c[1] + 0.5) * CELL - PREFER[1])
+            cell = min(self.ships, key=near)
+            if self.bring(*cell) is None:
+                self.ships[cell] += 1
+                if self.ships[cell] >= SHIP_TRIES:
+                    log(f"The big yellow ship noted at about {(self.x0 + cell[0], self.y0 + cell[1])} could not be gone to: "
+                        f"left alone for {SHIP_OFF // 60} min")
+                    rest(cell, SHIP_OFF)
+                return False
+            at = self.find_ship(cell)
+        name = (self.x0 + cell[0], self.y0 + cell[1])
+        went = False
+        for _ in range(2):                  # (a second time after 星际指令 were bought for it: found again by sight first)
+            if not at:
+                if at is None:
+                    log(f"The big yellow ship noted at about {name} is not there any more")
+                    self.ships.pop(cell, None)
+                return False
+            went = self.attack(*at)
+            self.verified = False
+            if went != "again":
+                break
+            at = self.find_ship(cell)
+        if went is True:
+            log(f"Fleet {HUNT_FLEET + 1} is under way to the 远航哨舰 at about {name}")
+            rest(cell, SHIP_FLIGHT)
+            return True
+        if went == "again":
+            return False                    # (bought twice in a row: not a third time on this look)
+        self.ships[cell] += 1
+        if went == "other":
+            rest(cell, OTHER_OFF)
+        elif went == "weak" or self.ships[cell] >= SHIP_TRIES:
+            log(f"The big yellow ship at about {name} is left alone for {SHIP_OFF // 60} min")
+            rest(cell, SHIP_OFF)
+        return False
 
     # ------------------------------------------------------------------ our army's base, once a day
     def day_state(self):
@@ -633,11 +994,18 @@ class StarMap(DailyTasks):
         if self.buy_ask(gs):
             self.click(*SM["buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought on the way home)", force=True)
             return True
+        # (我的舰队, the prompt of 修理舰队, 战斗预估 and a ship's page are left by the routine's way: DailyTasks.zs_base_way,
+        # which every script has, also one that finds them after this one was cut off)
         if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
-            # (a cell's popup, known by its 探索; another thing over the map, a prompt of the game's, gets no tap)
+            # (a cell's popup, known by its 探索, or a 远航哨舰's, known by its name and 前往; another thing over
+            # the map, a prompt of the game's, gets no tap)
             at = self.popup_cell(gs)
             if at is not None:
                 self.close_cell_popup(*at)
+                return True
+            go = self.ship_popup(gs)
+            if go is not None:
+                self.click(*self.away_spot(go.x - 110.0, go.y), 1.0, "the map (closes the ship's popup)", force=True)
                 return True
         return super().step_home(gs)
 
@@ -646,13 +1014,6 @@ class StarMap(DailyTasks):
         or the fights' (星际玩法 at its picture's brightness, no dice run, no popup) without the
         list button's menu."""
         return self.on_main(gs) or (WorldBoss.plain_main(self, gs) and not self.visible("ZDtMenuFriend", gs, LABEL_TH))
-
-    def zoom50_chosen(self, color):
-        """The zoom's 50% is the chosen one on the capture: the purple under its words."""
-        (x, y), (hx, hy) = SM["zoom50"], ZOOM_HALF
-        box = color[int((y - hy) * self.sft):int((y + hy) * self.sft),
-                    int((x - hx) * self.sft):int((x + hx) * self.sft), :3].astype(float)
-        return bool(box.size) and float((box[..., 0] - box[..., 1]).mean()) >= ZOOM_CHOSEN
 
     def enter(self):
         """Main page -> 星际探险 -> the zone's map at 50%; True on its plain map page."""
@@ -1747,8 +2108,11 @@ class StarMap(DailyTasks):
             if not self.learn_grid():
                 return "blocked" if self.blocked else "none"    # ("none": tried again in the next round)
         self.round_idle = 0
-        gs = self.look()[1]
+        seen = self.plain_map()
+        color, gs = seen if seen is not None else self.look()
         idle = self.free_fleets(gs)
+        if seen is not None and idle:
+            idle = self.mend(color, idle)   # (a fleet low on energy goes to repair, not out)
         left = list(self.blocks())
         if not left:
             now = time.time()
@@ -1773,9 +2137,23 @@ class StarMap(DailyTasks):
         for a, b in left:
             if not idle or self.stop_requested or self.blocked:
                 break
+            if HUNT_FLEET in idle and not self.dry_run:
+                # (the user, 2026-12-31: "开图过程本图有那种黄色的大船就打，是高分的，划算", "只拿最大的船打": the
+                # ships in sight are noted with every view the round passes, and the strongest fleet goes to one
+                # that is known before it opens a block)
+                seen = self.plain_map()
+                if seen is not None and self.hunt(seen[0]):
+                    idle.remove(HUNT_FLEET)
+                    sent += 1
+                    if not idle:
+                        break
+                if not self.on_zone(self.look()[1]):
+                    break
             key, (col, row) = f"{a},{b}", self.middle(a, b)
             began, drags = time.monotonic(), self.drags
             at = self.pick(col, row)
+            if self.plain_color is not None and self.plain_origin is not None and self.plain_origin == self.origin:
+                self.note_ships(self.plain_color)   # (the ships on the view the block was picked on: for this round or a later one)
             if time.monotonic() - began >= SLOW_PICK:
                 log(f"(block {a + 1},{b + 1}: {at if isinstance(at, str) or at is None else 'a cell picked'} after {time.monotonic() - began:.0f} s "
                     f"and {self.drags - drags} drags)")

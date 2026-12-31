@@ -42,6 +42,7 @@ daily 军需), then 200, 400, 700, 1200, 2000.
 | red ship | 军团护卫队 | 军团哨舰, 416-462万 | 2 points, a canister x12 (it looks like the one 发动装置 takes), 远征军章 x1 |
 | blue ship | 联盟护卫队 | 联盟哨舰, 417-498万 | 2 points, 星辉炮芯 x13 (by its picture), 远征军章 x1 |
 | yellow ship | 中立护卫队 | 探索哨舰, 465-526万 | 2 points, a coil (a device's material) x13, 星港合金 x16 |
+| big yellow ship, two cells by two (yellow blocks) | 满载的远航哨舰 (中立, 永久) | 满载钻石的哨舰, level 1490, 367万 (彼岸06区) | 4 points, 钻石 x444, 星港合金 x20; fought 2026-12-31 by fleet 1 (612万): forecast 大胜, 1 星际指令, 20.8% of the fleet's energy lost |
 | three pink ships, some four cells wide | 航道押运大队 | 存活数量 25, level 1220, gone after about 10 h | not read |
 | small crystals, crossed swords | 基础星河矿脉-1级星核 | a 固定矿, see below | |
 | orange crystals, a player's face | 被召唤的16级资源矿-鱼罐头 | 15 seats, a player's | no points |
@@ -166,6 +167,24 @@ So 星港券 is a second currency of this map: 480 a day for the 报到, up to 7
 commissions, up to 2500 for materials; it buys 星核, 骰子, 幻想币, accelerators and three more
 fleets for a day.
 
+## The big yellow ship, and a fleet's repair (jx, 12-31 18:45-19:00 Beijing)
+
+满载的远航哨舰 stands on a zone's map two cells by two, a pile of yellow blocks (彼岸06区:
+x7014,y8666, 中立, 永久, 战力 367.46万). A tap on it opens a popup with its name, place and
+power, 前往 and 分享坐标; 前往 opens its page (击杀奖励 钻石 x444, 星港合金 x20) with 袭击 at the foot;
+袭击 opens 派遣舰队 (the cards where the map's list has them), a card 战斗预估 (大胜 for fleet 1,
+612万) with 取消 and 袭击. One 星际指令; 2 min 18 s of flight; the record says 舰队战损 -20.8%, +4
+points, 钻石 x444, 星港合金 x20. The fleet came home with 79% of its energy.
+
+A fleet's energy is the bar under it on top of the map page: its green fill is 40.5 px long when
+full and begins 20 px left of the fleet's x (read at 79%: 79.0; at 94%: 95.1; at 96%: 98.8). 队伍
+(335, 820) opens 我的舰队 with one tab a fleet; an idle fleet's foot shows 修理舰队 and 一键配队, one
+that is out 舰队派遣中. 修理舰队 asks 是否确认修理舰队? 修理时舰队将无法编辑配队，无法派遣 (取消,
+确认); after 确认 the foot says 舰队修理中 with 立即修理 beside it, and the bar on top 维修中 with
+a countdown: 5 min 11 s from 79%. It costs nothing else. 开图 (star_map.py) does both by itself
+now: the ship by fleet 1 only and only on a forecast of 大胜, the repair for an idle fleet under
+60% (the user's rules of that day).
+
 ## The battlefield is open (12-31)
 
 探索度 100.00% at 16:00 Beijing. The last two cells under fog, x7080,y8554 and x7081,y8554, lay
@@ -178,7 +197,10 @@ over row 0, the banner of a tracked task over rows 1 and 2.
 ## Fixed places of the map page used for this
 
 记录 (438, 820): opening it claims what the records hold; its 积分来源 (122, 180), 功勋来源 (270,
-180), 合金来源 (388, 180). 排行榜 (128, 820), its back arrow (40, 843). 队伍 (335, 820). 我的基地
+180), 合金来源 (388, 180). 排行榜 (128, 820), its back arrow (40, 843). 队伍 (335, 820): the tabs
+舰队一 to 五 at x 99, 172, 248, 324, 400, y 177, 修理舰队 (163, 775), its prompt's 确认 (339, 529) and
+取消 (157, 529), the page's close (248, 868). A ship's page: 袭击 (247, 708), its close (248, 785);
+战斗预估: 袭击 (335, 604), 取消 (160, 604). 我的基地
 (460, 652): 基地升级 (403, 822), 基地配置 (218, 822), the devices at (123, 210), (372, 210),
 (248, 378), (123, 542), (372, 542), a device's 升级 92 px under its middle (星港情报站's is not
 there: at about (326, 637), 情报站 beside it). 任务榜 (458, 300),

@@ -956,6 +956,18 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
              + way + [[STAR("base_inside")], [STAR("post")], [STAR("post_gift")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")],
                       [STAR("base_returning")]])
     f.state = today()
+    if os.path.exists(os.path.join(PAGES, STAR("map_zoom100") + ".png")):
+        # (jx 2027-01-01 00:32: the night's restart had left the map at 100%, and the day's 报到 was not made)
+        z = Visit([STAR("map_zoom100")], on_tap=[STAR("map_battle")], then=way + [[STAR("base_page")]])
+        got, taps = z.zs_to_base(), flat(z)
+        check("the way to our army's base on a map that is not at 50% (a game started anew shows 100%): the zoom's 50% first, then the way as it is",
+              (got, close(taps, [(170, 740)] + WAY)), (True, True))
+        z = Visit([STAR("map_battle")], on_tap=[STAR("army")], then=way[1:] + [[STAR("base_page")]])
+        got, taps = z.zs_to_base(), flat(z)
+        check("... at 50% the zoom gets no tap", (got, close(taps, WAY)), (True, True))
+        z = Visit([STAR("map_zoom100")], on_tap=[STAR("map_zoom100")], then=[[STAR("map_zoom100")], [STAR("map_zoom100")], [STAR("army")]] + way[1:] + [[STAR("base_page")]])
+        got, taps = z.zs_to_base(), flat(z)
+        check("... a zoom that does not change is tapped three times, and the way is tried as the map is", (got, taps[:4]), (True, [(170, 740)] * 3 + [(38, 205)]))
     got, taps = f.step_starbase(), flat(f)
     check("the day's 报到: our army's page, 前往据点, the base, 查看, 派遣舰队, the last idle fleet's card; with the fleet seen inside the same way in again, "
           "指挥所, 报到, its gift closed, 指挥所 closed, 返航 and 确认: the step is done, the day's record says so, and it waited while the fleet flew",
@@ -2080,6 +2092,149 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     m = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("coord_7048_8537")], then=[[STAR("dispatch_far")], [STAR("map_tl_sent")]])
     m.origin = sm.ORIGIN_TL
     check("a 探索 that was not taken, its popup as it was: tapped once more, then the list and the fleet's card", (m.send(x, y, 0, "a cell"), m.blocked, len(m.taps)), (True, None, 3))
+
+# ---- 开图: the zone's big yellow ship is fought by the strongest fleet, and a fleet low on energy is repaired (jx 12-31, 彼岸06区)
+HUNT_PAGES = ("ships_map", "fleet_79", "ship_popup", "ship_page", "ship_list", "ship_forecast", "fleets_79", "fleets_idle", "repair_ask", "repairing", "map_repairing")
+if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in HUNT_PAGES + ("base_in_map", "base_popup", "base_centred", "map_battle")):
+    def zone_map(pages, **more):
+        f = MapFilm(pages, zone="06", **more)
+        f.title = f.cut_title(s.show(STAR("ships_map")))
+        f.x0, f.y0, f.cols, f.rows = 7001, 8645, 45, 40
+        return f
+    flat = lambda f: [(round(x), round(y)) for x, y, _ in f.taps]
+    h = zone_map([STAR("ships_map")])
+    reads = {n: [None if e is None else round(e) for e in ((s.show(STAR(n)), [h.fleet_energy(s.color, k) for k in range(5)])[1])] for n in ("fleet_79", "base_in_map", "ships_map", "map_repairing")}
+    check("a fleet's energy by the fill of its bar on top: 79%, 96% and 94% (read a little high), 100%, and none for a fleet under repair",
+          (reads["fleet_79"][0], 95 <= reads["base_in_map"][0] <= 100, 92 <= reads["base_in_map"][1] <= 97, reads["ships_map"], reads["map_repairing"][0], reads["map_repairing"][1]),
+          (79, True, True, [100] * 5, None, 100))
+    blind = {n: (s.show(STAR(n)), [h.fleet_energy(s.color, k, green=False) for k in range(5)])[1] for n in ("fleet_79", "base_in_map", "map_repairing")}
+    check("... and by any strong colour inside the bar's frame, for a bar whose fill is not that green: the same within two points, and none under repair",
+          (abs(blind["fleet_79"][0] - 79) <= 2, abs(blind["base_in_map"][1] - 95) <= 2, [round(e) for e in blind["fleet_79"][1:]], blind["map_repairing"][0]),
+          (True, True, [100] * 4, None))
+    ships = {n: [(round(x), round(y)) for x, y in (s.show(STAR(n)), h.yellow_ships(s.color))[1]] for n in ("ships_map", "fleet_79", "base_centred", "map_battle")}
+    check("the big yellow ship by its size in strong yellow: one on the zone's map (not the one half under fog, nor the small yellow things), none once it is sunk, "
+          "none where a mine's yellow crystals stand", ships, {"ships_map": [(186, 597)], "fleet_79": [], "base_centred": [], "map_battle": []})
+    cut = cv2.imread(os.path.join(PAGES, STAR("fleet_79") + ".png"))
+    cut[900:960, 780:900] = (40, 220, 255)                  # (a yellow thing 60 px wide, of which 30 lie inside the part that is read: BGR)
+    MADE["ship_cut"] = cut
+    whole = cut.copy()
+    whole[900:960, 780:900] = cut[1000:1060, 780:900]
+    whole[900:960, 700:760] = (40, 220, 255)                # (the same 30 px, all inside it)
+    MADE["ship_whole"] = whole
+    check("... a yellow thing that reaches the edge of the part that is read is not measured whole, and is none; the same width inside it is one",
+          ([(round(x), round(y)) for x, y in (s.show("ship_cut"), h.yellow_ships(s.color))[1]], [(round(x), round(y)) for x, y in (s.show("ship_whole"), h.yellow_ships(s.color))[1]]),
+          ([], [(365, 465)]))
+    go = h.ship_popup(s.show(STAR("ship_popup")))
+    check("a 远航哨舰's popup by 前往 with the end of its name left of it and above; our army's base has 前往 too and is none, nor is a cell's popup",
+          (go is not None and (round(go.x), round(go.y)), h.ship_popup(s.show(STAR("base_popup"))), h.ship_popup(s.show(STAR("fog_popup")))), ((300, 580), None, None))
+    check("我的舰队: the chosen fleet's tab is told by its colour",
+          ([h.tab_chosen((s.show(STAR("fleets_79")), s.color)[1], k) for k in range(5)], [h.tab_chosen((s.show(STAR("fleets_idle")), s.color)[1], k) for k in range(5)]),
+          ([True, False, False, False, False], [False, True, False, False, False]))
+    r = zone_map([STAR("map_repairing")], on_tap=[STAR("fleets_idle")], then=[[STAR("fleets_79")], [STAR("repair_ask")], [STAR("repairing")], [STAR("map_repairing")]])
+    got, taps = r.repair(0), flat(r)
+    check("修理舰队: 队伍, the fleet's tab (seen chosen), 修理舰队, 确认 of its prompt; 舰队修理中 stands there, and the page is closed. Never 立即修理 nor 一键配队",
+          (got, close(taps, [(335, 820), (99, 177), (163, 776), (339, 529), (248, 868)]), any(abs(x - 335) < 60 and abs(y - 775) < 25 for x, y in taps)), (True, True, False))
+    r = zone_map([STAR("map_repairing")], on_tap=[STAR("repairing")], then=[[STAR("map_repairing")]])
+    check("... a fleet that is under repair already: nothing is tapped but the page's way in and out", (r.repair(0), close(flat(r), [(335, 820), (248, 868)])), (True, True))
+    low = cv2.imread(os.path.join(PAGES, STAR("ships_map") + ".png"))
+    low[86:112, 286:334] = (53, 51, 12)                      # (fleet 1's bar filled to a half: its right half in the bar's dark ground, BGR)
+    MADE["ships_low"] = low
+    m = zone_map(["ships_low"])
+    mended = []
+    m.repair = lambda fleet: mended.append(fleet) or True
+    s.show("ships_low")
+    left = m.mend(s.color, [0, 1, 2])
+    check("an idle fleet under 60% of its energy is sent to repair before anything else, and is none to send; the others are",
+          (round(m.fleet_energy(s.color, 0)) < 60, mended, left), (True, [0], [1, 2]))
+    a = zone_map([STAR("ships_map")], on_tap=[STAR("ship_popup")], then=[[STAR("ship_page")], [STAR("ship_list")], [STAR("ship_forecast")], [STAR("fleet_79")]])
+    a.origin = (-100.0, 141.1)
+    got, taps = a.attack(186.5, 596.8), flat(a)
+    check("the big yellow ship is fought: the ship, 前往 of its popup, 袭击 of its page, the strongest fleet's card, and 袭击 of 战斗预估, which says 大胜; "
+          "the fleet is under way on the plain map", (got, close(taps, [(186, 597), (300, 580), (247, 708), (230, 236), (336, 604)])), (True, True))
+    even = cv2.imread(os.path.join(PAGES, STAR("ship_forecast") + ".png"))
+    even[470:560, 500:660] = even[470:560, 300:460]         # (another verdict where 大胜 stood)
+    MADE["forecast_even"] = even
+    a = zone_map([STAR("ships_map")], on_tap=[STAR("ship_popup")], then=[[STAR("ship_page")], [STAR("ship_list")], ["forecast_even"], [STAR("ship_page")], [STAR("ship_popup")],
+                                                                       [STAR("ships_map")]])
+    a.origin = (-100.0, 141.1)
+    got, taps = a.attack(186.5, 596.8), flat(a)
+    check("... a forecast that does not say 大胜: 取消, the ship's page and its popup are closed, and the ship is not gone to again for a while",
+          (got, (336, 604) in taps, close(taps[4:6], [(160, 604), (248, 785)]), len(taps)), ("weak", False, True, 7))
+    a = zone_map([STAR("ships_map")], on_tap=[STAR("base_popup")], then=[[STAR("ships_map")]])
+    a.origin = (-100.0, 141.1)
+    got, taps = a.attack(186.5, 596.8), flat(a)
+    check("... a big yellow thing whose popup is no 远航哨舰's: its 前往 is not tapped, the popup is closed by a tap on the map", (got, len(taps), (300, 580) in taps), ("other", 2, False))
+    if os.path.exists(os.path.join(PAGES, STAR("offer_explore") + ".png")):
+        a = zone_map([STAR("ships_map")], on_tap=[STAR("offer_explore")], then=[[STAR("ships_map")]])
+        a.origin = (-100.0, 141.1)
+        check("... a thing for sale that came up over the tap is closed, and the ship is not taken for another thing (a try that did not come about)",
+              (a.attack(186.5, 596.8), len(a.taps)), (False, 2))
+    a = zone_map([STAR("ships_map")])
+    a.origin = (-100.0, 141.1)
+    check("... a tap that opened nothing is a try that did not come about, not a thing that is no ship", (a.attack(186.5, 596.8), len(a.taps)), (False, 1))
+    hn = zone_map([STAR("ships_map")])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    fought = []
+    hn.attack = lambda x, y: fought.append((round(x), round(y))) or True
+    s.show(STAR("ships_map"))
+    went = hn.hunt(s.color)
+    hn.note_ships(s.color)
+    check("the hunt: a ship in sight is noted by its cell, gone to, and fought; while the fleet is under way it is not noted anew, though it stands there still",
+          (went, fought, hn.ships, [round((t - time.time()) / 60) for t in hn.ships_off.values()]), (True, [(186, 597)], {}, [10]))
+    hn = zone_map([STAR("ships_map")])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    calls = []
+    hn.attack = lambda x, y: (calls.append((round(x), round(y))), "again" if len(calls) == 1 else True)[1]
+    s.show(STAR("ships_map"))
+    check("... 星际指令 bought in the middle of it: the ship is found again by sight and the attack made anew", (hn.hunt(s.color), calls), (True, [(186, 597)] * 2))
+    hn = zone_map([STAR("ships_map")])
+    hn.origin, hn.verified, hn.ships, hn.ships_off = (-100.0, 141.1), True, {(14, 16): 0}, {}
+    hn.attack = lambda x, y: calls.append("far") or True
+    s.show(STAR("fleet_79"))
+    check("... a ship that was noted and is gone is not replaced by the yellow ship further off on the same view: forgotten, no attack",
+          (hn.hunt(s.color), hn.find_ship((14, 16)), "far" in calls, hn.ships), (False, None, False, {}))
+    dark = cv2.imread(os.path.join(PAGES, STAR("ships_map") + ".png"))
+    dark[86:112, 240:334] = (53, 51, 12)                     # (fleet 1's bar without a fill)
+    MADE["ships_unread"] = dark
+    hn = zone_map(["ships_unread"])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    hn.attack = lambda x, y: calls.append("unread") or True
+    s.show("ships_unread")
+    check("... not with the fleet's energy not read", (hn.fleet_energy(s.color, 0), hn.hunt(s.color), "unread" in calls), (None, False, False))
+    hn = zone_map(["ships_low"])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    hn.attack = lambda x, y: fought.append("low") or True
+    s.show("ships_low")
+    check("... not with the fleet under 60% of its energy (its repair did not come about): the ship stays noted, nothing is tapped",
+          (hn.hunt(s.color), fought, len(hn.ships), hn.taps), (False, [(186, 597)], 1, []))
+    hn = zone_map([STAR("ships_map")])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    hn.attack = lambda x, y: "weak"
+    s.show(STAR("ships_map"))
+    first = hn.hunt(s.color)
+    hn.note_ships(s.color)
+    rest = [round((t - time.time()) / 60) for t in hn.ships_off.values()]
+    hn.ships_off = {cell: time.time() - 1 for cell in hn.ships_off}
+    hn.note_ships(s.color)
+    check("... a ship whose forecast said no is left alone for half an hour: not noted again on the next view, and noted anew after that time",
+          (first, rest, len(hn.ships)), (False, [30], 1))
+    hn = zone_map([STAR("ships_map")])
+    hn.origin, hn.verified = (-100.0, 141.1), True
+    tries = []
+    hn.attack = lambda x, y: tries.append(1) and False
+    s.show(STAR("ships_map"))
+    went = [hn.hunt(s.color), hn.hunt(s.color), hn.hunt(s.color)]
+    check("... an attack that did not come about is tried once more on a later look, then the ship rests", (went, len(tries), len(hn.ships), len(hn.ships_off)), ([False] * 3, 2, 0, 1))
+    hn = zone_map([STAR("fleet_79")])
+    hn.origin, hn.verified, hn.ships, hn.ships_off = (-100.0, 141.1), True, {(13, 21): 0}, {}
+    s.show(STAR("fleet_79"))
+    check("... a ship that was noted and is not there any more (sunk by somebody) is forgotten, and nothing is tapped", (hn.hunt(s.color), hn.ships, hn.taps), (False, {}, []))
+    for page, want, what in ((STAR("repair_ask"), (157, 529), "the prompt of 修理舰队 by its 取消"), (STAR("fleets_79"), (248, 868), "我的舰队 by its 点击空白处关闭"),
+                             (STAR("ship_forecast"), (160, 604), "战斗预估 by its 取消 (never its 袭击)"), (STAR("ship_page"), (248, 785), "a ship's page by its 点击空白处关闭")):
+        # (开图's own way, and the routine's: a timed run finds the page that 开图 was cut off on)
+        for who, film in (("开图", h), ("the routine", Film([page]))):
+            got = home_tap(film, page)
+            check(f"way home from {page} ({who}): {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
 
 # ---- a card that the dice run's last throw brought stays over the main page: left by its own 点击任意处关闭
 if have("card_wealth"):

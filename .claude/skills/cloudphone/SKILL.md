@@ -924,6 +924,34 @@ debugging on in the phone's 开发者选项.
   never seen though the fleet went ("派遣舰队 did not open after 探索" ended the run with four fleets
   idle): `send` takes a fleet that is under way on the plain map as sent, and taps a 探索 that was not
   taken once more.
+- 开图 fights the big yellow ship and repairs (the user, 2026-12-31: "开图过程本图有那种黄色的大船就打，
+  是高分的，划算", "只拿最大的船打，省血", "血掉到60%以下自动修"). 满载的远航哨舰 is two cells by two, a pile
+  of yellow blocks: `yellow_ships` takes clusters of strong yellow 24-38 px wide and high (the ship: 30 x
+  28.5; the one-cell yellow ships 15, one half under fog 15 wide, a mine's crystals 59), `note_ships`
+  keeps them by cell with every view a round picks a block on, and `hunt` sends fleet 1 only
+  (`HUNT_FLEET`, jx's strongest; the others never) before it opens a block: a ship in sight inside
+  `SHIP_TAP` is tapped as it stands, else its cell is brought in and the ship found by sight within
+  two cells of it (`find_ship`; none there: forgotten, and a ship that rests is not taken in its
+  place). `attack`: the ship, 前往 only in a popup whose first line ends in 远航哨舰
+  (`ship_popup`: our army's base has a 前往 too), 袭击 of its page, the fleet's card, and 袭击 of 战斗预估
+  only under 大胜 (else 取消, and the ship rests `SHIP_OFF`, 30 min; a thing whose popup is another's
+  rests 6 h; a ship the fleet is under way to rests 10 min, it stands there until the fight). After
+  星际指令 were bought in the middle of it the ship is found again before the second try; after any
+  try the view counts as not borne out. No fight with the fleet's energy not read. The four pages
+  (我的舰队, its prompt, a ship's page, 战斗预估) are left by `DailyTasks.zs_base_way`, so a timed run
+  gets home from one that 开图 was cut off on. `mend`, first thing in a round: an idle fleet under 60% (`fleet_energy`: the bar's green
+  fill, 40.5 px when full, no digits read) goes to 修理舰队 (`repair`: 队伍, its tab seen chosen by the
+  tab's orange rim, 修理舰队, 确认, 舰队修理中); 立即修理 and 一键配队 are never tapped. A repair costs time
+  only (5 min from 79%). By hand on jx that day: one ship fought by fleet 1 (4 points, 钻石 x444, 20.8%
+  of its energy), one repair. The script's own attack and repair had not run on the phone when this
+  was written: watch the first ones ("A big yellow ship stands at about", "is under way to the 远航哨舰",
+  "it is repaired"). A fleet under repair shows no green fill and no 空闲中: it is simply not idle.
+- The routine's base step on a map at 100% (jx 2027-01-01 00:32, after the 00:00 restart: a game
+  started anew shows 100%): 前往据点 brings the base to the middle at any zoom and the tap there opens
+  its popup, but 查看 stands at (392, 395), not (424.5, 426.25): "The popup of our army's base did not
+  open in the map's middle", starbase NOT DONE. `zs_to_base` now sets 50% first (`zs_zoom50`,
+  `zoom50_chosen` moved from StarMap to DailyTasks: the chosen zoom by the purple under its words, on
+  the plain map page only); a zoom that does not change is said and the way tried as the map is.
 - The world boss comes late now and then: its page said 没有任何威胁 at 19:00:39, 19:00:47 and 19:01:23
   (jx, 12-15, 12-17, 12-31), the timed run ended with exit 0 and the evening's fight was not made (on
   12-31 it was made by hand at 19:11). In the first quarter of an hour of its hours (`hours_begun`:

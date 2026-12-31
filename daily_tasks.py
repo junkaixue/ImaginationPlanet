@@ -270,6 +270,13 @@ DT = {
     "zs_army_go": (407.0, 298.0),       # 前往据点 on its page (where its picture is, and where it is tapped)
     "zs_army_blank": (248.0, 818.0),    # that page's 点击空白处关闭
     "zs_base": (248.0, 436.0),          # the base on the map after 前往据点 (the map's middle; where it is tapped)
+    "zs_zoom50": (170.0, 740.0),        # the zoom's 50% at the map page's foot (where it is tapped; the places on the map are
+                                        # those of a map at 50%)
+    # (pages that 开图 opens, star_map.py; here for the way home of every script: a run cut off on one leaves it open)
+    "zs_fleets_title": (248.75, 116.25), "zs_fleets_blank": (248.0, 868.0),     # 我的舰队 (队伍): its title, its 点击空白处关闭
+    "zs_repair_ask": (180.0, 417.25), "zs_repair_cancel": (157.0, 529.0),       # 是否确认修理舰队 ...: its words, its 取消
+    "zs_forecast_go": (335.5, 604.25), "zs_forecast_cancel": (160.0, 604.0),    # 战斗预估: its 袭击 (never tapped here), its 取消
+    "zs_ship_attack": (247.0, 708.5), "zs_ship_blank": (248.0, 785.0),          # a ship's page: 袭击 at its foot, its 点击空白处关闭
     "zs_base_view": (424.5, 426.25),    # 查看 of the base's popup (where its picture is, and where it is tapped) ...
     "zs_base_name": (-313.5, -13.75),   # ... and 据点, the end of the popup's first line, from 查看
     "zs_base_title": (270.75, 67.25),   # 据点, the end of the title of the base's page (where its picture is)
@@ -484,6 +491,8 @@ BASE_FLIGHT = 20 * 60       # seconds a fleet sent to the base is given to get i
                             # the base, 据点中, until the next run, which goes on from there
 BASE_POLL = 10              # seconds between two looks at the fleets while the step waits for one
 BASE_NOTE_AGE = 2 * 86400   # seconds the note of a fleet sent into the base is kept (it is gone with the fleet's 返航)
+ZOOM_HALF = (28.0, 10.0)    # half the box, around the middle of the zoom's 50%, whose colour says whether it is the chosen one
+ZOOM_CHOSEN = 40.0          # ... its red is this much over its green then (the purple of the chosen one: 86; the others: 0)
 BASE_WAY = 2 * 3600         # a fleet that was sent to the base this long ago and is not seen inside is not waited for any
                             # longer (forty minutes from 彼岸06区): until then no second one is sent
 COUNT_SAME = 0.5            # a dialog's number is the one it was: its box differs by less than this on average (最大 was not
@@ -4520,7 +4529,9 @@ class DailyTasks(ArenaFight):
         返航 by its 取消 (the fleet stays where it is), 指挥所, 资源库, the base's shop, their
         dialogs and the army's page by their 点击空白处关闭 (nothing is handed in or bought on the
         way home), the list of fleets by a tap above it, the game's prompt to buy 星际指令 by
-        its 取消, the base's page by its "<"; the base's popup on the map by its 查看, whose page
+        its 取消, the pages 开图 opens for a repair or a fight (我的舰队 and a ship's page by their
+        点击空白处关闭, the prompt of 修理舰队 and 战斗预估 by their 取消: nothing is repaired and
+        nobody fought on the way home), the base's page by its "<"; the base's popup on the map by its 查看, whose page
         is left by "<" then (the popup has no blank part at a fixed place: under it is the map
         with its things); the popup of a fleet on the galaxy's page by a tap on an empty part
         of that page. False when the page is none of them."""
@@ -4542,8 +4553,16 @@ class DailyTasks(ArenaFight):
             self.click(*DT["zs_army_blank"], 1.5, "点击空白处关闭 (our army's page)", force=True)
         elif self.at_place("ZZsBuyAsk", gs, DT["zs_buy_ask"]) is not None:
             self.click(*DT["zs_buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought)", force=True)
+        elif self.zs_top("ZZsRepairAsk", gs, DT["zs_repair_ask"]):
+            self.click(*DT["zs_repair_cancel"], 1.5, "取消 (是否确认修理舰队?: nothing is repaired on the way home)", force=True)
+        elif self.zs_top("ZZsFleetsTitle", gs, DT["zs_fleets_title"]):
+            self.click(*DT["zs_fleets_blank"], 1.5, "点击空白处关闭 (我的舰队)", force=True)
+        elif self.zs_top("ZZsForecastGo", gs, DT["zs_forecast_go"]):
+            self.click(*DT["zs_forecast_cancel"], 1.5, "取消 (战斗预估: no fight on the way home)", force=True)
         elif self.zs_base_list(gs):
             self.click(*DT["zs_list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
+        elif self.zs_top("ZZsShipAttack", gs, DT["zs_ship_attack"]):
+            self.click(*DT["zs_ship_blank"], 1.5, "点击空白处关闭 (a ship's page)", force=True)
         elif self.zs_base(gs):
             self.click(*DT["zs_base_left"], 2.0, "< (our army's base)", force=True)
         elif self.zs_base_popup(gs) is not None:
@@ -4627,6 +4646,11 @@ class DailyTasks(ArenaFight):
         map's middle is the base's own before its 查看 is tapped. True on the base's page."""
         if not self.zs_battlefield():
             return False
+        # (the base's place in the map's middle and 查看 of its popup are those of a map at 50%. A game that was
+        # started anew shows 100%: jx, 2027-01-01 00:32, after the night's restart the base's popup stood open
+        # with 查看 32 px from its place, "The popup of our army's base did not open in the map's middle", and
+        # the day's 报到 was not made. A zoom that could not be set is said, and the way is tried as it is)
+        self.zs_zoom50()
         if not self.tap_to(DT["zs_army"], "our army (星际探险, left side)", self.zs_army, frm=self.zs_map):
             log("Our army's page did not open (星际探险, the button at the map's left side)")
             return False
@@ -4644,6 +4668,31 @@ class DailyTasks(ArenaFight):
         if c is None or not self.tap_to((c.x, c.y), "查看 (our army's base)", self.zs_base, frm=popup, wait=PAGE_WAIT):
             log("The page of our army's base did not open after 查看")
             return False
+        return True
+
+    def zoom50_chosen(self, color):
+        """The zoom's 50% is the chosen one on the capture: the purple under its words (the picture
+        of the words is the same on one that is not chosen)."""
+        (x, y), (hx, hy) = DT["zs_zoom50"], ZOOM_HALF
+        box = color[int((y - hy) * self.sft):int((y + hy) * self.sft),
+                    int((x - hx) * self.sft):int((x + hx) * self.sft), :3].astype(float)
+        return bool(box.size) and float((box[..., 0] - box[..., 1]).mean()) >= ZOOM_CHOSEN
+
+    def zs_zoom50(self):
+        """The map of 星际探险 at 50%: its 50% is tapped when another zoom is the chosen one. Judged
+        on the plain map page only (under a popup the purple is dimmed, and a map at 50% would
+        pass for one at another zoom). True when 50% is the chosen one."""
+        color, gs = self.look()
+        if not self.zs_map(gs):
+            return False
+        if self.zoom50_chosen(color):
+            return True
+        zoomed = lambda g: self.zs_map(g) and self.zoom50_chosen(self.shot()[0])
+        if not self.tap_to(DT["zs_zoom50"], "50% (the map's zoom)", zoomed, frm=self.zs_map):
+            log("The map's zoom is not seen at 50%")
+            self.save_debug("zs_odd")
+            return False
+        log("The map's zoom was not 50%: it is now")
         return True
 
     def zs_shake_off(self):
