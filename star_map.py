@@ -189,6 +189,18 @@ MINE_RETRY = 5 * 60         # a walk of the zone that was cut short is made agai
 MINE_OTHER = 2 * 3600       # a thing with the mines' mark whose popup did not show a mine's name is left alone this long
 CLOCK_SCALE = 0.85          # the digits of a mine's 存在时间 are those of a cell's coordinates, a little bigger: brought to
                             # this size they are read by the same sheet (0.8 to 0.9 read both saved popups, 1.0 neither)
+FOG_FLEETS = (3, 4)         # with few 幻想币 only these two open fog, with the 星际指令 that have grown back (nothing is bought):
+                            # the two weakest, the last two of the list (jx: 441万 and 414万; the others 612, 502, 486).
+                            # The user, 2027-01-01, to "should what grows back open fog?": "可以但是只留最小的两条船，
+                            # 你要算个动态平衡，太多船留着开图也很浪费"
+FOG_TWO = 8                 # ... both of them only with this many 星际指令 left once the mines have their share: a fleet
+                            # opens a block in some eight minutes, so two spend fifteen an hour, and one grows back in
+                            # half an hour to three quarters. With fewer, one of them; with none, none: a fleet kept
+                            # for fog that has nothing to spend is a fleet that could sit in a mine
+ACTION_BOX = (27.0, 126.0, 74.0, 147.0)     # the count of 星际指令 at the map page's top left (9/31), between its scroll and its
+                            # question mark: cyan digits on the dark panel ...
+ACTION_GLYPH = (26, 20)     # ... each cut to a cell this high and wide (px of the capture) and compared with the sheet
+ACTION_CHARS = "0123456789/"        # (the sheet's cells: made of seventeen of jx's pages; its 6 is the 9 turned round, none was seen)
 HUNT_FLEET = 0              # the fleet that fights the big yellow ships: the first of the list, jx's strongest (612万; the
                             # user, 2026-12-31: "只拿最大的船打，省血"). No other fleet is sent to one. It goes to a ship
                             # that is known before it opens a block, and not with less energy than REPAIR_BELOW
@@ -401,6 +413,60 @@ def read_chars(color, cx, cy, sheet, sft=2):
     return read_glyphs(line_glyphs(color, cx, cy, sft), sheet)
 
 
+_action_sheet = None
+
+
+def action_sheet():
+    """The cells of the 星际指令 count's sheet (ZZsActionDigits), 0 to 1."""
+    global _action_sheet
+    if _action_sheet is None:
+        sheet = cv2.imread(single_find_map["ZZsActionDigits"], 0)
+        h, w = ACTION_GLYPH
+        if sheet is None or sheet.shape != (h, w * len(ACTION_CHARS)):
+            raise RuntimeError(f"the digit sheet {single_find_map['ZZsActionDigits']} is missing or not {w * len(ACTION_CHARS)} x {h}")
+        _action_sheet = [sheet[:, k * w:(k + 1) * w].astype(float) / 255 for k in range(len(ACTION_CHARS))]
+    return _action_sheet
+
+
+def read_actions(color, sft=2):
+    """(星际指令 left, their cap) as the map page's top left shows them (9/31), from the capture
+    `color` (RGB); None unless every glyph is clearly one of the sheet's and the two numbers
+    make sense. The glyphs are cyan: blue and green far over red, cut where a column has none."""
+    x1, y1, x2, y2 = (int(v * sft) for v in ACTION_BOX)
+    part = color[y1:y2, x1:x2, :3].astype(int)
+    if part.size == 0:
+        return None
+    soft = np.clip((np.minimum(part[..., 2], part[..., 1]) - part[..., 0] - 60) / 110.0, 0, 1)
+    on = soft > 0.55
+    rows = np.where(on.sum(1) > 0)[0]
+    if not len(rows):
+        return None
+    top, bottom = int(rows.min()), int(rows.max()) + 1
+    (gh, gw), cells, start = ACTION_GLYPH, [], None
+    for i, v in enumerate(list(on[top:bottom].sum(0)) + [0]):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            cell = np.zeros((gh, gw))
+            w, h = min(i - start, gw), min(bottom - top, gh)
+            cell[:h, (gw - w) // 2:(gw - w) // 2 + w] = soft[top:top + h, start:start + w]
+            cells.append(cell)
+            start = None
+    def ncc(a, b):
+        a, b = a - a.mean(), b - b.mean()
+        d = np.sqrt((a * a).sum() * (b * b).sum())
+        return float((a * b).sum() / d) if d else 0.0
+    text = ""
+    for g in cells:
+        scores = sorted(((max(ncc(np.roll(g, (dy, dx), (0, 1)), t) for dy in (-1, 0, 1) for dx in (-1, 0, 1)), c)
+                         for t, c in zip(action_sheet(), ACTION_CHARS)), reverse=True)
+        text += scores[0][1] if scores[0][0] >= GLYPH_TH and scores[0][0] - scores[1][0] >= GLYPH_MARGIN else "?"
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})", text)
+    if m is None or not (int(m.group(1)) <= int(m.group(2)) <= 60 and int(m.group(2)) >= 10):
+        return None
+    return int(m.group(1)), int(m.group(2))
+
+
 def read_glyphs(glyphs, sheet):
     """The characters of `glyphs` (box_glyphs), "?" for one that is not clearly one of the sheet's."""
     def ncc(a, b):
@@ -443,6 +509,9 @@ class StarMap(DailyTasks):
     far = None                  # the same two of the other zones whose maps were looked at for mines: {zone: (mines, when)}
     far_looked = 0.0            # when the other zones were last looked at
     kind_kept = False           # a picture of a mine page whose resource is not known was kept (once a run)
+    mined = 0                   # how many fleets the last mine_round sent ...
+    astray = False              # ... and it left the page away from the own zone's map (the way back from another zone failed)
+    done_said = False           # with few coins: that no block is left was said (the run goes on for the mines)
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
@@ -856,6 +925,47 @@ class StarMap(DailyTasks):
                 back = False                # (a stop: the way home is the run's)
         return sent, back
 
+    def low_plan(self, idle, color):
+        """A round with few 幻想币, in which nothing is bought: who does what with the 星际指令 that
+        are there (read from the count at the page's top left on `color`, the capture of the
+        plain map this round began with). The mines first: every idle fleet but the two kept
+        for fog (FOG_FLEETS) goes to sit in one, a 星际指令 each. Of what is left then, FOG_TWO
+        or more keep both fog fleets for fog; less keeps the weaker one alone, the last of the
+        list, and only that one: with it away, wherever, the other does not open fog in its
+        place (two would be out on fog then); none keeps none. A fog fleet that is not kept
+        goes to a mine as well, as long as a 星际指令 stays for the one that is. A count that is
+        not read keeps the one: the game's prompt says when there are none. Nobody is sent to
+        a mine once the own zone's map is not on the page (the way back from another zone
+        failed), nor on a stop. (the fleets kept for fog, how many went to mines); `idle` is
+        left with the fleets that went nowhere."""
+        got = read_actions(color, self.sft)
+        have = None if got is None else got[0]
+        small, big = [f for f in idle if f in FOG_FLEETS], [f for f in idle if f not in FOG_FLEETS]
+        log(f"星际指令 {'not read' if have is None else have}; with few 幻想币 none are bought: fleets "
+            f"{', '.join(str(f + 1) for f in big) or 'none'} to the mines, of {', '.join(str(f + 1) for f in small) or 'none'} as many for fog as they allow")
+        mined = 0
+        def to_mines(fleets):
+            nonlocal mined, have
+            if not fleets or self.short or have == 0 or self.astray or self.stop_requested or self.blocked:
+                return
+            self.mine_round(fleets)         # (it takes those it sent out of the list)
+            mined += self.mined
+            if have is not None:
+                have = max(have - self.mined, 0)
+        self.astray = False
+        to_mines(big)
+        keep = 0 if have == 0 or self.short or self.astray else 1 if have is None or have < FOG_TWO else 2
+        fog = sorted(small, reverse=True) if keep == 2 else [f for f in small if keep and f == FOG_FLEETS[-1]]
+        rest = [f for f in small if f not in fog]
+        if rest and (have is None or have >= len(fog) + 1):
+            to_mines(rest)
+        idle[:] = [f for f in idle if f in big or f in rest]
+        if have == 0 and idle and not self.short:
+            # (fleets at home and not a 星际指令 for them: nothing can be sent before one has grown back)
+            log("No 星际指令 is left and none are bought: the next visit comes when one has grown back")
+            self.short = True
+        return fog, mined
+
     def mine_round(self, idle):
         """A round with few 幻想币 (low): the idle fleets go to sit in mines, and nothing else is
         done with them: the mines of the zone first (mine_zone), and when that zone has no more
@@ -868,6 +978,7 @@ class StarMap(DailyTasks):
         if done and idle and not (self.dry_run or self.short or self.stop_requested or self.blocked):
             more, back = self.far_mines(idle)
             sent += more
+        self.mined, self.astray = sent, not back    # (for the one who shares the 星际指令 out: low_plan)
         if idle and not sent and not self.short:
             log(f"Fleets idle: {', '.join(str(k + 1) for k in idle)}; no mine with a free seat is known ({len(self.mines or {})} mine(s) noted in {self.name})")
         self.round_idle = len(idle) if back else max(len(idle), 1)
@@ -2566,9 +2677,11 @@ class StarMap(DailyTasks):
         return []
 
     def round(self):
-        """One visit of the map: every idle fleet is sent to the next block. What came of it:
-        "done" (no block is left), "sent" or "none" (fleets sent, or none idle or none could be
-        sent this time), "blocked" (self.blocked says why)."""
+        """One visit of the map: every idle fleet is sent to the next block; with few 幻想币 (low)
+        the fleets go to the mines first and only those that low_plan keeps for fog open
+        blocks, with nothing bought and nothing fought. What came of it: "done" (no block is
+        left), "sent" or "none" (fleets sent, or none idle or none could be sent this time),
+        "blocked" (self.blocked says why)."""
         if self.cols is None or self.resurvey:
             self.resurvey = False
             if not self.learn_grid():
@@ -2581,12 +2694,18 @@ class StarMap(DailyTasks):
             idle = self.mend(color, idle)   # (a fleet low on energy goes to repair, not out)
         if seen is not None:
             self.note_mines(seen[1])
-        if self.low():
-            # (the user, 2027-01-01: "如果币少于300，就专门去坐矿，不应该在开图或者打怪这种耗币的")
+        left = list(self.blocks())
+        if not left and self.low():
+            # (with few coins the fleets sit in mines whatever the map's state: the run does not end on a map that is
+            # open, it says so once, in the words the end of a run has, and goes on for the mines)
+            now = time.time()
+            if not self.done_said and not any(now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST
+                                              for key, t in self.plan.get("stuck", {}).items()):
+                self.done_said = True
+                log(f"开图: every block of {self.name} is open or has a fleet under way: nothing is left to send (with few 幻想币 the run goes on, for the mines)")
             if not idle or seen is None:
                 return "none"
             return self.mine_round(idle)
-        left = list(self.blocks())
         if not left:
             now = time.time()
             off = [key for key, t in self.plan.get("stuck", {}).items() if now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST]
@@ -2602,15 +2721,32 @@ class StarMap(DailyTasks):
             f"{len(left) + sum(1 for t in self.plan['sent'].values() if time.time() - t < RESEND)}")
         if not idle:
             return "none"
+        sent, few = 0, self.low()
+        if few:
+            # (the user, 2027-01-01: "如果币少于300，就专门去坐矿，不应该在开图或者打怪这种耗币的"; and, of the 星际指令
+            # that grow back: "可以但是只留最小的两条船，你要算个动态平衡，太多船留着开图也很浪费". Nothing is bought,
+            # nothing fought: the mines first, then fog by the fleets that low_plan keeps for it)
+            if seen is None:
+                return "none"
+            home = list(idle)
+            idle, sent = self.low_plan(home, color)
+            log(f"For fog with what has grown back: {', '.join(f'fleet {f + 1}' for f in idle) or 'no fleet'}")
+            if not idle or self.short or self.astray or not self.on_zone(self.look()[1]):
+                # (no fleet is kept for fog, or the own map is not on the page: those that went nowhere count as idle)
+                self.round_idle = len(home) if not sent or self.astray or not self.on_zone(self.look()[1]) else 0
+                return "sent" if sent else "none"
+            # (the fleets that found no seat are not asked again on this visit: a fleet that shows 空闲中 with nothing
+            # it may do would end the visit at once, with the fog fleets under way and back in eight minutes)
+            self.skip_fleets.update(home)
         if self.origin is None and not self.anchor_view():
             self.blocked = "the map could not be dragged to its top-left corner"
             return "blocked"
-        sent, failed = 0, []                # (failed: the blocks that could not be reached, one after the other)
+        failed = []                         # (the blocks that could not be reached, one after the other)
         doubts, held = 0, False             # (picks that could not bear the view out; one that could)
         for a, b in left:
-            if not idle or self.stop_requested or self.blocked or self.short or self.low():
+            if not idle or self.stop_requested or self.blocked or self.short or (self.low() and not few):
                 break                       # (also when the coins ran low in this round: the next one is the mines')
-            if HUNT_FLEET in idle and not self.dry_run:
+            if HUNT_FLEET in idle and not self.dry_run and not few:
                 # (the user, 2026-12-31: "开图过程本图有那种黄色的大船就打，是高分的，划算", "只拿最大的船打": the
                 # ships in sight are noted with every view the round passes, and the strongest fleet goes to one
                 # that is known before it opens a block)
@@ -2620,7 +2756,7 @@ class StarMap(DailyTasks):
                     sent += 1
                     if not idle:
                         break
-                if self.short or self.low() or not self.on_zone(self.look()[1]):
+                if self.short or (self.low() and not few) or not self.on_zone(self.look()[1]):
                     break                   # (the hunt asked for 星际指令 and none were bought: no block either)
             key, (col, row) = f"{a},{b}", self.middle(a, b)
             began, drags = time.monotonic(), self.drags

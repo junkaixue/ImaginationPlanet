@@ -609,6 +609,8 @@ single_find_map = {
     "ZZsRepairing": get_image_path("zone/zs_repairing.png"),     # 舰队修理中, where 修理舰队 was (立即修理 beside it is never tapped)
     # (开图 with few 幻想币: the balance in 星际背包, and the fleets to the mines)
     "ZZsBagTitle": get_image_path("zone/zs_bag_title.png"),      # 星际背包, the page its button at the map page's left side opens
+    "ZZsActionDigits": get_image_path("zone/zs_action_digits.png"),     # the digits 0-9 and the stroke of the 星际指令 count at the map
+                                                                 # page's top left (9/31), 20 px each (star_map.read_actions)
     "ZZsMineMark": get_image_path("zone/zs_mine_mark.png"),      # the crossed swords at the top-left cell of a mine on the map
     "ZZsMineName": get_image_path("zone/zs_mine_name.png"),      # 河矿脉- in the name of a mine's popup (基础星河矿脉-星域币, 中型星河矿脉-...)
     "ZZsMineTitle": get_image_path("zone/zs_mine_title.png"),    # 星河矿脉, the end of a mine page's title (基础 or 中型 before it)

@@ -978,7 +978,17 @@ debugging on in the phone's 开发者选项.
   put back; `self.far` keeps the other zones' mines). Only when the own zone has no more to give
   (`mine_zone` says so: its corner reached, a due walk made to its end, no mine left that could open),
   not in a dry run; each zone's map is put to 50% (`zs_zoom50`) after `open_zone`; a way back that
-  fails ends the visit (the round says none with the fleets counted idle). Seen by hand on jx that night: the popup, both pages, one fleet sat. The
+  fails ends the visit (the round says none with the fleets counted idle). What grows back is shared out by `low_plan` (the user, 2027-01-01: "可以但是只留最小的两条船，你要算个
+  动态平衡，太多船留着开图也很浪费"): the count at the page's top left is read (`read_actions`: cyan glyphs
+  against `ZZsActionDigits`, a sheet made of seventeen saved pages; its 6 is the 9 turned round, none was
+  seen), the mines first for every fleet but the two weakest (`FOG_FLEETS`, the last two of the list), then
+  fog by both of those with 8 or more left (`FOG_TWO`), by the weaker one alone with 1 to 7 (the other
+  sits in a mine too, and does not take its place when it is away), by none with 0 (`self.short`: the
+  next visit 25 min later); a count not read keeps the one. Fleets that found no seat go to
+  `skip_fleets` for the visit, so it waits for the fog fleets; `self.astray` (the own map did not come
+  back from another zone) stops the sharing. With no block left and few coins the run says the map is
+  open once and goes on for the mines; with coins enough it ends as before. No ship is hunted with few
+  coins. Seen by hand on jx that night: the popup, both pages, one fleet sat. The
   script's own mining ran on the phone at 05:10 that day (coins 1004 read, the walk, fleet 5 sat in the
   中型 mine; fleet 1 fought a 远航哨舰 in the same test); the other zones' turn has not run there yet.
 - The routine's base step on a map at 100% (jx 2027-01-01 00:32, after the 00:00 restart: a game

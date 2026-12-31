@@ -2480,12 +2480,87 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     g.set_zone("06")
     g.title = g.cut_title(s.show(STAR("ships_map")))
     g.x0, g.y0, g.cols, g.rows, g.origin = 7001, 8645, 45, 40, VIEW
-    g.mine_round = lambda idle: asked.append(list(idle)) or "none"
+    def seated(idle):                       # (the mines take every fleet they are given)
+        asked.append(list(idle))
+        g.mined = len(idle)
+        idle[:] = []
+        return "sent"
+    g.mine_round = seated
     g.pick = lambda col, row: asked.append("a block is picked") or None
     g.hunt = lambda color: asked.append("a ship is hunted") or False
-    check("the round with fewer than 300 幻想币: the mines in sight are noted and the idle fleets are the mines' alone; no block is picked, no ship hunted",
-          (g.round(), asked, sorted(g.mines)), ("none", [[0, 1, 2, 3, 4]], [(30, 22), (32, 2)]))
-    g.coins, asked[:] = 473, []
+    counts = {n: sm.read_actions((s.show(STAR(n)), s.color)[1]) for n in ("mines_06", "mine_sent", "ships_map", "fleet_79", "map_06", "base_in_map", "map_tl_sent",
+                                                                           "map_tl_sent2", "map_base", "map_06_banner", "map_all_away", "map_zoom100", "mine_page_06")}
+    check("the count of 星际指令 at the page's top left is read, with its cap; under a page that covers it there is none",
+          counts, {"mines_06": (9, 31), "mine_sent": (8, 31), "ships_map": (1, 31), "fleet_79": (0, 31), "map_06": (25, 27), "base_in_map": (3, 31),
+                   "map_tl_sent": (24, 27), "map_tl_sent2": (23, 27), "map_base": (10, 29), "map_06_banner": (2, 31), "map_all_away": (9, 29),
+                   "map_zoom100": (13, 29), "mine_page_06": None})
+    got = g.round()
+    check("the round with fewer than 300 幻想币 and nine 星际指令: the mines in sight are noted; fleets 1 to 3 go to the mines first, and of the six that are left "
+          "for the two weakest one opens fog, the weaker, and the other goes to a mine as well; no ship is hunted",
+          (got, asked, sorted(g.mines)), ("sent", [[0, 1, 2], [3], "a block is picked", "a block is picked", "a block is picked"], [(30, 22), (32, 2)]))
+    n = zone_map([STAR("mines_06")])
+    n.origin, n.verified, n.coins, n.state = VIEW, True, 120, {"sent": {}, "open": {}, "zones": {}}
+    n.set_zone("06")
+    n.title = n.cut_title(s.show(STAR("ships_map")))
+    n.x0, n.y0, n.cols, n.rows, n.origin = 7001, 8645, 45, 40, VIEW
+    n.mine_round = lambda idle: (setattr(n, "mined", 0), "none")[1]              # (no seat for anybody)
+    n.pick = lambda col, row: None
+    n.round()
+    check("... fleets that found no seat are not asked again on this visit: the visit waits for the fog fleets, it does not end on a fleet that shows 空闲中 with "
+          "nothing it may do", (sorted(n.skip_fleets), n.free_fleets(s.show(STAR("mines_06")))), ([0, 1, 2], [3, 4]))
+    n = zone_map([STAR("mines_06")])
+    n.origin, n.verified, n.coins, n.state = VIEW, True, 120, {"sent": {}, "open": {}, "zones": {}}
+    n.set_zone("06")
+    n.title = n.cut_title(s.show(STAR("ships_map")))
+    n.x0, n.y0, n.cols, n.rows, n.origin = 7001, 8645, 45, 40, VIEW
+    n.blocks = lambda: iter(())             # (every block is open)
+    mined_ = []
+    n.mine_round = lambda idle: mined_.append(list(idle)) or "none"
+    got = [n.round(), n.round()]
+    n.coins = 473
+    check("... with no block left the fleets still go to the mines, all of them: the run says once that the map is open and does not end while the coins are "
+          "few; with coins enough it ends as before", (got, mined_, n.done_said, n.round()), (["none", "none"], [[0, 1, 2, 3, 4]] * 2, True, "done"))
+    plans = {}
+    for name, page, idle_, takes in (("nine and no seat for the big ones", "mines_06", [0, 1, 2, 3, 4], 0), ("one, taken by a big one", "ships_map", [0, 3, 4], 9),
+                                     ("none", "fleet_79", [0, 3, 4], 9), ("eight, the small ones alone", "mine_sent", [3, 4], 9),
+                                     ("three, the weakest away", "base_in_map", [3], 9), ("three, the weakest idle", "base_in_map", [3, 4], 9)):
+        q = zone_map([STAR(page)]) if page != "base_in_map" else MapFilm([STAR(page)])      # (that page is the battlefield's)
+        q.coins, went = 120, []
+        def some(idle, q=q, takes=takes, went=went):
+            took = idle[:takes]
+            went.extend(took)
+            q.mined = len(took)
+            idle[:] = idle[takes:]
+            return "sent" if took else "none"
+        q.mine_round = some
+        s.show(STAR(page))
+        left = list(idle_)
+        fog, mined = q.low_plan(left, s.color)
+        plans[name] = (fog, went, left, q.short)
+    check("the share of the 星際指令 with few coins: nine and no mine for fleets 1 to 3: both of the weakest open fog, the big ones stay; one, which a big fleet "
+          "takes to a mine: none is kept for fog, and the visit ends for want of 星际指令; none at all: nobody is sent; eight and only the two weakest idle: both for "
+          "fog; three: the weakest alone opens fog, and with it away the other one does not take its place (it sits in a mine)",
+          plans, {"nine and no seat for the big ones": ([4, 3], [], [0, 1, 2], False), "one, taken by a big one": ([], [0], [3, 4], True),
+                  "none": ([], [], [0, 3, 4], True), "eight, the small ones alone": ([4, 3], [], [], False),
+                  "three, the weakest away": ([], [3], [], False), "three, the weakest idle": ([4], [3], [], False)})
+    q = zone_map([STAR("mine_page_06")])
+    q.coins, went = 120, []
+    def lost(idle):                         # (the way back from another zone failed)
+        went.append(list(idle))
+        q.mined, q.astray = 0, True
+        return "none"
+    q.mine_round = lost
+    left = [0, 3, 4]
+    check("... with the own zone's map not on the page after the first of them (the way back from another zone failed) nobody else is sent to a mine, and none is "
+          "kept for fog", (q.low_plan(left, s.color), went, left), (([], 0), [[0]], [0, 3, 4]))
+    q = zone_map([STAR("mine_page_06")])
+    q.coins, went = 120, []
+    q.mine_round = lambda idle: (went.append(list(idle)), setattr(q, "mined", 1), idle.pop(0))[0] or "sent"
+    s.show(STAR("mine_page_06"))
+    left = [1, 3, 4]
+    check("... a count that is not read keeps one fleet for fog (the game's prompt says when there are none), and the rest go to the mines",
+          (q.low_plan(left, s.color), went), (([4], 2), [[1], [3]]))
+    g.coins, g.origin, g.blocked, asked[:] = 473, VIEW, None, []
     g.round()
     check("... with 473 the round is the map's as before", ("a block is picked" in asked, [a for a in asked if isinstance(a, list)]), (True, []))
     g.coins, g.short, g.origin, g.blocked, asked[:] = 473, False, VIEW, None, []
