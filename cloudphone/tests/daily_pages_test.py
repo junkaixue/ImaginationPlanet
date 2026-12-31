@@ -946,6 +946,30 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           ([m.on_zone(s.show(STAR(p))) for p in ("map_battle", "corner_tl", "map_06", "fog_popup", "dispatch_far")],
            [m.idle_fleets(s.show(STAR(p))) for p in ("map_battle", "map_tl_sent", "map_tl_sent2")]),
           ([True, True, False, False, False], [[0, 1, 2, 3, 4], [1, 2, 3, 4], [2, 3, 4]]))
+    if os.path.exists(os.path.join(PAGES, STAR("map_zoom100") + ".png")):
+        zooms = []
+        for p_ in ("map_battle", "corner_tl", "map_zoom100"):
+            gs_ = s.show(STAR(p_))
+            zooms.append((m.at_place("ZZsZoom50", gs_, sm.SM["zoom50"]) is not None, m.zoom50_chosen(s.color)))
+        check("the map's zoom: the words 50% look the same chosen or not; the chosen one is told by its colour (a game started anew shows 100%)",
+              zooms, [(True, True), (True, True), (True, False)])
+        z = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_zoom100")], then=[[STAR("map_battle")]])
+        z.reach_main = lambda: True
+        z.main_for_icon = lambda gs: True
+        check("... a map that opens at 100% is put to 50% by a tap on it before anything else",
+              (z.enter(), [(round(x_), round(y_)) for x_, y_, _ in z.taps][-1], z.origin), (True, (170, 740), None))
+        z = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_battle")])
+        z.reach_main = lambda: True
+        z.main_for_icon = lambda gs: True
+        z.origin = sm.ORIGIN_TL
+        check("... a map that opens at 50% gets no tap on its zoom, and the view that was known is kept",
+              (z.enter(), len(z.taps), z.origin), (True, 1, sm.ORIGIN_TL))
+        z = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_battle")] * 3 + [STAR("fog_popup"), STAR("fog_popup"), STAR("map_battle")])    # (it dims the map as the zoom is looked at)
+        z.reach_main = lambda: True
+        z.main_for_icon = lambda gs: True
+        z.origin = sm.ORIGIN_TL
+        check("... a map at 50% under something that dims it for a moment is not taken for another zoom: no tap on the zoom, the view kept",
+              (z.enter(), len(z.taps), z.origin), (True, 1, sm.ORIGIN_TL))
     m.origin = sm.ORIGIN_TL
     x, y = m.spot(2, 2)
     s.show(STAR("corner_tl"))

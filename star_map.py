@@ -110,6 +110,8 @@ UNMOVED_PHASE = 0.1         # the grid's lines stand where they did, to this par
                             # and no drag is nearer than OFF_GRID, 0.3 of a cell, to a whole number of cells)
 NUDGE = 3.5 * CELL          # where less than MIN_DRAG is left to go and the cell cannot be tapped where it is: this far back
                             # first, so that the way there is a drag again
+ZOOM_HALF = (28.0, 10.0)    # half the box, around the middle of the zoom's 50%, whose colour says whether it is the chosen one
+ZOOM_CHOSEN = 40.0          # ... its red is this much over its green then (the purple of the chosen one: 86; the others: 0)
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FOG_RGB = (20.0, 23.0, 60.0)            # a cell under fog; one that is open: (7, 33, 78) and brighter
@@ -543,6 +545,13 @@ class StarMap(DailyTasks):
         list button's menu."""
         return self.on_main(gs) or (WorldBoss.plain_main(self, gs) and not self.visible("ZDtMenuFriend", gs, LABEL_TH))
 
+    def zoom50_chosen(self, color):
+        """The zoom's 50% is the chosen one on the capture: the purple under its words."""
+        (x, y), (hx, hy) = SM["zoom50"], ZOOM_HALF
+        box = color[int((y - hy) * self.sft):int((y + hy) * self.sft),
+                    int((x - hx) * self.sft):int((x + hx) * self.sft), :3].astype(float)
+        return bool(box.size) and float((box[..., 0] - box[..., 1]).mean()) >= ZOOM_CHOSEN
+
     def enter(self):
         """Main page -> 星际探险 -> the zone's map at 50%; True on its plain map page."""
         self.no_icon = False
@@ -571,9 +580,31 @@ class StarMap(DailyTasks):
             self.origin = None
             if not self.open_zone():
                 return False                # (another zone's map was on the page, and the zone's own did not come)
-        zoomed = lambda gs: self.at_place("ZZsZoom50", gs, SM["zoom50"]) is not None
-        if not zoomed(self.look()[1]):
-            self.origin = None              # (another zoom: the view that was known is not this one)
+        # (the chosen zoom is told by its colour: the picture of its words is the same on the one that is not
+        # chosen, 1.00 on both. A game that was started anew shows 100%: jx 12-31, after the night's restart the
+        # zoom was taken for 50% and never tapped, and every visit ended with "the map could not be dragged to
+        # its top-left corner", 6 hours without a block opened)
+        # It is judged on the zone's plain map page only: under a cell's popup or the game's offer the purple is
+        # dimmed (36 and 20 against 89), and a map at 50% would pass for one at another zoom
+        plain = None
+        for _ in range(6):
+            color, gs = self.look()
+            if self.on_zone(gs):
+                plain = color
+                break
+            if self.offer(gs):
+                self.close_offer(gs)        # (it came over the map meanwhile)
+            else:
+                pause(1.0)
+        if plain is None:
+            log("The zone's map page is not plain: its zoom is not judged in this visit")
+            self.save_debug("zs_odd")
+            self.no_icon = True             # (tried again by the run, as a map that did not open)
+            return False
+        if self.zoom50_chosen(plain):
+            return True
+        self.origin = None                  # (another zoom: the view that was known is not this one)
+        zoomed = lambda gs: self.on_zone(gs) and self.zoom50_chosen(self.shot()[0])
         if not self.tap_to(SM["zoom50"], "50% (the map's zoom)", zoomed, frm=self.on_zone):
             log("The map's zoom is not seen at 50%")
             self.save_debug("zs_odd")
