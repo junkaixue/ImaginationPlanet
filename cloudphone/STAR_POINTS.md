@@ -185,6 +185,30 @@ a countdown: 5 min 11 s from 79%. It costs nothing else. 开图 (star_map.py) do
 now: the ship by fleet 1 only and only on a forecast of 大胜, the repair for an idle fleet under
 60% (the user's rules of that day).
 
+## Mines on a zone's map, and the coins (jx, 2027-01-01 04:15-04:22 Beijing, 彼岸06区)
+
+A mine has a pair of orange crossed swords at its top-left cell, its crystals over two cells by
+two, a level badge, and under them 获得资源: with the resource's picture and the seats taken
+(3/6). One half under fog shows as far as its cells are open, and takes a tap on the cell with
+the swords. A mine a player called up has that player's face in the swords' place.
+
+Its popup: the name (基础星河矿脉-星域币, 中型星河矿脉-星域币; on 12-31 基础星河矿脉-1级星核), 位置, 坐标,
+剩余资源, 人数 0/6, 存在时间 00:26:15, 归属 (联盟, 中立), 距离, 资源等级 18级; 前往 and 分享坐标. The map
+did not move for it. 前往 opens the mine's page: title 基础星河矿脉 or 中型星河矿脉, the time until it
+is gone, 每开采3750点可获得 and the resource's picture (星域币: a purple coin with a star; 星核: a
+green gem, 1695 points each), 开采进度 0/960000 (中型: 0/2520000), 2000 points a minute, and the
+seats: six (two rows of three) or nine, each a guard (联盟哨舰 256-258万), a fleet, or a plus with
+可派舰队. A tap on a free seat opens 派遣舰队 (预计5分钟后到达), a tap on a card sends that fleet:
+one 星际指令, and the plain map is back with the fleet under way (fleet 5, 04:19).
+
+星际背包 (the map page's left side) showed 幻想币 x473 that night, in the second row; 星域币 is
+another thing. The counts under the bag's things are read by the reader the old map's 仓库 had.
+开图 reads the coins on every visit and, with fewer than 300, sends the fleets to mines only (the
+user's rule of that day): see star_map.py, LOW_COINS.
+
+The whole map of 彼岸06区 that night (47.67% open): two mines, two 满载的远航哨舰 (about x7006,y8645
+and x7033,y8673), a big yellow chest (x7018,y8682).
+
 ## The battlefield is open (12-31)
 
 探索度 100.00% at 16:00 Beijing. The last two cells under fog, x7080,y8554 and x7081,y8554, lay

@@ -2236,6 +2236,176 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
             got = home_tap(film, page)
             check(f"way home from {page} ({who}): {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
 
+# ---- 开图 with few 幻想币: the fleets only sit in mines (the user, 2027-01-01; jx's pages of that day, 彼岸06区)
+MINE_PAGES = ("bag", "bag_473", "mines_06", "map_mines", "mine_popup", "mine_popup_mid", "mine_page", "mine_page_06", "mine_page_mid", "mine_list", "mine_sent")
+if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in MINE_PAGES):
+    w = MapFilm([STAR("map_battle")], on_tap=[STAR("bag_473")], then=[[STAR("map_battle")]])
+    got, taps = w.count_coins(), flat(w)
+    old = MapFilm([STAR("map_battle")], on_tap=[STAR("bag")], then=[[STAR("map_battle")]])
+    check("幻想币 are counted in 星际背包: its button, the count under the coin's picture wherever the coin stands among the things, the page closed; "
+          "473 and 1738 are no few, 299 would be",
+          (got, close(taps, [(38, 735), (248, 797)]), w.low(), old.count_coins(), old.low(), (setattr(old, "coins", 299), old.low())[1]),
+          (473, True, False, 1738, False, True))
+    w = MapFilm([STAR("map_battle")], on_tap=[STAR("map_battle")])
+    check("... a bag that does not open: the coins are not known, which is not few (the run buys as it did), and nothing else is tapped",
+          (w.count_coins(), w.low(), sorted(set(flat(w)))), (None, False, [(38, 735)]))
+    for page, want, what in ((STAR("bag"), (248, 797), "星际背包 by its 点击空白处关闭"), (STAR("mine_page_06"), (248, 830), "a mine's page by its 点击空白处关闭")):
+        for who, film in (("开图", h), ("the routine", Film([page]))):
+            got = home_tap(film, page)
+            check(f"way home from {page} ({who}): {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
+    # (a dispatch that the game answers with its prompt for 星际指令)
+    b = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("buy_actions")], [STAR("coord_7048_8537")], [STAR("map_battle")]])
+    b.origin, b.coins = sm.ORIGIN_TL, 200
+    went = b.send(154.8, 193.3, 0, "a block")
+    check("with fewer than 300 幻想币 the game's prompt for 星际指令 is answered by 取消: nothing is bought, the visit ends there and the run does not",
+          (went, b.buys, [what.split(" (")[0] for _, _, what in b.taps][-1], b.short, b.blocked, b.coins), (False, 0, "取消", True, None, 200))
+    b = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("buy_actions")], [STAR("buy_actions")], [STAR("coord_7048_8537")], [STAR("map_battle")]])
+    b.origin = sm.ORIGIN_TL
+    went = b.send(154.8, 193.3, 0, "a block")
+    check("... coins that are not known: 确定 is tapped; a purchase that fails is taken for none left (the fleets go to the mines), the prompt is left by "
+          "取消, and the run goes on (it used to end there: jx 12-31 20:24, seven hours with nothing done)",
+          (went, b.buys, [what.split(" (")[0] for _, _, what in b.taps][-2:], b.short, b.blocked, b.coins, b.low()), (False, 0, ["确定", "取消"], True, None, 0, True))
+    b = MapFilm([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")],
+                then=[[STAR("buy_actions")], [STAR("buy_gift")], [STAR("coord_7048_8537")], [STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    b.origin, b.coins = sm.ORIGIN_TL, 473
+    check("... with 473 they are bought as before, and 323 are left in the count", (b.send(154.8, 193.3, 0, "a block"), b.buys, b.coins, b.low()), (True, 1, 323, False))
+    # (the mines on the map, their popup, their page)
+    marks = {n: [(round(x), round(y)) for x, y in h.mine_marks(s.show(STAR(n)))] for n in ("mines_06", "map_mines", "map_battle", "ships_map")}
+    check("the mines on the map by the crossed swords at their top-left cell, also one half under fog; one at the page's left side, under its buttons, is none",
+          (close(marks["mines_06"], [(207, 190), (166, 604)]), close(marks["map_mines"], [(338, 262), (400, 594)]), marks["map_battle"], marks["ships_map"]),
+          (True, True, [], []))
+    pops = [h.mine_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid", "ship_popup", "base_popup", "fog_popup")]
+    check("a mine's popup by 前往 with 河矿脉- of its name left of it and above (基础星河矿脉-星域币, 中型星河矿脉-星域币); a ship's, our army's base's and a cell's "
+          "are none, and a mine's is no 远航哨舰's",
+          ([p is not None and (round(p.x), round(p.y)) for p in pops], [h.ship_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid")]),
+          ([(334, 187), (293, 601), False, False, False], [None, None]))
+    lefts = [(s.show(STAR(n)), h.mine_left(s.color, h.mine_popup(s.gray)))[1] for n in ("mine_popup", "mine_popup_mid")]
+    check("the time a mine is still there, read from its popup: 00:26:15 and 01:35:45", lefts, [26 * 60 + 15, 3600 + 35 * 60 + 45])
+    pages = {n: (h.mine_page(s.show(STAR(n))), h.mine_kind(s.gray), [(round(x), round(y)) for x, y in h.mine_seats(s.gray)])
+             for n in ("mine_page", "mine_page_06", "mine_page_mid", "mine_list", "ship_page")}
+    check("a mine's page: what it gives by the picture after 每开采N点可获得 (星核, 星域币), and its free seats by their 可派舰队 (two of six beside guards and "
+          "our own fleets, three of six, all nine of a 中型); under the list of fleets, and on a ship's page, there is none",
+          (pages["mine_page"][:2], close(pages["mine_page"][2], [(328, 484), (328, 563)]), pages["mine_page_06"][:2],
+           close(pages["mine_page_06"][2], [(170, 484), (170, 563), (328, 563)]), pages["mine_page_mid"][:2],
+           len(pages["mine_page_mid"][2]), pages["mine_list"][0], pages["ship_page"][0]),
+          ((True, "core"), True, (True, "xyb"), True, (True, "xyb"), 9, False, False))
+    # (a mine is opened and sat in: jx 2027-01-01 04:19, fleet 5 into a free seat of 基础星河矿脉-星域币 by hand, one 星际指令)
+    VIEW = (-463.4, 141.1)                  # (the view of mines_06 as the phone's walk had it: the mark at (207, 190) is the cell (32, 2), x7033,y8647)
+    def mining(pages, **more):
+        f = zone_map(pages, **more)
+        f.origin, f.verified, f.mines = VIEW, True, {(32, 2): {"seen": time.time()}}
+        return f
+    o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")]])
+    got, taps = o.open_mine((32, 2)), flat(o)
+    check("a mine that was noted is opened: found by its mark near its cell's place, the mark tapped, 前往 of its popup; what it gives, its free seats and "
+          "its time are read, and the view counts as not borne out",
+          (got[0], len(got[1]), got[2], close(taps, [(207, 190), (334, 187)]), o.verified, o.mines[(32, 2)]["kind"]), ("xyb", 3, 26 * 60 + 15, True, False, "xyb"))
+    o = mining([STAR("ships_map")])
+    brought = []
+    o.bring = lambda c, r, exact=False: brought.append((c, r, exact)) or (190.0, 430.0)
+    check("... one whose mark is not in sight has its cell brought to the page's middle; no mark there either: it is not there any more, forgotten, nothing tapped",
+          (o.open_mine((32, 2)), brought, o.mines, o.taps), (None, [(32, 2, True)], {}, []))
+    o = mining([STAR("ships_map")])
+    o.bring = lambda c, r, exact=False: None
+    check("... a cell that did not come into view is no reason to forget the mine", (o.open_mine((32, 2)), list(o.mines), o.taps), (False, [(32, 2)], []))
+    o = MapFilm([STAR("map_mines")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")]])   # (the battlefield's map of 12-31)
+    o.origin, o.verified = VIEW, True
+    o.mines = {(38, 5): {"seen": time.time()}}                          # (its mark at (338, 262) on that page: right of where a popup fits)
+    o.bring = lambda c, r, exact=False: brought.append((c, r, exact)) or (190.0, 430.0)
+    brought[:] = []
+    got = o.open_mine((38, 5))
+    check("... a mine at the page's side, where its popup would not fit, is not tapped as it stands: its cell is brought to the middle first",
+          (brought, got is not False and got is not None), ([(38, 5, True)], True))
+    o = mining([STAR("mines_06")])
+    o.origin = None
+    o.anchor_view = lambda: False
+    o.coins = 120
+    check("... a view whose origin is not known is taken to the corner first; when that fails no mine is gone to, and nothing breaks",
+          (o.open_mine((32, 2)), o.mine_round([4]), o.taps), (False, "none", []))
+    o = mining([STAR("mines_06")], on_tap=[STAR("ship_popup")], then=[[STAR("mines_06")]])
+    got, taps = o.open_mine((32, 2)), flat(o)
+    check("... a thing with crossed swords whose popup shows no mine's name: its 前往 is not tapped, the popup is closed, and the thing is left alone for "
+          "two hours (not forgotten: its mark would have it noted and tapped again)",
+          (got, len(taps), (300, 580) in taps, round((o.mines[(32, 2)]["full"] - time.time()) / 3600)), (None, 2, False, 2))
+    t = zone_map([STAR("mine_page_06")], on_tap=[STAR("mine_list")], then=[[STAR("mine_sent")]])
+    got, taps = t.sit(4, (170.5, 484.25)), flat(t)
+    check("a fleet is sent into a free seat: the seat's plus, the fleet's card in 派遣舰队; it is under way on the plain map",
+          (got, close(taps, [(170, 484), (230, 732)])), (True, True))
+    t = zone_map([STAR("mine_page_06")], on_tap=[STAR("buy_actions")], then=[[STAR("mine_page_06")], [STAR("mines_06")]])
+    got = t.sit(4, (170.5, 484.25))
+    check("... with no 星际指令 left none are bought for a mine: 取消, and the visit ends", (got, t.buys, [what.split(" (")[0] for _, _, what in t.taps][-1], t.short), (False, 0, "取消", True))
+    r = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")], [STAR("mine_list")], [STAR("mine_sent")]])
+    r.coins, r.mine_scan = 120, time.time()
+    got, taps = r.mine_round([4]), flat(r)
+    check("a round with few coins: the mine that is known is opened and the idle fleet sent into its first free seat (星域币 is no 星核, but no other mine is known)",
+          (got, close(taps, [(207, 190), (334, 187), (170, 484), (230, 732)]), r.round_idle), ("sent", True, 0))
+    r = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")], [STAR("mines_06")]])
+    r.coins, r.mine_scan = 120, time.time()
+    r.mines[(30, 22)] = {"seen": time.time(), "kind": "core"}       # (the other mine of that view, known to give 星核)
+    seats = []
+    r.sit = lambda fleet, seat: seats.append(fleet) or False
+    r.mine_round([4])
+    check("... a mine that is looked at for the first time is not sat in while one that gives more is known: its page is closed, and the better one comes first",
+          (r.mines[(32, 2)].get("kind"), seats, (248, 830) in flat(r)), ("xyb", [], True))
+    r = mining([STAR("mines_06")], on_tap=[STAR("mines_06")])
+    r.coins, r.mine_scan = 120, time.time()
+    r.mine_round([4]); r.mine_round([4])
+    taps = len(r.taps)
+    r.mine_round([4])
+    check("... a mine whose popup does not come on two rounds rests a while: not tapped on the third", (taps, len(r.taps), "full" in r.mines[(32, 2)]), (2, 2, True))
+    r = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")], [STAR("mines_06")], [STAR("mine_popup")], [STAR("mine_page_06")]])
+    r.coins, r.mine_scan = 120, time.time()
+    asked_ = []
+    r.sit = lambda fleet, seat: asked_.append(fleet) or ("fleet" if fleet == 0 else True)
+    r.leave_ship = lambda x, y: r.click(248.0, 830.0, 0.0, "点击空白处关闭 (the mine's page)", force=True) or True    # (the page is closed: the map again)
+    got = r.mine_round([0, 3])
+    check("... a fleet that cannot be sent (no 能量 line on its card) does not hold the others up: the next one is tried at the same mine, and the first not "
+          "again on this visit", (got, asked_, r.skip_fleets, r.round_idle), ("sent", [0, 3], {0}, 0))
+    c = mining([STAR("mines_06")])
+    c.mines, c.origin = {}, None
+    c.anchor_view = lambda: False
+    made = c.scan_mines()
+    check("a walk of the zone that could not be made is not counted as made: it is due again in five minutes, not in twenty",
+          (made, round((time.time() - c.mine_scan) / 60)), (False, 15))
+    home = zone_map([STAR("mine_popup")])
+    home.origin = VIEW
+    got = home_tap(home, STAR("mine_popup"))
+    check("way home from a mine's popup (开图): a tap on the map away from it, not its 前往", got is not None and abs(got[0] - 334) > 40, True)
+    sm.MINE_LEFT, kept = 30 * 60, sm.MINE_LEFT
+    r = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")], [STAR("mines_06")]])
+    r.coins, r.mine_scan = 120, time.time()
+    got, taps = r.mine_round([4]), flat(r)
+    again = r.mine_round([4])
+    sm.MINE_LEFT = kept
+    check("... a mine that is gone too soon is not worth a 星际指令: its page is closed, no seat is tapped, and it is not opened again while it lasts",
+          (got, close(taps, [(207, 190), (334, 187), (248, 830)]), r.round_idle, again, len(flat(r))), ("none", True, 1, "none", 3))
+    r = mining([STAR("mines_06")])
+    r.coins, r.mines = 120, {}
+    walked, asked = [], []
+    r.scan_mines = lambda: walked.append(1)
+    r.mine_scan = 0.0
+    first = r.mine_round([0, 1])
+    r.mine_scan = time.time()
+    check("... no mine known: the zone's map is walked for them, and not again before its time",
+          (first, r.mine_round([0, 1]), len(walked), r.round_idle, r.taps), ("none", "none", 1, 2, []))
+    g = zone_map([STAR("mines_06")])
+    g.origin, g.verified, g.coins, g.state = VIEW, True, 120, {"sent": {}, "open": {}, "zones": {}}
+    g.set_zone("06")
+    g.title = g.cut_title(s.show(STAR("ships_map")))
+    g.x0, g.y0, g.cols, g.rows, g.origin = 7001, 8645, 45, 40, VIEW
+    g.mine_round = lambda idle: asked.append(list(idle)) or "none"
+    g.pick = lambda col, row: asked.append("a block is picked") or None
+    g.hunt = lambda color: asked.append("a ship is hunted") or False
+    check("the round with fewer than 300 幻想币: the mines in sight are noted and the idle fleets are the mines' alone; no block is picked, no ship hunted",
+          (g.round(), asked, sorted(g.mines)), ("none", [[0, 1, 2, 3, 4]], [(30, 22), (32, 2)]))
+    g.coins, asked[:] = 473, []
+    g.round()
+    check("... with 473 the round is the map's as before", ("a block is picked" in asked, [a for a in asked if isinstance(a, list)]), (True, []))
+    g.coins, g.short, g.origin, g.blocked, asked[:] = 473, False, VIEW, None, []
+    g.hunt = lambda color: (asked.append("a ship is hunted"), setattr(g, "short", True))[0] or False
+    g.round()
+    check("... a hunt that ran out of 星际指令 with none bought ends the round's dispatches: no block is picked after it", asked, ["a ship is hunted"])
+
 # ---- a card that the dice run's last throw brought stays over the main page: left by its own 点击任意处关闭
 if have("card_wealth"):
     wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0

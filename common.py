@@ -607,6 +607,15 @@ single_find_map = {
     "ZZsRepair": get_image_path("zone/zs_repair.png"),           # 修理舰队 at its foot
     "ZZsRepairAsk": get_image_path("zone/zs_repair_ask.png"),    # 是否确认修理舰队 ...
     "ZZsRepairing": get_image_path("zone/zs_repairing.png"),     # 舰队修理中, where 修理舰队 was (立即修理 beside it is never tapped)
+    # (开图 with few 幻想币: the balance in 星际背包, and the fleets to the mines)
+    "ZZsBagTitle": get_image_path("zone/zs_bag_title.png"),      # 星际背包, the page its button at the map page's left side opens
+    "ZZsMineMark": get_image_path("zone/zs_mine_mark.png"),      # the crossed swords at the top-left cell of a mine on the map
+    "ZZsMineName": get_image_path("zone/zs_mine_name.png"),      # 河矿脉- in the name of a mine's popup (基础星河矿脉-星域币, 中型星河矿脉-...)
+    "ZZsMineTitle": get_image_path("zone/zs_mine_title.png"),    # 星河矿脉, the end of a mine page's title (基础 or 中型 before it)
+    "ZZsMineGain": get_image_path("zone/zs_mine_gain.png"),      # 点可获得 of that page's line 每开采N点可获得: the resource's picture follows it
+    "ZZsMineFree": get_image_path("zone/zs_mine_free.png"),      # 可派舰队 under the plus of a free seat
+    "ZZsResCore": get_image_path("zone/zs_res_core.png"),        # 星核, the green gem (that line's picture)
+    "ZZsResXyb": get_image_path("zone/zs_res_xyb.png"),          # 星域币, the purple coin with a star
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board

@@ -946,6 +946,28 @@ debugging on in the phone's 开发者选项.
   of its energy), one repair. The script's own attack and repair had not run on the phone when this
   was written: watch the first ones ("A big yellow ship stands at about", "is under way to the 远航哨舰",
   "it is repaired"). A fleet under repair shows no green fill and no 空闲中: it is simply not idle.
+- With fewer than 300 幻想币 开图 sends the fleets to mines only (the user, 2027-01-01: "如果币少于300，就专门
+  去坐矿，不应该在开图或者打怪这种耗币的"; the night before the coins ran out at 20:24, "星际指令 could not be
+  bought" ended the run, and nothing went on for seven hours). `count_coins`, once a visit of the map:
+  星际背包 (38, 735), the count under `ZCoinItem` by `ZoneExplore.read_coins` (the old 仓库's reader reads
+  the new page: all fifteen counts of the saved one), closed at (248, 796.5). `LOW_COINS` 300: under it
+  no fog, no ship, no purchase (the prompt gets 取消, `no_actions`, `self.short`, and the next visit is
+  `ACTION_NAP` 25 min later); a purchase that fails with the coins not read sets them to 0, and the run
+  no longer ends on it. `mine_round`: mines are the crossed swords `ZZsMineMark` in the clear part of the
+  map (`mine_marks`; noted by cell with every view, `scan_mines` walks the zone when none has a seat),
+  `open_mine` taps the mark where the popup fits (`MINE_TAP`: the name begins 145 px left of the mark,
+  前往 ends 167 px right of it; from elsewhere the cell is brought to the page's middle first, and a mine
+  is forgotten only when no mark is there then), takes 前往 only in a popup with 河矿脉- of the name at
+  its place from 前往 (`mine_popup`; a popup without a mine's name rests the thing two hours), reads 存在时间 (`mine_left`: the popup's white digits, brought to 0.85 of their size,
+  by the coordinates' glyph sheet) and on the page the resource (`mine_kind`: the picture 45.5 px right
+  of 点可获得; 星核 and 星域币 are known, 骰子 has no picture yet: a kept `zs_mine_kind` picture shows the
+  first one met) and the free seats (`mine_seats`: every 可派舰队, x 170.5 / 249.5 / 328, y 498 / 577 /
+  656; the plus 14 px above). `sit`: the seat, the fleet's card; the page closes by itself. 星核 first,
+  then 骰子, then any other (`MINE_RANK`); a mine gone in under 12 min is not worth a 星际指令; guarded
+  seats are never fought for. A fleet that cannot be sent (no 能量 line on its card) goes to
+  `skip_fleets` and the next one is tried at the same mine; a walk that was cut short is due again in
+  five minutes; with the view's origin not known the corner comes first. Seen by hand on jx that night: the popup, both pages, one fleet sat. The
+  script's own mining had not run on the phone when this was written.
 - The routine's base step on a map at 100% (jx 2027-01-01 00:32, after the 00:00 restart: a game
   started anew shows 100%): 前往据点 brings the base to the middle at any zoom and the tap there opens
   its popup, but 查看 stands at (392, 395), not (424.5, 426.25): "The popup of our army's base did not

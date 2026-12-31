@@ -277,6 +277,8 @@ DT = {
     "zs_repair_ask": (180.0, 417.25), "zs_repair_cancel": (157.0, 529.0),       # 是否确认修理舰队 ...: its words, its 取消
     "zs_forecast_go": (335.5, 604.25), "zs_forecast_cancel": (160.0, 604.0),    # 战斗预估: its 袭击 (never tapped here), its 取消
     "zs_ship_attack": (247.0, 708.5), "zs_ship_blank": (248.0, 785.0),          # a ship's page: 袭击 at its foot, its 点击空白处关闭
+    "zs_bag_title": (248.25, 143.25), "zs_bag_blank": (248.0, 796.5),           # 星际背包: its title, its 点击空白处关闭
+    "zs_mine_title": (276.25, 85.0), "zs_mine_blank": (248.0, 830.0),           # a mine's page: 星河矿脉 of its title, its 点击空白处关闭
     "zs_base_view": (424.5, 426.25),    # 查看 of the base's popup (where its picture is, and where it is tapped) ...
     "zs_base_name": (-313.5, -13.75),   # ... and 据点, the end of the popup's first line, from 查看
     "zs_base_title": (270.75, 67.25),   # 据点, the end of the title of the base's page (where its picture is)
@@ -4557,6 +4559,10 @@ class DailyTasks(ArenaFight):
             self.click(*DT["zs_repair_cancel"], 1.5, "取消 (是否确认修理舰队?: nothing is repaired on the way home)", force=True)
         elif self.zs_top("ZZsFleetsTitle", gs, DT["zs_fleets_title"]):
             self.click(*DT["zs_fleets_blank"], 1.5, "点击空白处关闭 (我的舰队)", force=True)
+        elif self.zs_top("ZZsBagTitle", gs, DT["zs_bag_title"]):
+            self.click(*DT["zs_bag_blank"], 1.5, "点击空白处关闭 (星际背包)", force=True)
+        elif self.zs_top("ZZsMineTitle", gs, DT["zs_mine_title"]):
+            self.click(*DT["zs_mine_blank"], 1.5, "点击空白处关闭 (a mine's page: no fleet is sent)", force=True)
         elif self.zs_top("ZZsForecastGo", gs, DT["zs_forecast_go"]):
             self.click(*DT["zs_forecast_cancel"], 1.5, "取消 (战斗预估: no fight on the way home)", force=True)
         elif self.zs_base_list(gs):
