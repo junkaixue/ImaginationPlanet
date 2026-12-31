@@ -2221,10 +2221,49 @@ for name, parts, want in (
           (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, want))
 GUESS = laid("guess", ("run_guess.png", 248, 300))
 f = BossFilm([GUESS], on_tap=[GUESS], then=[[MAIN]])
-check("running.py's guess: a tap left of the dice button, and on the next look, the page still there, one right of it",
-      (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(196, 741), (296, 741)]))
+check("骇客任务 (running.py's guess): one of its tags, by where its words stand, and on the next look, the page still there, the next one",
+      (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(154, 615), (342, 615)]))
 f = BossFilm([GUESS], on_tap=[MAIN])
-check("... when the first tap closes it, no second one is sent", (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(196, 741)]))
+check("... when the first tap closes it, no second one is sent", (f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]), (True, [(154, 615)]))
+if have("dice_hacker", "dice_hacker_won"):
+    # (jx 12-31 18:35: the page as the phone shows it, one tag taken wrong; a timed task had ended the dice run on it and could not get home)
+    f = BossFilm(["dice_hacker"], on_tap=["dice_hacker"], then=[["dice_hacker"], ["dice_hacker"], ["dice_hacker_won"], [MAIN]])
+    f.ground = "main"                       # (the task had seen the main page: it ended the dice run there, and the page came then)
+    got, taps = f.main_page(), [(round(x), round(y)) for x, y, _ in f.taps]
+    check("... on the phone's own page the four tags' labels are tapped in turn until one is right; the card of what it won is closed, and the main page is back",
+          (got, taps[:4], len(taps)), (True, [(154, 545), (342, 545), (154, 690), (340, 676)], 5))
+    f = BossFilm(["dice_hacker"])
+    check("... a run that starts on that page, which covers the board whole, taps nothing on it (it may lie over a visit's board)", (f.main_page(), f.taps), (False, []))
+    # (a boss that is late: 没有任何威胁 inside its hours is looked at again from the main page, not taken as the day's answer)
+    b = BossFilm([MAIN])
+    looks, naps, fought = [], [], []
+    def late_boss():                        # (away on the first two looks, there on the third: the fight page)
+        looks.append(1)
+        b.absent, b.status = len(looks) < 3, 0
+        return len(looks) >= 3
+    b.enter = late_boss
+    b.nap = lambda seconds: naps.append(seconds) or True
+    b.attack, b.throws, b.buys = None, 0, 0
+    b.fight, b.collect, b.leave = (lambda: fought.append("fight") or True), (lambda: fought.append("gifts")), (lambda: fought.append("home"))
+    b.hours_begun = lambda: True
+    check("a boss whose page says 没有任何威胁 as its hours begin is looked for again a minute later, and fought when it has come",
+          (b.play(), len(looks), naps, fought), (0, 3, [world_boss.ABSENT_WAIT] * 2, ["fight", "gifts", "home"]))
+    b = BossFilm([MAIN])
+    looks, naps = [], []
+    b.enter = lambda: bool(looks.append(1) or setattr(b, "absent", True) or setattr(b, "status", 0))
+    b.nap = lambda seconds: naps.append(seconds) or True
+    b.attack, b.leave = None, (lambda: None)
+    b.hours_begun = lambda: False
+    check("... at another time the run ends at the first look, as it did", (b.play(), len(looks), naps), (0, 1, []))
+    b.hours_begun, looks[:] = (lambda: True), []
+    check("... and as they begin after ten more looks", (b.play(), len(looks), len(naps)), (0, world_boss.ABSENT_LOOKS + 1, world_boss.ABSENT_LOOKS))
+    import calendar
+    begun = lambda h, m, cls=world_boss.WorldBoss: world_boss.WorldBoss.hours_begun(
+        type("Boss", (), {"HOURS": cls.HOURS})(), calendar.timegm((2026, 12, 31, h, m, 0)) - 8 * 3600)      # (h:m by Beijing's clock)
+    check("its hours have just begun: the first quarter of an hour from 11:00 and from 19:00 by Beijing's clock, whatever zone the machine is set to "
+          "(later the page means a boss that is gone); the 星友圈's boss has no hours",
+          ([begun(*hm) for hm in ((10, 59), (11, 0), (11, 14), (11, 15), (12, 30), (19, 1), (19, 14), (19, 40), (3, 1))], begun(19, 1, world_boss.CircleBoss)),
+          ([False, True, True, False, False, True, True, False, False], False))
 f = BossFilm([laid("replace alone", ("run_replace.png", 248, 560), under=0)])
 check("a 替换 without 星际玩法 under it (some other page's yellow button) is not tapped", (f.board_event(f.shot()[1]), f.main_page(), f.taps), (None, False, []))
 f = BossFilm([PACKAGE], on_tap=[MAIN])
@@ -2259,8 +2298,10 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
     if f.board_event(f.shot()[1]) is not None:
         found.append(name)
 check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer pages, which are: the two over the main "
-      "page, the card, and the thing for sale over the 星际探险 map (the 点券 mark on its price and 点击空白处关闭); the fights' 购买确认 is not",
-      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer", "sale_party") if os.path.exists(os.path.join(PAGES, n + ".png"))]
+      "page, the card, and the thing for sale over the 星际探险 map (the 点券 mark on its price and 点击空白处关闭), and the phone's 骇客任务 with the card of "
+      "what it won; the fights' 购买确认 is not",
+      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer", "dice_hacker", "dice_hacker_won", "sale_party")
+              if os.path.exists(os.path.join(PAGES, n + ".png"))]
       + [os.path.join("..", "star", n) for n in ("handbook_packs", "offer_explore") if os.path.exists(os.path.join(PAGES, "..", "star", n + ".png"))])
 
 # the dice run that is owed goes from one process to the next by a mark

@@ -77,7 +77,10 @@ WB = {
     "run_place": (246.0, 766.5),        # ... and where that 长按自动 is on the main page (its fixed place)
     "dice": (246.0, 741.0),             # the main page's dice button (running.py's run button), for the taps
                                         # that go by it while something covers its words:
-    "guess_dx": 50.0,                   # 骇客任务's two choices, this far left and right of it (running.py's guess)
+    "guess_tags": ((-94.5, 315.0), (93.5, 315.0), (-94.5, 460.0), (91.5, 446.0)),   # 骇客任务's four tags, from its
+                                        # words 猜引力签 破解对方账户 (jx, 2026-12-31: the words at (248.5, 230), the tags'
+                                        # labels at (154, 545), (342, 545), (154, 690), (340, 676); a tap on a tag's
+                                        # label takes it, one that is wrong gets an X and the next is tried)
     "package_dy": 100.0,                # a spot beside 特惠礼包, this far under it (running.py's way out of PKG)
     "maintenance": (248.0, 409.5),      # 服务器维护中, the words of the server's notice (their fixed place)
     "chess_x": (205.5, -87.0),          # the X of the 棋子招募 offer, from the middle of its title
@@ -107,6 +110,13 @@ SEND_BRIGHT = 0.8           # 发送 counts as on top from this share of its pic
 BADGE_LOOKS = 3             # looks for the badge's picture before its place is tapped without it
 CIRCLE_STEPS = 6            # looks (and taps) spent on getting from the main page to the 星友圈 page
 PAGE_WAIT = 12              # seconds a page is given to open
+ABSENT_LOOKS = 10           # a boss that is not there as its hours begin is looked for again this many times ...
+ABSENT_WAIT = 60            # ... this many seconds apart, from the main page (jx: 没有任何威胁 at 19:00:39, 19:00:47 and
+                            # 19:01:23 on three evenings, the run ended, and the evening's fight was not made; ten
+                            # minutes later the boss was there) ...
+ABSENT_LATE = 15 * 60       # ... and only while its hours are no older than this: later the page means a boss that is
+                            # gone for this time, and the run ends at once as it did (the dice run is off meanwhile,
+                            # and a slot's next tasks wait)
 MAINT_TH = 0.9              # the server's maintenance notice, its words at their place (0.53 at most on other pages)
 RELAUNCH_TIMEOUT = 600      # seconds restart_game.py is given when a run starts the game anew for that notice: more
                             # than its own limits together (the start 300, a login begun at their end 120, the dice 60)
@@ -237,6 +247,8 @@ class WorldBoss(ZoneExplore):
     down = relaunched = False       # (服务器维护中 is on the screen; the game was started anew for it: once a run)
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
+    HOURS = ((11, 13), (19, 21))    # when it is there, by Beijing's clock: one that is absent as they begin is looked for again
+    absent = False                  # the boss page said 没有任何威胁 on this run's last look
     # (also for a subclass with an __init__ of its own, arena_fight.ArenaFight: step_home and
     # main_page use them)
     frees = 0                       # strong hits taken for free
@@ -694,7 +706,7 @@ class WorldBoss(ZoneExplore):
         script's own picture and its own way out (the user: "running 里面有很多跑的 case
         handling"; its other answer to anything on the board, a tap on the run button, is what
         the little game's 停 gets, which stands at that button's place):
-            骇客任务 (猜引力签)   a tap left and one right of the dice button (its guess())
+            骇客任务 (猜引力签)   its tags, one a look (its guess() tapped beside the dice button)
             替换                 the button itself
             一键感谢             the popup's X (the gift is not thanked for by this)
             特惠礼包             a tap under the dice button, beside the popup: nothing is bought
@@ -777,9 +789,12 @@ class WorldBoss(ZoneExplore):
         c = get_center_with_path(single_find_map["ZCardClose"], gs, OFFER_TH)
         if c is not None:
             return [c], "点击任意处关闭 (a card that a throw left open)"
-        if self.visible("ZRunGuess", gs, RUN_TH):
-            return ([Point(dice.x - WB["guess_dx"], dice.y), Point(dice.x + WB["guess_dx"], dice.y)],
-                    "骇客任务 (猜引力签): beside the dice button")
+        c = get_center_with_path(single_find_map["ZRunGuess"], gs, RUN_TH)
+        if c is not None:
+            # (running.py tapped left and right of the dice button; on the phone that is the frame of the lower
+            # two tags, not their labels: jx 12-31 18:35, a timed 燃料补给 ended a dice run on this page, one tag
+            # was taken wrong, the page stayed, "Could not get back to the main page", and the task failed)
+            return [Point(c.x + dx, c.y + dy) for dx, dy in WB["guess_tags"]], "骇客任务 (猜引力签): one of its tags"
         if self.visible("ZWbPlay", gs):
             c = get_center_with_path(single_find_map["ZRunReplace"], gs, REPLACE_TH)
             if c is not None:
@@ -1062,7 +1077,7 @@ class WorldBoss(ZoneExplore):
                 return True
             if k == "ZWbIdle":
                 log(self.ABSENT)
-                self.status = 0
+                self.status, self.absent = 0, True
                 return False
             if k == "ZWbOk":
                 log("Closing the last fight's result (好的)")
@@ -1348,10 +1363,18 @@ class WorldBoss(ZoneExplore):
 
     def play(self):
         signal.signal(signal.SIGTERM, self.on_term)
-        if not self.enter():
+        looks = 0
+        while not self.enter():
             if self.attack is not None:     # (past the main page: pages may be open)
                 self.leave()
-            return 0 if self.stop_requested else self.status
+            # (a boss that is late: its page says 没有任何威胁 for the first minute or so of its hours. Looked at
+            # again from the main page, not waited for on its page, which may not change by itself)
+            late, self.absent, looks = self.absent and self.hours_begun(), False, looks + 1
+            if not late or looks > ABSENT_LOOKS or self.stop_requested or self.dry_run:
+                return 0 if self.stop_requested else self.status
+            log(f"... and its hours have just begun: looked for again in {ABSENT_WAIT} s (look {looks} of {ABSENT_LOOKS})")
+            if not self.nap(ABSENT_WAIT):
+                return 0
         ended = self.fight()
         self.save_debug("fight_end")
         log(f"The fight {'is over' if ended else 'stopped'}: {self.throws} throws, "
@@ -1360,6 +1383,13 @@ class WorldBoss(ZoneExplore):
             self.collect()
         self.leave()
         return 0 if ended or self.stop_requested else 1
+
+    def hours_begun(self, now=None):
+        """The boss's hours (HOURS; none for a boss without hours) began less than ABSENT_LATE ago,
+        by Beijing's clock: UTC+8 whatever zone the phone, or the machine a run is started from,
+        is set to. `now`: seconds since the epoch, for a time that is not this moment."""
+        t = time.gmtime((time.time() if now is None else now) + 8 * 3600)
+        return any(t.tm_hour == a and t.tm_min * 60 + t.tm_sec < ABSENT_LATE for a, _ in self.HOURS)
 
     def run(self):
         """One fight. The exit status: 0 done (or the boss is not here), 1 a page did not open or
@@ -1398,6 +1428,7 @@ class CircleBoss(WorldBoss):
     (挑战, X) and the fight (dice, strong hits, 购买确认, the gift box, 回家) are the world
     boss's at the same places; the way back from the 星友圈 page is WorldBoss.step_home's."""
     ABSENT = "The 星友圈's boss is not to be fought now (没有任何威胁)"
+    HOURS = ()                      # (there all week: one that is not is not waited for)
 
     def open_circle(self):
         """Main page -> the 星友圈 page: the middle of its 发送, or None. The taps that ended a

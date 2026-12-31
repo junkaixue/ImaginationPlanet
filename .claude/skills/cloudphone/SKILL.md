@@ -924,6 +924,18 @@ debugging on in the phone's 开发者选项.
   never seen though the fleet went ("派遣舰队 did not open after 探索" ended the run with four fleets
   idle): `send` takes a fleet that is under way on the plain map as sent, and taps a 探索 that was not
   taken once more.
+- The world boss comes late now and then: its page said 没有任何威胁 at 19:00:39, 19:00:47 and 19:01:23
+  (jx, 12-15, 12-17, 12-31), the timed run ended with exit 0 and the evening's fight was not made (on
+  12-31 it was made by hand at 19:11). In the first quarter of an hour of its hours (`hours_begun`:
+  `WorldBoss.HOURS` by Beijing's clock, UTC+8 whatever the zone; `ABSENT_LATE`) the run now goes home,
+  naps 60 s and opens the page again, ten times at most (`ABSENT_LOOKS`); later the page means a boss
+  that is gone, and the run ends as it did. The 星友圈's boss has no hours and is not waited for.
+- 骇客任务 (猜引力签) on the phone (jx 12-31 18:35, the first one met): running.py's taps beside the
+  dice button land on the frames of the lower two tags; one tag taken wrong leaves the page as it
+  is, and the timed 燃料补给 failed with "Could not get back to the main page". The four tags'
+  labels are at fixed offsets from the page's words (`WB["guess_tags"]`), tapped one a look; the
+  card of what was won closes by its 点击任意处关闭. Only over a board seen to be the main page's
+  (`ground`): a run that starts on that page, which covers the board whole, taps nothing.
 - The day's trade in our army's base (the user, 2026-12-31: 星港合金 from opening the map becomes 星港券 at
   资源库, and 星港券 become 幻想币 in the base's shop, 300 a day): `zs_base_trade`, made by the base visit
   after the 报到 while the fleet is inside. 资源库 is the building at the lower left of the base's page as
