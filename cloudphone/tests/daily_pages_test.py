@@ -1608,6 +1608,30 @@ if have("card_wealth"):
           (event is not None and [(round(p.x), round(p.y)) for p in event[0]], f.reach_main(), s.board_event(s.show(STAR("shop_reward")))), ([(248, 704)], True, None))
     world_boss.GAME_WAIT = wait
 
+# ---- 派对礼盒 (jx 12-31): a thing for sale with a smaller 点券 mark, no 点击空白处关闭, and an X
+if have("sale_party"):
+    gs = s.show("sale_party")
+    event = s.board_event(gs)
+    check("a thing for sale whose 点券 mark is drawn smaller and that has no 点击空白处关闭: known by the mark all the same, left by its X (never a price)",
+          (s.coupon_mark(gs) is not None, event is not None and [(round(p.x), round(p.y)) for p in event[0]]), (True, [(474, 308)]))
+    gs = s.show(os.path.join("..", "worldboss", "buy_confirm"))
+    check("... the fights' 购买确认 carries the mark and has neither such words nor an X: it stays the fights' to close", (s.coupon_mark(gs) is not None, s.sale_blank(gs, None)), (True, None))
+    wait, world_boss.GAME_WAIT = world_boss.GAME_WAIT, 0
+    f = Film(["sale_party"], on_tap=[MAIN])
+    check("... a run that starts on it (no board seen yet) leaves it by that X, and the dice run it came over is owed",
+          (f.reach_main(), [(round(x), round(y)) for x, y, _ in f.taps], f.dice_was_on), (True, [(474, 308)], True))
+    world_boss.GAME_WAIT = wait
+    import glob
+    marked = []
+    for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
+        name = os.path.join("..", os.path.basename(os.path.dirname(path)), os.path.basename(path)[:-4])
+        page = cv2.imread(path, 0)
+        if page is not None and page.shape == (1767, 994) and s.coupon_mark(page) is not None:
+            marked.append(name)
+    check("... the 点券 mark, at its two sizes, is on no saved page but the things for sale and the fights' 购买确认",
+          marked, sorted([os.path.join("..", "daily", n) for n in ("ad_package", "chess_offer", "sale_party")]
+                         + [os.path.join("..", "star", n) for n in ("handbook_packs", "offer_explore")] + [os.path.join("..", "worldboss", "buy_confirm")]))
+
 
 class BossFilm(Film):
     """Film with the boss fights' own notion of the plain main page and of the way home (WorldBoss's:
@@ -1754,7 +1778,7 @@ for path in sorted(glob.glob(os.path.join(PAGES, "..", "*", "*.png"))):
         found.append(name)
 check("... none of the saved pages (the routine's, the fights', the arena's) passes for one of them, but the offer pages, which are: the two over the main "
       "page, the card, and the thing for sale over the 星际探险 map (the 点券 mark on its price and 点击空白处关闭); the fights' 购买确认 is not",
-      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer") if os.path.exists(os.path.join(PAGES, n + ".png"))]
+      found, [os.path.join("..", "daily", n) for n in ("ad_package", "card_wealth", "chess_offer", "sale_party") if os.path.exists(os.path.join(PAGES, n + ".png"))]
       + [os.path.join("..", "star", n) for n in ("handbook_packs", "offer_explore") if os.path.exists(os.path.join(PAGES, "..", "star", n + ".png"))])
 
 # the dice run that is owed goes from one process to the next by a mark

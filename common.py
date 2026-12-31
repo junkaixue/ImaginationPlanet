@@ -551,6 +551,8 @@ single_find_map = {
     "ZZsBookTitle": get_image_path("zone/zs_book_title.png"),    # 探索手册, the handbook's title (the button at the map page's left side)
     "ZZsBookClaim": get_image_path("zone/zs_book_claim.png"),    # 领取 of a task there that is reached (and of 纪元卡's daily gift)
     "ZZsBuyAsk": get_image_path("zone/zs_buy_ask.png"),          # 是否花费150幻想币购买星际指令×5? (a dispatch with no 星际指令 left)
+    "ZSaleX": get_image_path("zone/sale_x_party.png"),           # the X of a thing for sale that has no 点击空白处关闭 (派对礼盒's look) ...
+    "ZSaleX2": get_image_path("zone/sale_x_chess.png"),          # ... and 棋子招募's look of it
     "ZZsCoupon": get_image_path("zone/zs_coupon.png"),           # the 点券 mark on the price of a thing for sale (an offer the game puts over a page)
     "ZZsZoom50": get_image_path("zone/zs_zoom50.png"),           # 50% of the map's zoom while it is the chosen one
     "ZZsIdle": get_image_path("zone/zs_idle.png"),               # 空闲中 under a fleet in the bar on top

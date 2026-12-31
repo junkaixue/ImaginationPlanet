@@ -105,6 +105,13 @@ debugging on in the phone's 开发者选项.
 6. Commit, review, and tell the user to push; then 浮窗 → 更新 on the phone.
 
 ## Facts that cost time to find
+- 派对礼盒 (jx 2026-12-31 02:15 Beijing): a sale page that came over a dice run just after its start, with three
+  prices in 点券, a 购买 for diamonds, an X at its top right and no 点击空白处关闭. The rule for things for sale
+  (the 点券 mark on a price, then the page's blank part) did not know it: its mark is drawn at 0.9 of the
+  picture's size (0.54 at full size), and it has no words to tap. `coupon_mark` tries three sizes; a page with
+  the mark and without those words is left by its X when that has one of two known looks (`ZSaleX`,
+  `ZSaleX2`). Many pages' X buttons pass for those looks: the mark is asked first. Not seen closing on the
+  phone yet: the page had gone by the morning.
 - The new 星际探险 (the game's 8.0.0, 2026-12-30): the old map, its fortresses and its scripts' entries are gone
   from jx's list (the user: "新的星际开始，之前的删掉"; fortress_fight.py and zone_explore.py stay, the fights and
   the daily tasks are built on the latter). The map page: five fleets on top, the zone's name (彼岸争夺战场, the

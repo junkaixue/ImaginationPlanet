@@ -111,6 +111,13 @@ MAINT_TH = 0.9              # the server's maintenance notice, its words at thei
 RELAUNCH_TIMEOUT = 600      # seconds restart_game.py is given when a run starts the game anew for that notice: more
                             # than its own limits together (the start 300, a login begun at their end 120, the dice 60)
 OFFER_TH = 0.9              # the offer page's line of words, at its place (1.0 there; 0.33 at most on other pages)
+COUPON_SIZES = (1.0, 0.9)   # the 点券 mark is drawn smaller on some pages (派对礼盒, jx 12-31: 0.86 at 0.9 of its picture,
+                            # 0.54 at 1.0; at 0.9 no other saved page scores over 0.74). Not 0.8: at that size the
+                            # small 点券 on 超级幸运星's own button passes (0.89)
+SALE_X_TH = 0.95            # the X of a thing for sale: only the two looks it was cut from (1.00; the X of many
+                            # other pages scores 0.75 to 0.86 on them, 一键合成's 0.96 on one, which is why the mark
+                            # is asked first and the X has to stand over it)
+SALE_X_OVER = 40.0          # ... px the X stands higher than the mark, at the least, and right of it
 COUPON_TH = 0.8             # the 点券 mark on a price (1.0 on 启明探索礼, 0.96 on 特惠礼包, 0.85 on 棋子招募; 0.46 at most elsewhere)
 OFFER_WHAT = "beside the 特惠礼包 offer (the blank under its prices: nothing is bought)"
 SALE_WHAT = "the blank part of a page with a thing for sale (点券 on its price; nothing is bought)"
@@ -225,6 +232,8 @@ def set_dice_mark(owed):
 
 class WorldBoss(ZoneExplore):
     faint_since = None              # (settled_faint: since when the looks show the dice button faint)
+    sale_of = sale = None           # (sale_blank: the capture it was asked of last, and its answer)
+    sale_mark = False
     down = relaunched = False       # (服务器维护中 is on the screen; the game was started anew for it: once a run)
     # what 没有任何威胁 on the boss page means for this boss
     ABSENT = "The boss is not here now (没有任何威胁): it comes 11:00-13:00 and 19:00-21:00"
@@ -707,17 +716,47 @@ class WorldBoss(ZoneExplore):
         when there is none. The user's rule (2026-12-30, after 启明探索礼's 里程5千万礼包 came up
         over the 星际探险 map in the middle of a drag: "这是一次性的，但是以后会有不同的，让脚本
         看到有点卷标识的就点空白处"): such a thing is known by the 点券 mark on its price, whatever
-        it is called, and left by a tap on the blank part of the page; its price is never
-        tapped. The blank part is where its 点击空白处关闭 stands when it shows that (those words
+        it is called (at any of the sizes the mark is drawn in), and left by a tap on the
+        blank part of the page, or by its X where it has no blank part that says so; its price
+        is never tapped. The blank part is where its 点击空白处关闭 stands when it shows that (those words
         are written on it: under 启明探索礼, under 探索手册, whose 补给礼包 has such prices), else
         at `default` (None: only a page that says so itself counts; the fights' own 购买确认
         carries the mark too, and is the fights' to close)."""
-        if get_center_with_path(single_find_map["ZZsCoupon"], gs, COUPON_TH) is None:
+        if self.sale_of is gs:
+            return self.sale if self.sale is not None or default is None or not self.sale_mark else Point(*default)
+        mark = self.coupon_mark(gs)
+        self.sale_of, self.sale, self.sale_mark = gs, None, mark is not None
+        if mark is None:
             return None
         hint = get_center_with_path(single_find_map["ZCloseHint"], gs, MATCH_TH)
-        if hint is None:
-            return None if default is None else Point(*default)
-        return Point(hint.x, hint.y)
+        if hint is not None:
+            self.sale = Point(hint.x, hint.y)
+            return self.sale
+        # no such words on it (派对礼盒, jx 2026-12-31 02:15: it came over a dice run that had just been started,
+        # no way home knew it, "Could not get back to the main page"): its X, when it has one of a look that is
+        # known. The fights' 购买确认 has neither words nor an X, and stays the fights' to close
+        # (its own X: over the price and right of it, as a popup's X is; an X of the page under the popup, which
+        # a picture finds through the dimming, is not that)
+        for key in ("ZSaleX", "ZSaleX2"):
+            x = get_center_with_path(single_find_map[key], gs, SALE_X_TH)
+            if x is not None and x.y <= mark.y - SALE_X_OVER and x.x > mark.x:
+                self.sale = Point(x.x, x.y)
+                return self.sale
+        return None if default is None else Point(*default)
+
+    def coupon_mark(self, gs):
+        """Where the 点券 mark of a price is on the capture, at one of the sizes it is drawn in;
+        None without one."""
+        c = get_center_with_path(single_find_map["ZZsCoupon"], gs, COUPON_TH)
+        if c is not None:
+            return c
+        picture = fixed_places.picture(single_find_map["ZZsCoupon"])
+        for size in COUPON_SIZES[1:]:
+            small = cv2.resize(picture, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+            _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(gs, small, cv2.TM_CCOEFF_NORMED))
+            if score >= COUPON_TH:
+                return Point((x + small.shape[1] / 2) / self.sft, (y + small.shape[0] / 2) / self.sft)
+        return None
 
     def board_event_on(self, gs):
         dice = Point(*WB["dice"])
@@ -786,7 +825,10 @@ class WorldBoss(ZoneExplore):
                     self.game_seen = self.game_kind = None
                 return None
             kind, (taps, what) = "event", event
-        offer = kind == "event" and what is OFFER_WHAT
+        # (the day's offer, and any other thing for sale that the game puts over a page: pages of their own,
+        # not the board's; they are left also by a run that starts on one, and over a visit's board, where a
+        # tap on their blank part or their X ends nothing of the visit)
+        offer = kind == "event" and (what is OFFER_WHAT or what is SALE_WHAT)
         if self.ground == "visit" and not offer:
             return "visit"
         if kind == "event" and self.ground != "main" and not offer:
@@ -803,7 +845,10 @@ class WorldBoss(ZoneExplore):
         c = taps[self.game_taps % len(taps)]
         self.game_taps += 1
         self.click(c.x, c.y, 2.0, what, force=True)
-        if offer:
+        if offer and what is SALE_WHAT:
+            if self.ground in (None, "main"):
+                self.owe_dice()             # (over the main page it came over a dice run, and stopped it: jx 12-31)
+        elif offer:
             # (it comes over a dice run and stops it: the run is the user's to have again when this run's
             # work is done, also when it was stopped before this run began; and the day's one is done with)
             self.owe_dice()
