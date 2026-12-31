@@ -46,7 +46,9 @@ daily 军需), then 200, 400, 700, 1200, 2000.
 | small crystals, crossed swords | 基础星河矿脉-1级星核 | a 固定矿, see below | |
 | orange crystals, a player's face | 被召唤的16级资源矿-鱼罐头 | 15 seats, a player's | no points |
 | ice block, some five cells wide | no popup | | |
-| purple castle | 归帆（本军） | the army's 据点 | not read |
+| purple castle | 归帆（本军） | the army's 据点, at x7080,y8576, four cells wide | see "Our army's base" below |
+| teal castle | 逐光（敌军） | another army's 据点, at about x7080,y8550 | not read |
+| orange castle | 铸星（敌军） | another army's 据点, at about x7061,y8569 | not read |
 
 The points for the ships are the rule's (4. above); only the mine's guard was fought. The
 user's order for mines: 星核 first, then 骰子, the others are not worth a fleet (2026-12-31).
@@ -115,10 +117,55 @@ counted for each fleet as the rule says, is to be read from 记录 after the min
 - 彼岸星河: 彼岸01区 to 06区 (进入等级 1171, 1231, 1291, 1351, 1411, 1471) around the
   battlefield; the galaxy's level is 1530, jx is 1475: 收益 100%.
 
-Not found yet: where a 船坞工坊 is and what it takes; 骰子 mines; what 大型 and 稀有 散落物资 look
-like; the pink group's rewards; what 星港情报站's 委托 give.
+Not found yet: where a 船坞工坊 is and what it takes (none stands on the open battlefield: the
+whole map was walked on 12-31); 骰子 mines; what 大型 and 稀有 散落物资 look like; the pink
+group's rewards. 星港情报站's 委托 are exchanges with the armies (seen 12-31 on the user's own
+taps: 1级星核 x71 for 星际探测能量 x105 and 星港合金 x53, 15 hours by a 运输船, two at a time;
+1级星核 x178 for 赤曜储匣 x4; 1级星核 x122 for 中级星环 x1).
 
 The pictures of these pages are on jx in `/ip/keep_star` (full size, 29 files).
+
+## Our army's base (据点, 归帆 on jx; read 12-31 15:05-15:31 Beijing)
+
+The rule's text (the page's ?): each of the three armies (逐光, 铸星, 归帆) has one base in a galaxy's
+battlefield. With a fleet of ours in our own army's base its 指挥所, 商店, 资源库, 军事基地 and
+委托站 can be used: without one the page opens (查看) and the buildings take no tap. A fleet sent
+there costs one 星际指令, took 3 minutes from jx's base, shows 据点中 in the bar on top and stays
+until 返航 (free). The base: 等级 1530, 能源 150万 (15万 a day by itself; spent on the shop's
+restocking, 7500 each, on guards, mercenaries and repairs).
+
+- 指挥所, 每日报到: once a day, 幻想币 x160 and 星港券 x480 (taken on 12-31: 幻想币 1648 -> 1808,
+  星港券 667 -> 1147). The daily routine's last step does it (`step_starbase`). Below it 据点事件
+  (who reported, who handed in what) and 星门争夺战 (opens 1月8日 12:00; 逐光 0, 铸星 0, 归帆 0).
+- 商店 (据点商店, for 星港券; 物资等级 21, restocked every some hours): 2级星核 x20 for 300 (个人限购 8),
+  大型舰队加速器 x1 for 120 (10), 星轨矩阵 x10 for 250 (13) (these three 限时, until 1月6日 12:00),
+  钻石 x100 for 500 (9), 骰子 x80 for 400 (9), 豪华经验果 x1 for 150 (21), 鱼罐头 x20 for 200 (8),
+  1级星核 x100 for 300 (9), 幻想币 x100 for 800 (3). Nothing was bought; what to buy is the user's.
+- 委托站 (every day at 0:00, three a day): 搜集散落物资 (3 次) -> 星港券 x170, 清剿掠星队 (3 只) ->
+  星港券 x170, 探访失联移民船 (2 次) -> 星港券 x360; each is handed in at the base again (据点能源 +500).
+  None was taken.
+- 资源库: 星港合金 -> 0.92 星港券 and 10 能源 a piece, 远征军章 -> 36.97 and 400, 逐光遗徽 and 铸星遗徽
+  -> 11.09 and 120; 2500 星港券 a day at the most. Nothing was handed in (星港合金 is also what the
+  own base's upgrade takes).
+- 军事基地: the base's guards (归帆守卫 lv.1535 x100, lv.1545 x50, lv.1570 x30), and fleets for hire,
+  24 hours each, three at a time (我的雇佣 0/3): 归帆雇佣军 (等级 1387, 472.00万) 1120 星港券, 高级
+  (1458, 527.68万) 1440, 精英 (1529, 596.67万) 2100, 王牌 (1557, 635.92万) 3600. A hired fleet sails
+  in this galaxy only, fights 普通 and 精英 fleets, the other bases' guards and devices and their
+  hired fleets, not players nor bosses; it is faster and takes no accelerator. Its copy sails,
+  the fleet itself stays in the base's 停机区 and can be attacked there.
+
+So 星港券 is a second currency of this map: 480 a day for the 报到, up to 700 for the three
+commissions, up to 2500 for materials; it buys 星核, 骰子, 幻想币, accelerators and three more
+fleets for a day.
+
+## The battlefield is open (12-31)
+
+探索度 100.00% at 16:00 Beijing. The last two cells under fog, x7080,y8554 and x7081,y8554, lay
+right under 逐光's base: the two blocks they belong to had been opened from a cell beside their
+middle, which the base covers. They were found by walking the whole map (15 views pasted by the
+view's origin into one picture, the page's banner and chat line left out) and looking for the
+fog's colour cell by cell. The page hides the map's first rows in its middle: the chat line
+over row 0, the banner of a tracked task over rows 1 and 2.
 
 ## Fixed places of the map page used for this
 

@@ -186,19 +186,19 @@ SM = {
     "book_tabs": ((137.0, "手册任务"), (360.0, "补给礼包")), "book_tab_y": 208.0,   # ... the tabs with things to claim ...
     "book_list": (330.0, 240.0, 430.0, 730.0),  # ... where a 领取 may stand in them: x1, y1, x2, y2 ...
     "book_hint": (248.0, 810.0),        # ... and its 点击空白处关闭
-    "buy_ask": (244.0, 410.0),          # 是否花费150幻想币购买星际指令×5? (where its picture is) ...
-    "buy_ok": (353.0, 551.0), "buy_cancel": (143.0, 551.0),     # ... and that prompt's 确定 and 取消
+    "buy_ask": DT["zs_buy_ask"],        # 是否花费150幻想币购买星际指令×5? (where its picture is) ...
+    "buy_ok": (353.0, 551.0), "buy_cancel": DT["zs_buy_cancel"],        # ... and that prompt's 确定 and 取消
     "dice_count": (215.0, 810.0, 310.0, 828.0), # the main page: the count of dice under the dice button ("3/1678") ...
     "dice_mult": (194.0, 638.0, 223.0, 659.0),  # ... and the multiplier that is set, over 倍数 (read only: never tapped)
     "zoom50": (170.0, 740.0),           # the zoom's 50% (its picture while it is the chosen one; where it is tapped)
     "overview": (460.0, 733.0),         # the round button at the bottom right: the galaxy's zones
-    "fleets_x": (143.0, 201.0, 259.0, 317.0, 375.0), "fleet_y": 69.5,   # 空闲中 under each fleet of the bar on top
+    "fleets_x": DT["zs_fleets_x"], "fleet_y": DT["zs_fleet_y"],         # 空闲中 under each fleet of the bar on top
     "explore": (83.5, -0.5),            # a cell's 探索, from the cell's middle
     "coords": (-152.0, -30.0, 8.0, 28.0),       # the line of a cell's coordinates, from the cell's middle: x1, x2, y1, y2
-    "list_title": (245.0, 122.5),       # 派遣舰队 (where its picture is)
-    "card_energy": (76.0, 235.5), "card_dy": 124.2,     # 能量 of the first fleet's card, and the cards' distance
+    "list_title": DT["zs_list_title"],  # 派遣舰队 (where its picture is)
+    "card_energy": (76.0, 235.5), "card_dy": DT["zs_card_dy"],  # 能量 of the first fleet's card, and the cards' distance
     "card": (230.0, 235.5),             # the first card's middle (where it is tapped)
-    "list_close": (440.0, 100.0),       # above the list: closes it, no fleet is sent
+    "list_close": DT["zs_list_close"],  # above the list: closes it, no fleet is sent
     "drag_from": (245.0, 420.0),        # a drag of the map begins here (fog or open cells: no button)
 }
 

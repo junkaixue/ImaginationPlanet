@@ -452,9 +452,10 @@ debugging on in the phone's 开发者选项.
   0:00 Beijing time before the day's things show (the user's word): 重启游戏 (restart_game.py)
   is a task of its own for that, not a part of this script. The draws come first (the user's
   order, "两种抽奖转盘先做": star, the two wheels of 超级幸运星, then box and gacha):
-  twenty-five steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
+  twenty-six steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
   challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
-  chat,fuel,stone,starshop`; the last one, 星际商店, buys out the first two rows of the new 星际探险's
+  chat,fuel,stone,starshop,starbase`; the last one, 据点报到 (`step_starbase`), sends an idle fleet into our
+  army's base, makes the day's 报到 in its 指挥所 and sends the fleet home, see below; 星际商店 before it buys out the first two rows of the new 星际探险's
   shop (2260 diamonds a day; six tiles at fixed places, 最大 seen grey before 购买); 猫神符石 before it taps every button at its fixed place and uses the
   capture only to tell the page and the tap's effect (`at_place`, `tap_to`: the user's rule of
   2026-12-29 for buttons that never move, to be followed in new code and where old code is
@@ -902,6 +903,30 @@ debugging on in the phone's 开发者选项.
   look, only once the main page was seen (`ground`), 替换 only from 0.9 with 星际玩法 under it
   (生命树's yellow button scores 0.73 on its picture). None of them was seen on the phone yet. Look there first when the way to the main page fails on a
   page nobody knows (`kept_*_wb_not_main.png`).
+- The banner of a tracked task (任务榜: 使用星际指令31次 with its count) is drawn by the map page over the
+  map, under the chat line, about (138-358, 162-205) and see-through; a tap there is the banner's. The
+  map's first rows cannot come lower (its top line stays at y 141.5 at 50%), so rows 1 and 2 lie under it
+  in the page's middle: 彼岸06区's first row of blocks gave no 探索, block after block (jx, 2026-12-31).
+  star_map tells the banner by the two bright purple lines of its outline (y 162 and 205: 119 of red over
+  green whatever lies under it, 1 without it), taps and reads no cell under it, takes the first rows'
+  cells left of it (x 112, `aim`), and puts off a block that stays under it wherever the map can go (the
+  last three of 06's first row; log: "lies under the banner of the task that is tracked"). 彼岸06区: 45 x
+  40 cells from (7001, 8645), jx's base at cell 17,13 (`--base`, in jx's list of scripts: the nearest
+  blocks first). Its first real round sent five fleets (16:26 Beijing); the banner's handling had not
+  run on the phone when this was written: watch its first visit for the first row's cells.
+- Our army's base (据点, the new 星际探险; jx's army is 归帆, its base at x7080,y8576 of 彼岸争夺战场, four
+  cells wide): its buildings (商店, 委托站, 指挥所, 资源库, 军事基地) take a tap only while a fleet of ours is
+  inside (查看 without one shows the page, and the taps do nothing). The way in at fixed places: the army's
+  button at the map page's left side (38, 205) -> 前往据点 (407, 298), which closes that page and brings the
+  base to the map's middle -> the base (248, 436) -> its popup's 查看 (424.5, 426.25; 前往 under it opens the
+  list of fleets at once) -> the base's page: 派遣舰队 at its foot (248.75, 847.25), which is 返航 while a
+  fleet of ours is inside; the list's cards are 13.9 px lower than those of the map's list. A fleet sent
+  there costs one 星际指令 and took 3 minutes from jx's base; the bar on top then shows 据点中 under it
+  and it stays until 返航 -> 确认 (free). 指挥所 (265, 492 on the page as it opens) -> 报到 (351.75, 241.5):
+  幻想币 x160 and 星港券 x480 once a day, 今日已报到 in its place afterwards. `step_starbase` of the daily
+  routine does this (2026-12-31); it buys no 星际指令. Run by hand on jx once (15:22-15:31 Beijing), the
+  script itself not yet: watch its first run for the base's popup at its place (BASE_VIEW_SLACK) and
+  the wait for 据点中. What else the base holds is in cloudphone/STAR_POINTS.md.
 - The game's own dice run (自动投掷中) is started by a long press on the dice button (1.5 s;
   `AdbDevice.drag` from a point to itself) and ended by a tap on the board, on its text or on
   a button (a tap on the decoration beside the board does nothing); some moments of a throw

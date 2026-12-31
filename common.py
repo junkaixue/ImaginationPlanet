@@ -572,6 +572,19 @@ single_find_map = {
     "ZZsItemSmall": get_image_path("zone/zs_item_small.png"),    # 小型舰队加速器x1
     "ZZsItemMedium": get_image_path("zone/zs_item_medium.png"),  # 中型舰队加速器x1
     "ZZsItemLarge": get_image_path("zone/zs_item_large.png"),    # 大型舰队加速器x1
+    # (our army's base, 据点: the day's 报到 in its 指挥所. The army's own name, 归帆 on jx, is in none of them)
+    "ZZsArmyGo": get_image_path("zone/zs_army_go.png"),          # 前往据点, the button on our army's page (the map page's left side)
+    "ZZsBaseView": get_image_path("zone/zs_base_view.png"),      # 查看 of the popup of the base on the map
+    "ZZsBaseName": get_image_path("zone/zs_base_name.png"),      # 据点, the end of that popup's first line (the base's name)
+    "ZZsBaseTitle": get_image_path("zone/zs_base_title.png"),    # 据点, the end of the title of the base's page
+    "ZZsBaseSend": get_image_path("zone/zs_base_send.png"),      # 派遣舰队, the button at that page's foot ...
+    "ZZsBaseBack": get_image_path("zone/zs_base_back.png"),      # ... which is 返航 while a fleet of ours is inside
+    "ZZsBasePost": get_image_path("zone/zs_base_post.png"),      # 指挥所, the label of the building in the page's middle
+    "ZZsPostTitle": get_image_path("zone/zs_post_title.png"),    # 指挥所, the title of that building's page
+    "ZZsPostReport": get_image_path("zone/zs_post_report.png"),  # 报到 (每日报到)
+    "ZZsPostDone": get_image_path("zone/zs_post_done.png"),      # 今日已报到, in its place once the day's is made
+    "ZZsReturnAsk": get_image_path("zone/zs_return_ask.png"),    # 是否确认返航? (the prompt after 返航)
+    "ZZsInBase": get_image_path("zone/zs_in_base.png"),          # 据点中 under a fleet in the bar on top: it is inside a base
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board

@@ -152,7 +152,7 @@ from common import single_find_map
 import fixed_places
 from fixed_places import find_all_with_path, get_center_with_path
 from log_helper import log
-from world_boss import PAGE_WAIT
+from world_boss import PAGE_WAIT, SALE_WHAT
 from zone_explore import Point, pause, MATCH_TH, CONTINUE_TAP_DY, _code_version, PlayedElsewhere, read_bag_count
 
 # Layout in reference logical px, measured on the phone's pages (pages/daily/).
@@ -245,6 +245,35 @@ DT = {
     "zs_max": (372.0, 468.5),           # its 最大 ...
     "zs_max_half": (18.0, 9.0),         # ... and half the size of the box its colour is read in
     "zs_buy": (248.5, 514.0),           # its 购买 (the button's middle)
+    # ... the bar on top, the list of fleets and the game's prompt for 星际指令 (star_map.py's too)
+    "zs_fleets_x": (143.0, 201.0, 259.0, 317.0, 375.0), "zs_fleet_y": 69.5,     # 空闲中 under each fleet of the bar on top
+    "zs_in_base_dx": -3.5,              # 据点中.. there: its picture (cut without the dots) lies this far left of 空闲中's
+    "zs_list_title": (245.0, 122.5),    # 派遣舰队 (where its picture is)
+    "zs_list_close": (440.0, 100.0),    # above the list: closes it, no fleet is sent
+    "zs_card_dy": 124.2,                # the distance of two fleets' cards in it
+    "zs_buy_ask": (244.0, 410.0),       # 是否花费150幻想币购买星际指令×5? (where its picture is) ...
+    "zs_buy_cancel": (143.0, 551.0),    # ... and that prompt's 取消
+    # ... our army's base (据点): the day's 报到. All fixed: 前往据点 brings the base to the map's middle
+    "zs_army": (38.0, 205.0),           # our army at the map page's left side (归帆远征军 on jx; where it is tapped)
+    "zs_army_go": (407.0, 298.0),       # 前往据点 on its page (where its picture is, and where it is tapped)
+    "zs_army_blank": (248.0, 818.0),    # that page's 点击空白处关闭
+    "zs_base": (248.0, 436.0),          # the base on the map after 前往据点 (the map's middle; where it is tapped)
+    "zs_base_view": (424.5, 426.25),    # 查看 of the base's popup (where its picture is, and where it is tapped) ...
+    "zs_base_name": (-313.5, -13.75),   # ... and 据点, the end of the popup's first line, from 查看
+    "zs_base_title": (270.75, 67.25),   # 据点, the end of the title of the base's page (where its picture is)
+    "zs_base_button": (248.75, 847.25), # the button at that page's foot: 派遣舰队, or 返航 with a fleet of ours inside
+    "zs_base_left": (35.0, 845.0),      # its "<"
+    "zs_base_post": (263.5, 518.0),     # 指挥所, the label of the building in the page's middle (where its picture is) ...
+    "zs_post_tap": (265.0, 492.0),      # ... and the building over it (where it is tapped)
+    "zs_base_energy": (76.0, 249.4),    # 能量 of the first fleet's card in the list the base's page opens (a line under
+                                        # the title, 前往归帆据点: its cards are 13.9 px lower than those of the map's list) ...
+    "zs_base_card_x": 230.0,            # ... and where a card is tapped
+    "zs_post_title": (248.5, 106.5),    # 指挥所, the title of the building's page (where its picture is)
+    "zs_post_report": (351.75, 241.5),  # 报到 of 每日报到 (where its picture is, and where it is tapped)
+    "zs_post_done": (350.75, 235.25),   # 今日已报到, which stands there once the day's is made
+    "zs_post_blank": (248.0, 857.0),    # that page's 点击空白处关闭
+    "zs_return_ask": (243.75, 427.0),   # 是否确认返航? (where its picture is) ...
+    "zs_return_ok": (339.0, 529.0), "zs_return_cancel": (157.0, 529.0),     # ... and that prompt's 确认 and 取消
     # 猫神符石: fixed places, all of them (the user's rule: nothing there moves)
     "stone_icon": (154.0, 142.0),       # the main page's top row: 猫神符石 ...
     "stone_label": (154.0, 168.5),      # ... and its label (where its picture is: a gift banner over the row hides it)
@@ -412,6 +441,17 @@ ZS_MAX_PURPLE = 40          # 最大 of the shop's 购买确认 can still be rai
 ZS_BAR_OPEN = 200           # the blue of a tile's price bar while the tile can be bought (255; 125 once it is bought out)
 ZS_TILES = ("ZZsItemFree", "ZZsItemCoin50", "ZZsItemCoin100", "ZZsItemSmall", "ZZsItemMedium", "ZZsItemLarge")  # row by row
 ZS_WAIT = 6.0               # seconds 购买确认, or the gift of a purchase, is given to come
+BASE_VIEW_SLACK = 14.0      # px 查看 of the base's popup may lie from its place (the popup is drawn from the base, which
+                            # 前往据点 brings to the map's middle to a few px)
+BASE_SETTLE = 1.5           # seconds the map is given to come to rest with the base in its middle
+BASE_IDLE_WAIT = 15 * 60    # seconds the step waits on the map page for a fleet to come home when none is idle
+BASE_FLIGHT = 20 * 60       # seconds a fleet sent to the base is given to get in (jx, from its base in the same zone:
+                            # 预计3分钟后到达 to 4; from another zone it is further). One that takes longer stays in
+                            # the base, 据点中, until the next run, which goes on from there
+BASE_POLL = 10              # seconds between two looks at the fleets while the step waits for one
+BASE_NOTE_AGE = 2 * 86400   # seconds the note of a fleet sent into the base is kept (it is gone with the fleet's 返航)
+BASE_AWAY = ((190.0, 600.0), (300.0, 600.0), (190.0, 280.0), (300.0, 280.0))    # where the map is tapped, one after the
+                            # other, to close the popup of a thing that is not our base: away from the map's middle
 STONE_GONE_LOOKS = 2        # looks in a row that show the level list closed after the tap on its line (the user: "判断2-3次")
 STONE_LIST_SETTLE = 0.5     # seconds an open list is left alone before its line is tapped (it comes in with a move)
 STONE_LIST_WAIT = 3.0       # seconds the level list is given to open after a tap on its head, and to close on a choice
@@ -436,7 +476,8 @@ ELSEWHERE_MAX = 3           # times a run logs in again after 账号在其他设
 # (the draws first, the user's order, "两种抽奖转盘先做": 超级幸运星's two wheels, then 抽奖's two machines,
 # then the rest as it was)
 STEPS = ("star", "box", "gacha", "tv", "sign", "gift", "rank", "challenge", "mine", "zone", "arena", "medal", "shop",
-         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel", "stone", "starshop")
+         "welfare", "circle", "factory", "cat", "tree", "visit", "produce", "friend", "chat", "fuel", "stone", "starshop",
+         "starbase")
 # the arena's shop (商城): its tabs in the order they are gone through, each with its tiles: (the section's
 # header, row, column, the picture on the tile's bar, what it is, the price for one piece on 购买确认's
 # button (None: 免费, no dialog), whether 最大 is bought). The user's list; the places are theirs too.
@@ -485,13 +526,18 @@ def fixed_picture(key):
 
 def load_state(path=STATE_FILE):
     """{"day", "done": {step: True}, "arena_fights": n} of today; an empty one for a new day or
-    a file that cannot be read."""
+    a file that cannot be read. "base_sent", [when, fleet], is kept over the day's turn: a fleet
+    that step_starbase sent into our army's base and has not sent home yet."""
     fresh = {"day": game_day(), "done": {}, "arena_fights": 0}
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
+        note = state.get("base_sent") if isinstance(state, dict) else None
+        if (isinstance(note, list) and len(note) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in note)
+                and 0 <= time.time() - note[0] < BASE_NOTE_AGE):
+            fresh["base_sent"] = note
         if isinstance(state, dict) and state.get("day") == fresh["day"] and isinstance(state.get("done"), dict):
-            return {"day": state["day"], "done": state["done"], "arena_fights": int(state.get("arena_fights", 0))}
+            return dict(fresh, done=state["done"], arena_fights=int(state.get("arena_fights", 0)))
     except (OSError, ValueError, TypeError):
         pass
     return fresh
@@ -771,6 +817,8 @@ class DailyTasks(ArenaFight):
             return True
         if self.zs_buying(gs) or self.zs_shop(gs):
             self.click(*DT["zs_shop_blank"], 1.5, "below 星际商店 (closes what is open there; nothing is bought)", force=True)
+            return True
+        if self.zs_base_way(gs):
             return True
         if self.zs_map(gs):
             self.click(*DT["zs_back"], 2.0, "< (星际探险)", force=True)
@@ -4339,6 +4387,347 @@ class DailyTasks(ArenaFight):
             else:
                 pause(1.0)
         return self.zs_shop(self.look()[1])
+
+    # ------------------------------------------------------------------ 星际探险: our army's base (据点)
+    def zs_top(self, key, gs, place, slack=FIXED_SLACK):
+        """The picture `key` at its fixed place and as bright as it was cut: the top thing of the
+        page, not one under a popup (a picture is found through any dimming)."""
+        c = self.at_place(key, gs, place, slack=slack)
+        return c is not None and self.brightness(key, gs, c) >= BRIGHT
+
+    def zs_offer(self, gs):
+        """Where a tap closes a thing for sale that the game put over a page of 星际探险 by itself
+        (the bar's 商店 at its place, dimmed; known by the 点券 mark on its price and its own
+        点击空白处关闭: WorldBoss.sale_blank, StarMap.offer), or None."""
+        if self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is None or self.zs_map(gs):
+            return None
+        return self.sale_blank(gs, None)
+
+    def zs_plain_map(self):
+        """The plain map page of 星际探险, such a thing for sale closed first. True on it."""
+        for _ in range(4):
+            gs = self.look()[1]
+            if self.zs_map(gs):
+                return True
+            at = self.zs_offer(gs)
+            if at is None:
+                pause(1.0)
+            else:
+                self.click(at.x, at.y, 1.5, SALE_WHAT, force=True)
+        return self.zs_map(self.look()[1])
+
+    def zs_fleets(self, key, gs):
+        """The fleets (0 to 4) with the status `key` under them in the bar on top of the map page:
+        "ZZsIdle" (空闲中) or "ZZsInBase" (据点中: inside a base)."""
+        dx = DT["zs_in_base_dx"] if key == "ZZsInBase" else 0.0
+        return [n for n, x in enumerate(DT["zs_fleets_x"]) if self.at_place(key, gs, (x + dx, DT["zs_fleet_y"])) is not None]
+
+    def zs_army(self, gs):
+        """Our army's page (归帆远征军 on jx): its 前往据点 at its place."""
+        return self.zs_top("ZZsArmyGo", gs, DT["zs_army_go"])
+
+    def zs_base_popup(self, gs):
+        """Where 查看 of the popup of our army's base is: at its place in the map's middle, with
+        the base's name (…据点) at the end of the popup's first line, left of it. None for
+        another thing's popup, or none."""
+        c = self.at_place("ZZsBaseView", gs, DT["zs_base_view"], slack=BASE_VIEW_SLACK)
+        if c is None or self.brightness("ZZsBaseView", gs, c) < BRIGHT:
+            return None
+        dx, dy = DT["zs_base_name"]
+        return c if self.at_place("ZZsBaseName", gs, (c.x + dx, c.y + dy)) is not None else None
+
+    def zs_base(self, gs):
+        """The page of our army's base with nothing on it: its title at its place, as bright as
+        its picture."""
+        return self.zs_top("ZZsBaseTitle", gs, DT["zs_base_title"])
+
+    def zs_base_foot(self, key, gs):
+        """The button at the foot of the base's page is `key`: "ZZsBaseSend" (派遣舰队: no fleet of
+        ours is inside) or "ZZsBaseBack" (返航: one is)."""
+        return self.zs_base(gs) and self.zs_top(key, gs, DT["zs_base_button"])
+
+    def zs_base_list(self, gs):
+        """派遣舰队, the list of fleets, as the top thing of the page."""
+        return self.zs_top("ZZsListTitle", gs, DT["zs_list_title"])
+
+    def zs_base_fleets(self, gs):
+        """The fleets (0 to 4) that can be sent from the list the base's page opens: those whose
+        card has its 能量 line (a fleet that is under way has none)."""
+        x, y = DT["zs_base_energy"]
+        return [n for n in range(5) if self.at_place("ZZsCardEnergy", gs, (x, y + n * DT["zs_card_dy"])) is not None]
+
+    def zs_post(self, gs):
+        """指挥所's page as the top thing: its title at its place, as bright as its picture."""
+        return self.zs_top("ZZsPostTitle", gs, DT["zs_post_title"])
+
+    def zs_return_ask(self, gs):
+        """是否确认返航?, the prompt after 返航."""
+        return self.zs_top("ZZsReturnAsk", gs, DT["zs_return_ask"])
+
+    def zs_base_way(self, gs):
+        """(the way home) One tap that leaves a page of the way to our army's base: the prompt of
+        返航 by its 取消 (the fleet stays where it is), 指挥所 and the army's page by their
+        点击空白处关闭, the list of fleets by a tap above it, the game's prompt to buy 星际指令 by
+        its 取消, the base's page by its "<"; the base's popup on the map by its 查看, whose page
+        is left by "<" then (the popup has no blank part at a fixed place: under it is the map
+        with its things). False when the page is none of them."""
+        if self.zs_return_ask(gs):
+            self.click(*DT["zs_return_cancel"], 1.5, "取消 (是否确认返航?: the fleet stays)", force=True)
+        elif self.zs_post(gs):
+            self.click(*DT["zs_post_blank"], 1.5, "点击空白处关闭 (指挥所)", force=True)
+        elif self.zs_army(gs):
+            self.click(*DT["zs_army_blank"], 1.5, "点击空白处关闭 (our army's page)", force=True)
+        elif self.at_place("ZZsBuyAsk", gs, DT["zs_buy_ask"]) is not None:
+            self.click(*DT["zs_buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought)", force=True)
+        elif self.zs_base_list(gs):
+            self.click(*DT["zs_list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
+        elif self.zs_base(gs):
+            self.click(*DT["zs_base_left"], 2.0, "< (our army's base)", force=True)
+        elif self.zs_base_popup(gs) is not None:
+            c = self.zs_base_popup(gs)
+            self.click(c.x, c.y, 2.0, "查看 (the base's popup: its page is left by <)", force=True)
+        else:
+            return False
+        return True
+
+    def zs_to_base(self):
+        """From the plain map page of 星际探险 to the page of our army's base: our army's button at
+        the map's left side, 前往据点 on its page, which closes it and brings the base to the
+        map's middle, the base there, and 查看 of its popup. Fixed places all of them; the
+        captures tell each page, and that the popup in the map's middle is the base's own
+        before its 查看 is tapped. True on the base's page."""
+        if not self.tap_to(DT["zs_army"], "our army (星际探险, left side)", self.zs_army, frm=self.zs_map):
+            log("Our army's page did not open (星际探险, the button at the map's left side)")
+            return False
+        if not self.tap_to(DT["zs_army_go"], "前往据点", self.zs_map, frm=self.zs_army):
+            log("前往据点 did not bring the map back")
+            return False
+        pause(BASE_SETTLE)
+        popup = lambda gs: self.zs_base_popup(gs) is not None
+        if not self.tap_to(DT["zs_base"], "our army's base (the map's middle)", popup, frm=self.zs_map, taps=2):
+            log("The popup of our army's base did not open in the map's middle")
+            self.save_debug("zs_odd")
+            self.zs_shake_off()
+            return False
+        c = self.zs_base_popup(self.look()[1])
+        if c is None or not self.tap_to((c.x, c.y), "查看 (our army's base)", self.zs_base, frm=popup, wait=PAGE_WAIT):
+            log("The page of our army's base did not open after 查看")
+            return False
+        return True
+
+    def zs_shake_off(self):
+        """After the tap on the map's middle brought something that is not our base's popup (a
+        fleet or another thing lay there): the map is tapped away from the middle, at BASE_AWAY's
+        places one after the other, until its page is plain again. A tap on an empty cell closes
+        a thing's popup; one that falls on another thing opens that thing's, and the next place
+        is tried. Nothing is tapped on a page that is not the map's (its bar's 商店 at its
+        place), nor on a thing for sale, which is closed by its own blank part. Without this the
+        way home had no tap for such a popup: the routine ended off the main page, the dice run
+        not started again."""
+        for spot in BASE_AWAY:
+            gs = self.look()[1]
+            if self.zs_map(gs) or self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is None or self.zs_base_popup(gs) is not None:
+                break
+            at = self.zs_offer(gs)
+            if at is not None:
+                self.click(at.x, at.y, 1.5, SALE_WHAT, force=True)
+            else:
+                self.click(spot[0], spot[1], 1.5, "the map, away from its middle (closes a thing's popup)", force=True)
+        return self.zs_map(self.look()[1])
+
+    def zs_send_base(self):
+        """派遣舰队 of the base's page and the card of an idle fleet: the last of the idle ones (on
+        jx the fleets are listed strongest first, and the strong ones are for what takes
+        strength; this way takes none). The fleet's number once it is under way: the list and
+        the base's page close by themselves then, and the map is back. None when no fleet went:
+        none is idle, a dry run, the game asks to buy 星际指令 (取消: none is bought for this), or
+        the card's taps brought nothing; the list is closed again where it stays."""
+        send = lambda gs: self.zs_base_foot("ZZsBaseSend", gs)
+        if not self.tap_to(DT["zs_base_button"], "派遣舰队 (our army's base)", self.zs_base_list, frm=send):
+            log("派遣舰队 did not open from the base's page")
+            return None
+        idle = self.zs_base_fleets(self.look()[1])
+        if not idle or self.dry_run:
+            log(f"[DRY] fleet {idle[-1] + 1} would be sent to our army's base" if idle else
+                "No fleet is idle in 派遣舰队: none is sent to our army's base")
+            self.click(*DT["zs_list_close"], 1.5, "above 派遣舰队 (closes it; no fleet is sent)", force=True)
+            return None
+        n = idle[-1]
+        spot = (DT["zs_base_card_x"], DT["zs_base_energy"][1] + n * DT["zs_card_dy"])
+        asked = lambda gs: self.at_place("ZZsBuyAsk", gs, DT["zs_buy_ask"]) is not None
+        # (the fleet is under way: the map page is back, plain or under a thing for sale the game put over it.
+        # A tap that was not taken leaves the list with the fleet's card as it was, and only then it is repeated)
+        went = lambda gs: self.zs_map(gs) or self.zs_offer(gs) is not None
+        waiting = lambda gs: self.zs_base_list(gs) and n in self.zs_base_fleets(gs)
+        self.tap_to(spot, f"fleet {n + 1} (to our army's base)", lambda gs: went(gs) or asked(gs), frm=waiting)
+        gs = self.look()[1]
+        if asked(gs):
+            log("No 星际指令 is left for the way to our army's base, and none is bought for it: 取消; a later run makes it")
+            self.click(*DT["zs_buy_cancel"], 1.5, "取消 (the prompt to buy 星际指令: nothing is bought)", force=True)
+            return None
+        if went(gs) and self.zs_plain_map():
+            return n
+        log(f"Fleet {n + 1} is not seen under way to our army's base after its card was tapped")
+        self.save_debug("zs_odd")
+        return None
+
+    def zs_wait_fleet(self, key, seconds):
+        """On the map page: a look at the bar on top every BASE_POLL seconds until a fleet shows
+        the status `key`, for `seconds` at most. True once one does; False when the time is up
+        or on a stop. Nothing is tapped (a thing the game puts over the map meanwhile dims the
+        bar, and its words are read through that)."""
+        end = time.monotonic() + seconds
+        while True:
+            if self.zs_fleets(key, self.look()[1]):
+                return True
+            if time.monotonic() >= end or not self.nap(BASE_POLL):
+                return False
+
+    def base_note(self, note):
+        """The note of a fleet this script sent into our army's base, [when, fleet], or None once
+        it is sent home: kept in the day's state (load_state carries it over the day's turn).
+        Only a fleet with this note is sent home; one the user put there stays."""
+        self.today()
+        if note is None:
+            self.state.pop("base_sent", None)
+        else:
+            self.state["base_sent"] = note
+        save_state(self.state)
+
+    def zs_report(self, day):
+        """On the base's page with a fleet of ours inside: 指挥所, the building in the page's
+        middle (tapped where it stands, with its label at its place: the page as it opens, not
+        scrolled), and 报到 of 每日报到 on its page. True once 今日已报到 stands there, by this run
+        or from before it, and the day's record says so then. 指挥所 is closed again."""
+        post = lambda gs: self.zs_base(gs) and self.at_place("ZZsBasePost", gs, DT["zs_base_post"]) is not None
+        if not self.tap_to(DT["zs_post_tap"], "指挥所 (our army's base)", self.zs_post, frm=post, wait=PAGE_WAIT):
+            log("指挥所 did not open (the building in the middle of the base's page)")
+            self.save_debug("zs_odd")
+            return False
+        # (今日已报到 counts on 指挥所's plain page only: a picture is found through any dimming, and under the gift
+        # page that 报到 brings, while 恭喜获得 is still coming in, it would pass for the page with the gift closed:
+        # the day marked, 指挥所 and the fleet left as they were)
+        made = lambda gs: self.zs_post(gs) and self.at_place("ZZsPostDone", gs, DT["zs_post_done"]) is not None
+        gs = self.look()[1]
+        before = made(gs)
+        if not before and self.dry_run:
+            log("[DRY] 报到 would be tapped in 指挥所")
+        elif not before:
+            # (报到 only where it stands bright on 指挥所's plain page; its gift page, 恭喜获得, is closed again)
+            can = lambda gs: self.zs_post(gs) and self.zs_top("ZZsPostReport", gs, DT["zs_post_report"])
+            self.tap_to(DT["zs_post_report"], "报到 (指挥所, 每日报到)", lambda gs: self.zs_gift(gs) or made(gs), frm=can,
+                        wait=ZS_WAIT)
+            gs = self.wait_plain(lambda gs: self.zs_gift(gs) or made(gs), ZS_WAIT)[1]
+            if self.zs_gift(gs):
+                self.zs_close_gift()
+            gs = self.wait_plain(made, ZS_WAIT)[1]
+        ok = made(gs)
+        if ok:
+            self.mark("starbase", True, day)
+            log("Our army's base: the day's 报到 " + ("was made before this run" if before else "is made (幻想币 and 星港券)"))
+        elif not self.dry_run:
+            log("Our army's base: 今日已报到 is not seen after 报到")
+            self.save_debug("zs_odd")
+        # (one tap: with 指挥所 gone the same spot is 返航 of the base's page)
+        self.tap_to(DT["zs_post_blank"], "点击空白处关闭 (指挥所)", self.zs_base, frm=self.zs_post, taps=1)
+        return ok or self.dry_run
+
+    def zs_fleet_home(self):
+        """返航 of the base's page and 确认 of its prompt: the fleet inside flies home (no 星际指令;
+        three minutes on jx) and the map page is back. True then; a dry run leaves the fleet
+        where it is."""
+        if self.dry_run:
+            log("[DRY] 返航 would be tapped (the fleet stays in the base)")
+            return True
+        inside = lambda gs: self.zs_base_foot("ZZsBaseBack", gs)
+        if not self.tap_to(DT["zs_base_button"], "返航 (our army's base)", self.zs_return_ask, frm=inside):
+            log("返航 brought no prompt: the fleet stays in the base (the next run sends it home)")
+            self.save_debug("zs_odd")
+            return False
+        back = lambda gs: self.zs_map(gs) or self.zs_offer(gs) is not None
+        if not self.tap_to(DT["zs_return_ok"], "确认 (是否确认返航?)", back, frm=self.zs_return_ask, wait=PAGE_WAIT):
+            log("确认 of 返航 did not bring the map back")
+            self.save_debug("zs_odd")
+            return False
+        return True
+
+    def step_starbase(self):
+        """星际探险 -> our army's base (据点) -> 指挥所 -> 报到, once a day (the user, 2026-12-31:
+        "每天要做一次派一个船去基地，中间基地可以领币", "本军的", "要进去中间的建筑点进去"; jx: 幻想币
+        x160 and 星港券 x480). The base's buildings take a tap only while a fleet of ours is
+        inside, so an idle fleet is sent in (one 星际指令, three to four minutes on jx), the
+        报到 is made once the bar on top shows a fleet there (据点中), and the fleet is sent home
+        again (返航, which costs nothing): it is not left in the base, where no other task
+        could use it. With every fleet under way the step waits for one, BASE_IDLE_WAIT at
+        most (a timed slot has stopped the script that sent them: they come home).
+
+        What this script sent in is noted in the day's state ("base_sent") until it is sent
+        home: a run that was stopped while its fleet flew waits for that fleet and sends no
+        second one; a fleet it left inside is used and sent home, also on a day whose 报到 is
+        made. A fleet without that note is the user's (put there for the base's shop, its
+        commissions, its fleets for hire): the 报到 is made with it inside, and it stays.
+        Whether a fleet of ours is inside is the base's page to say (返航 at its foot, else
+        派遣舰队), whatever the bar showed. Whether the day's 报到 is made cannot be seen from
+        outside: daily_tasks.json says it for a day on which this script made or saw it; made
+        by hand, a run finds 今日已报到 after its fleet got in, and comes home. Fixed places
+        throughout; the captures tell the page before every tap."""
+        day = game_day()
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        opened = lambda gs: self.zs_map(gs) or self.zs_offer(gs) is not None
+        if not (self.tap_to(DT["zs_icon"], "星际探险", opened, frm=self.on_main, wait=PAGE_WAIT) and self.zs_plain_map()):
+            log("The map page of 星际探险 did not open")
+            self.save_debug("zs_odd")
+            return False
+        gs = self.look()[1]
+        note = self.today().get("base_sent")
+        inside = bool(self.zs_fleets("ZZsInBase", gs))
+        if self.is_done("starbase") and not (inside and note):
+            log("Our army's base: the day's 报到 is made already"
+                + (" (the fleet inside the base is not one this script sent: it stays)" if inside else ""))
+            return True
+        flying = BASE_FLIGHT - (time.time() - note[0]) if note and not inside else 0
+        if flying > 0:
+            # (an earlier run sent a fleet and was stopped before it got in: that one is waited for, no second one sent)
+            log(f"Fleet {int(note[1]) + 1} was sent to our army's base {int(time.time() - note[0]) // 60} min ago: waited for")
+            if not self.zs_wait_fleet("ZZsInBase", flying):
+                log("... it is not seen inside the base in its time: a later run goes on from there")
+                return False
+        elif not inside and not self.zs_fleets("ZZsIdle", gs):
+            log(f"No fleet is idle: the way to our army's base waits for one, {BASE_IDLE_WAIT // 60} min at most")
+            if not self.zs_wait_fleet("ZZsIdle", BASE_IDLE_WAIT):
+                log("No fleet came home: our army's base is not visited in this run")
+                return False
+        if not (self.zs_plain_map() and self.zs_to_base()):
+            self.save_debug("zs_odd")
+            return False
+        if not self.zs_base_foot("ZZsBaseBack", self.look()[1]):
+            # (派遣舰队 at the page's foot: no fleet of ours is inside, whatever the bar said)
+            fleet = self.zs_send_base()
+            if fleet is None:
+                return self.dry_run
+            self.base_note([time.time(), fleet])
+            log(f"Fleet {fleet + 1} is under way to our army's base")
+            if not self.zs_wait_fleet("ZZsInBase", BASE_FLIGHT):
+                log(f"No fleet is seen inside the base after {BASE_FLIGHT // 60} min: a later run goes on from there")
+                self.save_debug("zs_odd")
+                return False
+            if not (self.zs_plain_map() and self.zs_to_base()):
+                self.save_debug("zs_odd")
+                return False
+            if not self.zs_base_foot("ZZsBaseBack", self.look()[1]):
+                log("The base's page shows no 返航 with a fleet seen inside by the bar on top")
+                self.save_debug("zs_odd")
+                return False
+        made = self.is_done("starbase") or self.zs_report(day)
+        if not self.today().get("base_sent"):
+            log("The fleet inside our army's base is not one this script sent: it stays there (no 返航)")
+            return bool(made)
+        home = self.zs_fleet_home()
+        if home and not self.dry_run:
+            self.base_note(None)
+        return bool(made and home)
 
     def one_step(self, name):
         """The step `name`; True when it did what the day asks of it (or had nothing to do)."""
