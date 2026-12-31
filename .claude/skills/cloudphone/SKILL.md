@@ -924,6 +924,17 @@ debugging on in the phone's 开发者选项.
   never seen though the fleet went ("派遣舰队 did not open after 探索" ended the run with four fleets
   idle): `send` takes a fleet that is under way on the plain map as sent, and taps a 探索 that was not
   taken once more.
+- The day's trade in our army's base (the user, 2026-12-31: 星港合金 from opening the map becomes 星港券 at
+  资源库, and 星港券 become 幻想币 in the base's shop, 300 a day): `zs_base_trade`, made by the base visit
+  after the 报到 while the fleet is inside. 资源库 is the building at the lower left of the base's page as
+  it opens (133, 578: its upper part shows above 停机区); its first tile's 提交 -> 提交物资 -> 最大 -> 提交,
+  the dialog closing by itself with a toast (星港券 +N). A dialog that stood open for minutes takes no
+  提交 (确认内容已变化，请重新预览): close and open it again. A hand tap by `adb shell input tap` showed
+  nothing of that toast; the scripts' own tap, with screenshots at once, did. 据点商店 (133, 322): the tile
+  幻想币x100 by its name (goods change places), its price bar -> 购买确认 -> 最大 -> the price button;
+  个人已购满 on the bar afterwards. Seen on jx by hand: one piece handed in, the shop's dialog opened on
+  another item and closed (幻想币 was bought out by the user that day): the purchase itself, and what it
+  shows (a gift page is assumed), have not run yet. Only 星港合金 is handed in, only 幻想币 bought.
 - With our own base in another zone (jx: 彼岸06区 since 2026-12-31) the way to our army's base changes: 前往据点
   is on our army's page only while the map shows the battlefield (from 06's map the page has no such
   button: `zs_battlefield` opens the battlefield by the galaxy's page first), and a fleet is forty

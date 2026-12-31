@@ -284,6 +284,28 @@ DT = {
     "zs_post_report": (351.75, 241.5),  # 报到 of 每日报到 (where its picture is, and where it is tapped)
     "zs_post_done": (350.75, 235.25),   # 今日已报到, which stands there once the day's is made
     "zs_post_blank": (248.0, 857.0),    # that page's 点击空白处关闭
+    # ... what the base gives for the day, with a fleet inside: 星港合金 for 星港券 at 资源库, 幻想币 for those in its shop
+    "zs_store_tap": (133.0, 578.0),     # 资源库 on the base's page as it opens: the building at its lower left, whose upper part
+                                        # shows above 停机区 (where it is tapped)
+    "zs_store_title": (251.5, 155.25),  # 资源库 (where its picture is)
+    "zs_store_blank": (248.0, 812.0),   # its 点击空白处关闭
+    "zs_store_alloy": (158.0, 337.5),   # 星港合金, the name of its first tile (where its picture is) ...
+    "zs_store_submit": (158.5, 446.25), # ... and that tile's 提交 (where its picture is, and where it is tapped)
+    "zs_submit_title": (248.25, 289.5), # 提交物资 (where its picture is)
+    "zs_submit_max": (374.5, 426.5),    # its 最大 ...
+    "zs_submit_count": (160.0, 415.0, 305.0, 438.0),    # ... the number it sets (the box: x1, y1, x2, y2) ...
+    "zs_submit_go": (248.5, 594.5),     # ... its 提交 ...
+    "zs_submit_blank": (248.0, 653.0),  # ... and its 点击空白处关闭
+    "zs_bshop_tap": (133.0, 322.0),     # 商店 on the base's page as it opens (upper left; where it is tapped)
+    "zs_bshop_title": (248.5, 148.25),  # 据点商店 (where its picture is)
+    "zs_bshop_blank": (248.0, 822.0),   # its 点击空白处关闭
+    "zs_bshop_bar_dy": 38.25,           # a tile's price bar, under its name (where it is tapped; 个人已购满 stands there)
+    "zs_bbuy_title": (247.25, 334.25),  # 购买确认 of that shop (where its picture is)
+    "zs_bbuy_max": (374.5, 471.5),      # its 最大 ...
+    "zs_bbuy_count": (160.0, 459.0, 305.0, 482.0),      # ... the number it sets ...
+    "zs_bbuy_less": (139.0, 470.0),     # ... its "-" ...
+    "zs_bbuy_go": (248.0, 521.0),       # ... its button with the price (the purchase) ...
+    "zs_bbuy_blank": (248.0, 593.0),    # ... and its 点击空白处关闭
     "zs_return_ask": (243.75, 427.0),   # 是否确认返航? (where its picture is) ...
     "zs_return_ok": (339.0, 529.0), "zs_return_cancel": (157.0, 529.0),     # ... and that prompt's 确认 and 取消
     # 猫神符石: fixed places, all of them (the user's rule: nothing there moves)
@@ -464,6 +486,9 @@ BASE_POLL = 10              # seconds between two looks at the fleets while the 
 BASE_NOTE_AGE = 2 * 86400   # seconds the note of a fleet sent into the base is kept (it is gone with the fleet's 返航)
 BASE_WAY = 2 * 3600         # a fleet that was sent to the base this long ago and is not seen inside is not waited for any
                             # longer (forty minutes from 彼岸06区): until then no second one is sent
+COUNT_SAME = 0.5            # a dialog's number is the one it was: its box differs by less than this on average (最大 was not
+                            # taken, or one piece is the most)
+GIFT_COMES = 2.5            # seconds the gift page of a purchase is given to come in once its dialog is gone
 FLEET_POPUP_TH = 0.85       # 加速 of a flying fleet's popup counts from this score on (1.0 on its page, 0.74 at the most on others)
 FLEET_POPUP_CLEAR = 110.0   # px an empty part of the galaxy's page has to lie from that popup's buttons to be tapped
 BASE_AWAY = ((190.0, 600.0), (300.0, 600.0), (190.0, 280.0), (300.0, 280.0))    # where the map is tapped, one after the
@@ -4492,8 +4517,9 @@ class DailyTasks(ArenaFight):
 
     def zs_base_way(self, gs):
         """(the way home) One tap that leaves a page of the way to our army's base: the prompt of
-        返航 by its 取消 (the fleet stays where it is), 指挥所 and the army's page by their
-        点击空白处关闭, the list of fleets by a tap above it, the game's prompt to buy 星际指令 by
+        返航 by its 取消 (the fleet stays where it is), 指挥所, 资源库, the base's shop, their
+        dialogs and the army's page by their 点击空白处关闭 (nothing is handed in or bought on the
+        way home), the list of fleets by a tap above it, the game's prompt to buy 星际指令 by
         its 取消, the base's page by its "<"; the base's popup on the map by its 查看, whose page
         is left by "<" then (the popup has no blank part at a fixed place: under it is the map
         with its things); the popup of a fleet on the galaxy's page by a tap on an empty part
@@ -4504,6 +4530,14 @@ class DailyTasks(ArenaFight):
             return self.zs_galaxy_clear(gs)
         elif self.zs_post(gs):
             self.click(*DT["zs_post_blank"], 1.5, "点击空白处关闭 (指挥所)", force=True)
+        elif self.zs_top("ZZsSubmitTitle", gs, DT["zs_submit_title"]):
+            self.click(*DT["zs_submit_blank"], 1.5, "点击空白处关闭 (提交物资: nothing is handed in)", force=True)
+        elif self.zs_top("ZZsStoreTitle", gs, DT["zs_store_title"]):
+            self.click(*DT["zs_store_blank"], 1.5, "点击空白处关闭 (资源库)", force=True)
+        elif self.zs_top("ZZsBshopBuyTitle", gs, DT["zs_bbuy_title"]):
+            self.click(*DT["zs_bbuy_blank"], 1.5, "点击空白处关闭 (据点商店's 购买确认: nothing is bought)", force=True)
+        elif self.zs_top("ZZsBshopTitle", gs, DT["zs_bshop_title"]):
+            self.click(*DT["zs_bshop_blank"], 1.5, "点击空白处关闭 (据点商店)", force=True)
         elif self.zs_army(gs):
             self.click(*DT["zs_army_blank"], 1.5, "点击空白处关闭 (our army's page)", force=True)
         elif self.at_place("ZZsBuyAsk", gs, DT["zs_buy_ask"]) is not None:
@@ -4761,6 +4795,166 @@ class DailyTasks(ArenaFight):
         self.tap_to(DT["zs_post_blank"], "点击空白处关闭 (指挥所)", self.zs_base, frm=self.zs_post, taps=1)
         return ok or self.dry_run
 
+    def zs_most(self, max_at, box, what):
+        """最大 of a dialog with a number: tapped, and once more when the number's box is as it
+        was (the tap was not taken; where one piece is the most it changes nothing either). The
+        box is taken for what it was only once two looks agree on it: a dialog that is still
+        coming in changes it by itself, and a tap the game dropped would pass for one it took.
+        True when the number changed."""
+        x1, y1, x2, y2 = (int(round(v * self.sft)) for v in box)
+        cut = lambda: self.look()[1][y1:y2, x1:x2].astype(int)
+        same = lambda p, q: p.shape == q.shape and float(np.abs(p - q).mean()) < COUNT_SAME
+        was = cut()
+        for _ in range(6):
+            pause(0.3)
+            now = cut()
+            if same(now, was):
+                break
+            was = now
+        for _ in range(2):
+            self.click(max_at[0], max_at[1], 0.6, f"最大 ({what})", force=True)
+            if not same(cut(), was):
+                return True
+        return False
+
+    def zs_store_hand_in(self):
+        """资源库 of our army's base, with a fleet inside: 星港合金 is handed in for 星港券 (the
+        user, 2026-12-31: "开图的所得可以每天换300币，但是先得换成本队的积分 ... 在资源库可以看到";
+        that day they handed in 2500 pieces themselves). As many as the dialog's 最大 gives: what
+        is held, as far as the day still allows (2500 星港券 a day). A dialog whose numbers went
+        stale takes no 提交 (确认内容已变化，请重新预览): it is closed and opened once more; so it
+        is after a 提交 whose 最大 changed nothing (one piece went, or the day's last). Only
+        星港合金, the first tile, known by its name; 远征军章 and the other armies' 遗徽 are not
+        handed in. True when a 提交 was taken (the dialog went by itself), or in a dry run."""
+        store = lambda gs: self.zs_top("ZZsStoreTitle", gs, DT["zs_store_title"])
+        inside = lambda gs: self.zs_base_foot("ZZsBaseBack", gs)
+        if not self.tap_to(DT["zs_store_tap"], "资源库 (our army's base)", store, frm=inside, wait=PAGE_WAIT):
+            log("资源库 did not open (the building at the lower left of the base's page)")
+            self.save_debug("zs_odd")
+            return False
+        alloy = lambda gs: (store(gs) and self.at_place("ZZsStoreAlloy", gs, DT["zs_store_alloy"]) is not None
+                            and self.zs_top("ZZsStoreSubmit", gs, DT["zs_store_submit"]))
+        dialog = lambda gs: self.zs_top("ZZsSubmitTitle", gs, DT["zs_submit_title"])
+        done = False
+        for attempt in (1, 2):
+            if self.stop_requested:
+                break
+            if not self.tap_to(DT["zs_store_submit"], "提交 (星港合金, 资源库)", dialog, frm=alloy):
+                if not done:
+                    log("资源库: 提交物资 did not open for 星港合金 (none is held, or the day's 星港券 are all had)")
+                break
+            if self.dry_run:
+                log("[DRY] 最大 and 提交 would be tapped (星港合金 for 星港券)")
+                self.click(*DT["zs_submit_blank"], 1.0, "点击空白处关闭 (提交物资)", force=True)
+                done = True
+                break
+            most = self.zs_most(DT["zs_submit_max"], DT["zs_submit_count"], "提交物资")
+            if dialog(self.look()[1]):
+                self.click(*DT["zs_submit_go"], 1.0, "提交 (星港合金)", force=True)
+            took = store(self.wait_plain(store, ZS_WAIT)[1])
+            if took:
+                done = True
+                log("资源库: 星港合金 handed in for 星港券" + (" (最大)" if most else " (the number did not change under 最大: one piece, or the last of the day's)"))
+                if most:
+                    break
+                continue                    # (once more: what 最大 leaves to hand in, if anything)
+            # (the dialog is still there: its numbers went stale, or nothing could be handed in)
+            if dialog(self.look()[1]):
+                self.click(*DT["zs_submit_blank"], 1.0, "点击空白处关闭 (提交物资)", force=True)
+            log("资源库: 提交 was not taken" + ("; the dialog is opened once more" if attempt == 1 else ""))
+        self.tap_to(DT["zs_store_blank"], "点击空白处关闭 (资源库)", self.zs_base, frm=store, taps=1)
+        return done
+
+    def zs_bshop_coins(self):
+        """据点商店 of our army's base, with a fleet inside: 幻想币x100 is bought as often as the
+        day allows a person (three times: 300 幻想币 for 2400 星港券; 最大 of its 购买确认). A
+        purchase that left the tile not bought out (refused: too few 星港券; or fewer than the
+        day's were bought) is made once more with one piece less, three tries in all. Its tile
+        is found by its name wherever the shop has it (the goods change); 个人已购满 on its bar:
+        the day's are bought. The price and the dialog's "-" are tapped only on the dialog
+        itself, over that tile; the gift page of a purchase, which may come a moment after the
+        dialog went, is waited for and closed. Nothing else of the shop is bought, its dice
+        never (the user's rule). True when the day's are bought, by this run or before it, or
+        in a dry run."""
+        shop = lambda gs: self.zs_top("ZZsBshopTitle", gs, DT["zs_bshop_title"])
+        inside = lambda gs: self.zs_base_foot("ZZsBaseBack", gs)
+        if not self.tap_to(DT["zs_bshop_tap"], "商店 (our army's base)", shop, frm=inside, wait=PAGE_WAIT):
+            log("据点商店 did not open (the building at the upper left of the base's page)")
+            self.save_debug("zs_odd")
+            return False
+        gs = self.look()[1]
+        c = self.at("ZZsBshopCoin", gs, LABEL_TH)
+        bar = None if c is None else (c.x, c.y + DT["zs_bshop_bar_dy"])
+        full = lambda g: bar is not None and self.at_place("ZZsBshopFull", g, bar) is not None
+        done = False
+        if c is None:
+            log("据点商店: 幻想币x100 is not among its goods today")
+        elif full(gs):
+            log("据点商店: 幻想币x100 is bought out for the day already")
+            done = True
+        elif self.dry_run:
+            log("[DRY] 幻想币x100 would be bought (最大) in 据点商店")
+            done = True
+        else:
+            dialog = lambda g: self.zs_top("ZZsBshopBuyTitle", g, DT["zs_bbuy_title"])
+            coin = lambda g: self.at_place("ZZsBshopCoin", g, (c.x, c.y)) is not None
+            tile = lambda g: shop(g) and coin(g) and not full(g)
+            own = lambda g: dialog(g) and coin(g)       # (购买确认 over the tile it was opened from)
+            for less in range(3):
+                if self.stop_requested:
+                    break
+                if not self.tap_to(bar, "幻想币x100 (据点商店)", dialog, frm=tile):
+                    log("据点商店: 购买确认 did not open for 幻想币x100")
+                    break
+                self.zs_most(DT["zs_bbuy_max"], DT["zs_bbuy_count"], "购买确认, 幻想币x100")
+                for _ in range(less):
+                    if not own(self.look()[1]):
+                        break
+                    self.click(*DT["zs_bbuy_less"], 0.6, "- (购买确认: one piece less)", force=True)
+                if not own(self.look()[1]):
+                    break
+                self.click(*DT["zs_bbuy_go"], 1.0, "the price (购买确认, 幻想币x100)", force=True)
+                gs = self.wait_plain(lambda g: self.zs_gift(g) or not dialog(g), ZS_WAIT)[1]
+                if not self.zs_gift(gs):
+                    gs = self.wait_plain(self.zs_gift, GIFT_COMES)[1]   # (the gift page may come a moment after the dialog went)
+                if self.zs_gift(gs):
+                    self.zs_close_gift()
+                gs = self.wait_plain(lambda g: shop(g) or dialog(g), 3.0)[1]
+                if dialog(gs):              # (the purchase was not taken and its dialog stayed: closed, and tried with one less)
+                    self.click(*DT["zs_bbuy_blank"], 1.0, "点击空白处关闭 (购买确认)", force=True)
+                    gs = self.wait_plain(shop, 3.0)[1]
+                if not shop(gs):
+                    log("据点商店: a page this step does not know followed the purchase")
+                    self.save_debug("zs_odd")
+                    break
+                if full(gs):
+                    done = True
+                    break
+                # (the shop is plain and the tile not bought out: refused, or fewer than the day's were bought)
+            log("据点商店: 幻想币x100 " + ("is bought out for the day (星港券 for 幻想币)" if done else "is not seen bought out"))
+        self.tap_to(DT["zs_bshop_blank"], "点击空白处关闭 (据点商店)", self.zs_base, frm=shop, taps=1)
+        return done
+
+    def zs_base_trade(self, day):
+        """What our army's base gives for the day beside the 报到, with a fleet inside and the
+        base's page open: 星港合金 for 星港券 at 资源库, then 幻想币 for 星港券 in its shop; a half
+        that did not come about is made once more while the fleet is there. It is one visit a
+        day: what came of it is noted in the day's state ("basetrade") and said in the log, a
+        trade that stayed undone plainly, since no script goes in again for it that day."""
+        hand, coins = self.zs_store_hand_in(), self.zs_bshop_coins()
+        if not (hand and coins) and not self.dry_run and not self.stop_requested and self.zs_base_foot("ZZsBaseBack", self.look()[1]):
+            hand = hand or self.zs_store_hand_in()
+            coins = coins or self.zs_bshop_coins()
+        if not self.dry_run:
+            state = self.day_state()
+            if state["day"] == day:
+                state["done"]["basetrade"] = bool(coins)
+                self.day_save(state)
+            if not coins:
+                log("Our army's base: the day's 幻想币 are NOT bought (星港合金 handed in: " + ("yes" if hand else "no")
+                    + "). No script visits the base again today for it: by hand, if wanted")
+        return hand, coins
+
     def zs_fleet_home(self):
         """返航 of the base's page and 确认 of its prompt: the fleet inside flies home (no 星际指令;
         three minutes on jx) and the map page is back. True then; a dry run leaves the fleet
@@ -4818,6 +5012,8 @@ class DailyTasks(ArenaFight):
         made = self.base_done() or self.zs_report(day)
         if not made and not self.dry_run:
             self.base_tried(day)
+        if self.zs_base_foot("ZZsBaseBack", self.look()[1]):
+            self.zs_base_trade(day)         # (星港合金 for 星港券, 星港券 for 幻想币: the day's, as far as they go)
         if not home:
             log("The fleet inside our army's base is not the one this script sent: it stays there (no 返航)")
             return bool(made)

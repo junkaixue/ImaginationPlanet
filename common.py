@@ -586,6 +586,17 @@ single_find_map = {
     "ZZsReturnAsk": get_image_path("zone/zs_return_ask.png"),    # 是否确认返航? (the prompt after 返航)
     "ZZsInBase": get_image_path("zone/zs_in_base.png"),          # 据点中 under a fleet in the bar on top: it is inside a base
     "ZZsFleetSpeed": get_image_path("zone/zs_fleet_speed.png"),  # 加速, of the popup of a fleet on its way between two zones (the galaxy's page; 返航 under it)
+    # (what our army's base gives for the day: 星港合金 handed in at 资源库 for 星港券, and 幻想币 bought for those in its shop)
+    "ZZsStoreTitle": get_image_path("zone/zs_store_title.png"),  # 资源库
+    "ZZsStoreAlloy": get_image_path("zone/zs_store_alloy.png"),  # 星港合金, the name of its first tile
+    "ZZsStoreSubmit": get_image_path("zone/zs_store_submit.png"),# 提交, a tile's yellow button
+    "ZZsSubmitTitle": get_image_path("zone/zs_submit_title.png"),# 提交物资, the dialog of that button
+    "ZZsSubmitMax": get_image_path("zone/zs_submit_max.png"),    # 最大 of that dialog (and of the base shop's 购买确认)
+    "ZZsSubmitGo": get_image_path("zone/zs_submit_go.png"),      # its 提交
+    "ZZsBshopTitle": get_image_path("zone/zs_bshop_title.png"),  # 据点商店
+    "ZZsBshopCoin": get_image_path("zone/zs_bshop_coin.png"),    # 幻想币x100, the name of its tile there
+    "ZZsBshopFull": get_image_path("zone/zs_bshop_full.png"),    # 个人已购满, on a tile's bar once the day's are bought
+    "ZZsBshopBuyTitle": get_image_path("zone/zs_bshop_buy_title.png"),   # 购买确认 of that shop (another size than 星际商店's)
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
     "ZCardClose": get_image_path("zone/card_close.png"),         # "点击任意处关闭" of a card that a throw of the dice brings (来自财富星系 ...)
     "ZAdPackage": get_image_path("zone/ad_package.png"),         # "只能进行一次购买！": the 特惠礼包 offer, a page of its own over the dice board

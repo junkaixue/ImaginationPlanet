@@ -936,12 +936,22 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
           [s.zs_base_fleets(s.show(STAR(p))) for p in ("base_list", "base_list_busy", "dispatch")], [[0, 1, 2, 3, 4], [], []])
     made = lambda page: (s.at_place("ZZsPostDone", s.show(STAR(page)), dt.DT["zs_post_done"]) is not None, s.zs_top("ZZsPostReport", s.gray, dt.DT["zs_post_report"]))
     check("指挥所: 报到 can be tapped on the one page, 今日已报到 stands in its place on the other", (made("post"), made("post_done")), ((False, True), (True, False)))
+    class Visit(Film):
+        """(the visit's own checks: the day's trade in the base is counted here, not made; its checks follow)"""
+        def __init__(self, pages, on_tap=None, then=()):
+            super().__init__(pages, on_tap, then)
+            self.trades = 0
+
+        def zs_base_trade(self, day):
+            self.trades += 1
+            return True, True
+
     saved, dt.save_state = dt.save_state, lambda state, path=None: None
     today = lambda: {"day": dt.game_day(), "done": {}, "arena_fights": 0}
     flat = lambda f: [(round(x), round(y)) for x, y, _ in f.taps]
     WAY = [(38, 205), (407, 298), (248, 436), (424, 426)]       # (our army, 前往据点, the base in the map's middle, 查看)
     way = [[STAR("army")], [STAR("base_centred")], [STAR("base_popup")]]
-    f = Film([MAIN], on_tap=[STAR("base_returning")],
+    f = Visit([MAIN], on_tap=[STAR("base_returning")],
              then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")] * 5 + [STAR("base_in_map")]]
              + way + [[STAR("base_inside")], [STAR("post")], [STAR("post_gift")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")],
                       [STAR("base_returning")]])
@@ -950,58 +960,58 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
     check("the day's 报到: our army's page, 前往据点, the base, 查看, 派遣舰队, the last idle fleet's card; with the fleet seen inside the same way in again, "
           "指挥所, 报到, its gift closed, 指挥所 closed, 返航 and 确认: the step is done, the day's record says so, and it waited while the fleet flew",
           (got, close(taps[:7], [(460, 715)] + WAY + [(249, 847), (230, 746)]), close(taps[7:13], WAY + [(265, 492), (352, 242)]),
-           close(taps[14:], [(248, 857), (249, 847), (339, 529)]), len(taps), f.state["done"].get("starbase"), f.naps > 0, "base_sent" in f.state),
-          (True, True, True, True, 17, True, True, False))
-    f = Film([MAIN], on_tap=[STAR("base_returning")],
+           close(taps[14:], [(248, 857), (249, 847), (339, 529)]), len(taps), f.state["done"].get("starbase"), f.naps > 0, "base_sent" in f.state, f.trades),
+          (True, True, True, True, 17, True, True, False, 1))
+    f = Visit([MAIN], on_tap=[STAR("base_returning")],
              then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]]
              + way + [[STAR("base_inside")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... made by hand before: 今日已报到 is found once the fleet is inside, 报到 is not tapped, the fleet goes home, and the day's record says it",
           (got, (352, 242) in taps, close(taps[-3:], [(248, 857), (249, 847), (339, 529)]), f.state["done"].get("starbase")), (True, False, True, True))
-    f = Film([MAIN], on_tap=[STAR("base_returning")])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
     f.state = dict(today(), done={"starbase": True})
     check("... on a day whose 报到 is in the record, with no fleet in the base: the map is looked at and nothing else is tapped",
           (f.step_starbase(), flat(f)), (True, [(460, 715)]))
     noted = lambda **more: dict(today(), base_sent=[time.time() - 60, 4], **more)       # (this script sent fleet 5 in a minute ago)
-    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=way + [[STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=way + [[STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
     f.state = noted(done={"starbase": True})
     got, taps = f.step_starbase(), flat(f)
     check("... and a fleet that an earlier run of this script left inside (its note) is sent home on such a day, 指挥所 not opened, and the note is gone",
           (got, close(taps, [(460, 715)] + WAY + [(249, 847), (339, 529)]), "base_sent" in f.state), (True, True, False))
-    f = Film([MAIN], on_tap=[STAR("base_in_map")])
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")])
     f.state = dict(today(), done={"starbase": True})
     check("... a fleet inside without that note is the user's: on such a day nothing is tapped on the map", (f.step_starbase(), flat(f)), (True, [(460, 715)]))
     inside = way + [[STAR("base_inside")], [STAR("post")], [STAR("post_gift")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")],
                     [STAR("base_returning")]]
-    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=inside)
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=inside)
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... with the 报到 still to make it is made with the user's fleet inside, no other is sent, and that fleet stays: no 返航",
           (got, close(taps[:7], [(460, 715)] + WAY + [(265, 492), (352, 242)]), (230, 746) in taps, close(taps[-1:], [(248, 857)]), len(taps),
            f.state["done"].get("starbase")), (True, True, False, True, 9, True))
-    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=inside)
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=inside)
     f.state = noted()
     got, taps = f.step_starbase(), flat(f)
     check("... a fleet of this script's that is inside already is not waited for nor is another sent: straight to 指挥所, and home",
           (got, close(taps[:7], [(460, 715)] + WAY + [(265, 492), (352, 242)]), (230, 746) in taps, close(taps[-2:], [(249, 847), (339, 529)]),
            f.state["done"].get("starbase"), "base_sent" in f.state), (True, True, False, True, True, False))
-    f = Film([MAIN], on_tap=[STAR("base_returning")] * 8 + [STAR("base_in_map")], then=inside)
+    f = Visit([MAIN], on_tap=[STAR("base_returning")] * 8 + [STAR("base_in_map")], then=inside)
     f.state = noted()
     got, taps = f.step_starbase(), flat(f)
     check("... a run that was stopped while its fleet flew: the next one waits for that fleet and sends no second one",
           (got, (230, 746) in taps, f.naps > 0, len(taps), "base_sent" in f.state), (True, False, True, 11, False))
-    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]] + inside)
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]] + inside)
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... the bar shows a fleet inside and the base's page says 派遣舰队: the page is believed, and a fleet is sent",
           (got, close(taps[5:7], [(249, 847), (230, 746)]), len(taps), "base_sent" in f.state), (True, True, 17, False))
     flight, dt.BASE_FLIGHT = dt.BASE_FLIGHT, 0.2
-    f = Film([MAIN], on_tap=[STAR("base_returning")])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
     f.state = dict(today(), base_sent=[time.time() - 1500, 4])      # (sent 25 minutes ago from another zone: forty on its way)
     check("... a fleet noted longer ago than a run waits, and not inside yet: still on its way, and no second one is sent",
           (f.step_starbase(), flat(f), f.state["base_sent"][1]), (False, [(460, 715)], 4))
-    f = Film([MAIN], on_tap=[STAR("base_in_map")], then=inside)
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=inside)
     f.state = dict(today(), base_sent=[time.time() - 60, 0])        # (fleet 1 is on its way; the fleet inside, 5, is the user's)
     got, taps = f.step_starbase(), flat(f)
     check("... the user's fleet inside while this script's own is still on its way: the 报到 is made with it, it is not sent home, and the note of ours stays",
@@ -1012,47 +1022,47 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
     done_ = cv2.imread(os.path.join(PAGES, STAR("post_done") + ".png"))
     half = (done_ * 0.4).astype(done_.dtype)        # (指挥所 with 今日已报到, dimmed by a gift page that has not come in yet)
     MADE["post_dim"] = half
-    f = Film([MAIN], on_tap=[STAR("base_in_map")],
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")],
              then=way + [[STAR("base_inside")], [STAR("post")], ["post_dim", "post_dim", STAR("post_gift")], [STAR("post_done")], [STAR("base_inside")],
                          [STAR("base_return_ask")], [STAR("base_returning")]])
     f.state = noted()
     got, taps = f.step_starbase(), flat(f)
     check("... 今日已报到 under a gift page that is still coming in is not the plain page: the gift is waited for and closed, then the day is marked",
           (got, len(taps), close(taps[-3:], [(248, 857), (249, 847), (339, 529)]), f.state["done"].get("starbase")), (True, 11, True, True))
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list_busy")], [STAR("base_page")]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list_busy")], [STAR("base_page")]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... a list with no fleet to send: no card is tapped, the list is closed by the tap above it, and the step is not done",
           (got, close(taps[5:], [(249, 847), (440, 100)]), "starbase" in f.state["done"]), (False, True, False))
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("buy_actions")], [STAR("base_page")]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("buy_actions")], [STAR("base_page")]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... the game asks to buy 星际指令 for the way: 取消, none is bought here, and the step is not done",
           (got, close(taps[5:], [(249, 847), (230, 746), (143, 551)]), (353, 551) in taps), (False, True, False))
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_page")]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_page")]])
     f.state, f.dry_run = today(), True
     got, taps = f.step_starbase(), flat(f)
     check("... a dry run goes as far as the list and sends no fleet", (got, close(taps[5:], [(249, 847), (440, 100)]), (230, 746) in taps), (True, True, False))
     flight, dt.BASE_FLIGHT = dt.BASE_FLIGHT, 0.2
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... a fleet that is not seen inside in its time: nothing more is tapped, the step is not done, and its note stays for a later run",
           (got, len(taps), "starbase" in f.state["done"], f.state.get("base_sent", [0, 0])[1]), (False, 7, False, 4))
     dt.BASE_FLIGHT = flight
     idle, dt.BASE_IDLE_WAIT = dt.BASE_IDLE_WAIT, 0.2
-    f = Film([MAIN], on_tap=[STAR("base_centred")])
+    f = Visit([MAIN], on_tap=[STAR("base_centred")])
     f.state = today()
     check("... with every fleet under way the step waits for one, and gives up when none came home in its time: nothing is tapped on the map",
           (f.step_starbase(), flat(f)), (False, [(460, 715)]))
     dt.BASE_IDLE_WAIT = idle
-    f = Film([MAIN], on_tap=[STAR("base_centred")] * 8 + [STAR("base_returning")],
+    f = Visit([MAIN], on_tap=[STAR("base_centred")] * 8 + [STAR("base_returning")],
              then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]]
              + way + [[STAR("base_inside")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")], [STAR("base_returning")]])
     f.state = today()
     check("... and goes on as soon as one is idle", (f.step_starbase(), f.naps > 0, len(flat(f))), (True, True, 15))
     if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_06", "galaxy")):
-        f = Film([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("base_returning")]] + way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]] + inside)
+        f = Visit([MAIN], on_tap=[STAR("map_06")], then=[[STAR("galaxy")], [STAR("base_returning")]] + way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_in_map")]] + inside)
         f.state = today()
         got, taps = f.step_starbase(), flat(f)
         check("... with another zone's map on the page (our own base moved there) the battlefield's map is opened first, by the galaxy's page: 前往据点 is offered only there",
@@ -1060,12 +1070,12 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
     other = cv2.imread(os.path.join(PAGES, STAR("base_popup") + ".png"))
     other[800:850, 180:270] = other[900:950, 180:270]       # (the name line's end is another thing's: not …据点)
     MADE["popup_other"] = other
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=[[STAR("army")], [STAR("base_centred")], ["popup_other"]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=[[STAR("army")], [STAR("base_centred")], ["popup_other"]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... the popup of another thing in the map's middle: its 查看 is not tapped, and the map is tapped away from its middle to close it",
           (got, (424, 426) in taps, close(taps[4:], [(190, 600), (300, 600), (190, 280), (300, 280)])), (False, False, True))
-    f = Film([MAIN], on_tap=[STAR("base_returning")], then=[[STAR("army")], [STAR("base_centred")], ["popup_other"], [STAR("base_centred")]])
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=[[STAR("army")], [STAR("base_centred")], ["popup_other"], [STAR("base_centred")]])
     f.state = today()
     got, taps = f.step_starbase(), flat(f)
     check("... once that popup is closed no further tap goes out", (got, close(taps[4:], [(190, 600)])), (False, True))
@@ -1079,6 +1089,75 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
         notes.append((got.get("base_sent") == note and note is not None, got["done"], got["day"] == dt.game_day()))
     check("the note of a fleet sent into the base is kept over the day's turn while it is young and well formed; the day's own things are not",
           notes, [(True, {}, True)] + [(False, {}, True)] * 4)
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("store", "store_submit", "store_after", "store_stale", "base_shop", "base_shop_sold", "base_shop_buy")):
+        # (the day's trade in the base, with a fleet inside: 星港合金 for 星港券 at 资源库, 星港券 for 幻想币 in the base's shop)
+        for name, page, box in (("store_submit_max", "store_submit", dt.DT["zs_submit_count"]), ("bshop_buy_max", "base_shop_buy", dt.DT["zs_bbuy_count"])):
+            most = cv2.imread(os.path.join(PAGES, STAR(page) + ".png"))
+            x1, y1, x2, y2 = (int(v * 2) for v in box)
+            most[y1:y2, x1 + 100:x1 + 190] = most[y1:y2, x1 + 110:x1 + 200][:, ::-1]      # (another number in the box: 最大 was taken)
+            MADE[name] = most
+        f = Film([STAR("base_inside")], on_tap=[STAR("store")], then=[[STAR("store_submit")], ["store_submit_max"], [STAR("store_after")], [STAR("base_inside")]])
+        got, taps = f.zs_store_hand_in(), flat(f)
+        check("资源库: the building at the lower left, 提交 of 星港合金, 最大 (seen taken: the number changed), 提交; the dialog goes by itself, and 资源库 is closed",
+              (got, close(taps, [(133, 578), (158, 446), (374, 426), (248, 594), (248, 812)])), (True, True))
+        f = Film([STAR("base_inside")], on_tap=[STAR("store")],
+                 then=[[STAR("store_submit")]] * 3 + [[STAR("store_after")]] + [[STAR("store_submit")]] * 3 + [[STAR("store_after")], [STAR("base_inside")]])
+        got, taps = f.zs_store_hand_in(), flat(f)
+        check("... a number that stays as it was under 最大 (tapped twice): 提交 all the same, and the dialog once more for what 最大 may still give",
+              (got, taps.count((374, 426)), taps.count((248, 594)), close(taps[-1:], [(248, 812)])), (True, 4, 2, True))
+        f = Film([STAR("base_inside")], on_tap=[STAR("store")],
+                 then=[[STAR("store_submit")], ["store_submit_max"], [STAR("store_stale")], [STAR("store")], [STAR("store_submit")], ["store_submit_max"],
+                       [STAR("store_after")], [STAR("base_inside")]])
+        wait, dt.ZS_WAIT = dt.ZS_WAIT, 0.3
+        got, taps = f.zs_store_hand_in(), flat(f)
+        dt.ZS_WAIT = wait
+        check("... a dialog whose numbers went stale takes no 提交 (确认内容已变化，请重新预览): closed by its blank part and opened once more",
+              (got, taps.count((248, 594)), (248, 653) in taps, close(taps[-1:], [(248, 812)])), (True, 2, True, True))
+        f = Film([STAR("base_inside")], on_tap=[STAR("store")], then=[[STAR("store_submit")], [STAR("store")], [STAR("base_inside")]])
+        f.dry_run = True
+        got, taps = f.zs_store_hand_in(), flat(f)
+        check("... a dry run opens the dialog and hands nothing in", (got, close(taps, [(133, 578), (158, 446), (248, 653), (248, 812)])), (True, True))
+        bought = [[STAR("post_gift")], [STAR("base_shop_sold")], [STAR("base_inside")]]
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop")], then=[[STAR("base_shop_buy")], ["bshop_buy_max"]] + bought)
+        got, taps = f.zs_bshop_coins(), flat(f)
+        check("据点商店: 幻想币x100 by its name, its price bar, 最大 of 购买确认, the price; the gift is closed, the tile says 个人已购满, and the shop is closed. "
+              "No other tile is tapped",
+              (got, close(taps[:4], [(133, 322), (377, 678), (374, 472), (248, 521)]), close(taps[-1:], [(248, 822)]), len(taps)), (True, True, True, 6))
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop")],
+                 then=[[STAR("base_shop_buy")], ["bshop_buy_max"], [STAR("base_shop"), STAR("base_shop"), STAR("post_gift")], [STAR("base_shop_sold")], [STAR("base_inside")]])
+        got, taps = f.zs_bshop_coins(), flat(f)
+        check("... a gift page that comes a moment after the dialog went (the shop is plain for a look between) is waited for and closed",
+              (got, len(taps), close(taps[-1:], [(248, 822)])), (True, 6, True))
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop_sold")], then=[[STAR("base_inside")]])
+        check("... bought out for the day already: nothing is bought", (f.zs_bshop_coins(), close(flat(f), [(133, 322), (248, 822)])), (True, True))
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop")], then=[[STAR("base_inside")]])
+        f.dry_run = True
+        check("... a dry run buys nothing", (f.zs_bshop_coins(), close(flat(f), [(133, 322), (248, 822)])), (True, True))
+        waits = dt.ZS_WAIT, dt.GIFT_COMES
+        dt.ZS_WAIT, dt.GIFT_COMES = 0.3, 0.2
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop")],
+                 then=[[STAR("base_shop_buy")], ["bshop_buy_max"], ["bshop_buy_max"], [STAR("base_shop")], [STAR("base_shop_buy")], ["bshop_buy_max"], ["bshop_buy_max"]] + bought)
+        got, taps = f.zs_bshop_coins(), flat(f)
+        check("... a purchase that is not taken, its dialog as it was (too few 星港券 for three): closed, and made once more with one piece less",
+              (got, taps.count((248, 521)), taps.count((139, 470)), taps.count((248, 593))), (True, 2, 1, 1))
+        f = Film([STAR("base_inside")], on_tap=[STAR("base_shop")],
+                 then=[[STAR("base_shop_buy")], ["bshop_buy_max"], [STAR("base_shop")], [STAR("base_shop_buy")], ["bshop_buy_max"], ["bshop_buy_max"]] + bought)
+        got, taps = f.zs_bshop_coins(), flat(f)
+        dt.ZS_WAIT, dt.GIFT_COMES = waits
+        check("... one that the game refuses by closing the dialog (the shop plain, the tile not bought out): likewise once more with one less",
+              (got, taps.count((248, 521)), taps.count((139, 470))), (True, 2, 1))
+        f = Film([STAR("base_inside")])
+        f.state, calls = today(), []
+        f.zs_store_hand_in = lambda: calls.append("hand") or True
+        f.zs_bshop_coins = lambda: calls.append("coins") or False
+        got = f.zs_base_trade(dt.game_day())
+        check("the day's trade: a half that did not come about is made once more while the fleet is inside; what came of it is in the day's state",
+              (got, calls, f.state["done"].get("basetrade")), ((True, False), ["hand", "coins", "coins"], False))
+        for page, want, what in ((STAR("store"), (248, 812), "资源库 by its 点击空白处关闭"), (STAR("store_submit"), (248, 653), "提交物资 by its 点击空白处关闭 (never 提交)"),
+                                 (STAR("base_shop"), (248, 822), "the base's shop by its 点击空白处关闭"),
+                                 (STAR("base_shop_buy"), (248, 593), "its 购买确认 by its 点击空白处关闭 (never the price)")):
+            got = home_tap(s, page)
+            check(f"way home from {page}: {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
     for page, want, what in ((STAR("army"), (248, 818), "our army's page by its 点击空白处关闭"), (STAR("base_page"), (35, 845), "the base's page by its <"),
                              (STAR("base_inside"), (35, 845), "the base's page with a fleet inside by its < (never 返航)"),
                              (STAR("base_list"), (440, 100), "the list of fleets by the tap above it"), (STAR("post"), (248, 857), "指挥所 by its 点击空白处关闭 (never 报到)"),
@@ -1792,6 +1871,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         sm.before_today = lambda device, now=None: None
         way = [[STAR("army")], [STAR("base_centred")], [STAR("base_popup")]]
         flat = lambda f: [(round(x), round(y)) for x, y, _ in f.taps]
+        MapFilm.zs_base_trade = lambda self, day: (True, True)  # (the day's trade in the base has its own checks)
         t = MapFilm([STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
         t.base_after, t.origin = 0.0, sm.ORIGIN_TL
         went = t.base_turn()
@@ -1839,6 +1919,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         memo.taps = []
         check("... a note that could not be written is kept by the run: no second fleet is sent on the next pass", (first, memo.base_turn(), flat(memo)), (True, False, []))
         dt.load_state, dt.save_state, sm.before_today = kept_state
+        del MapFilm.zs_base_trade
     m = MapFilm([MAIN], on_tap=[STAR("map_battle")], then=[["galaxy_swapped"]], zone="05")
     check("... with another label where the zone's should be, no island is tapped", (m.enter(), [(round(x), round(y)) for x, y, _ in m.taps]), (False, [(460, 715), (460, 733)]))
 

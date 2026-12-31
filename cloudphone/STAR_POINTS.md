@@ -154,6 +154,14 @@ restocking, 7500 each, on guards, mercenaries and repairs).
   hired fleets, not players nor bosses; it is faster and takes no accelerator. Its copy sails,
   the fleet itself stays in the base's 停机区 and can be attacked there.
 
+The user's own daily exchange (2026-12-31, "开图的所得可以每天换300币，但是先得换成本队的积分"): 星港合金 handed
+in at 资源库 (that day 2500 pieces for 2311 星港券; the dialog's 最大 stops at what the day still allows,
+"可提交"), then 幻想币 x100 three times in the shop (2400 星港券). The base step of the routine and 开图's turn
+at the base do both after the 报到, while the fleet is inside (`zs_base_trade`). 提交物资: 最大 at (374.5,
+426.5), 提交 at (248.5, 594.5); a dialog that stood open too long answers 确认内容已变化，请重新预览 and takes
+no 提交 until it is opened anew. The shop's 购买确认: 最大 at (374.5, 471.5), the price is the button (248,
+521); 可购买 is the person's limit, not what the 星港券 pay for.
+
 So 星港券 is a second currency of this map: 480 a day for the 报到, up to 700 for the three
 commissions, up to 2500 for materials; it buys 星核, 骰子, 幻想币, accelerators and three more
 fleets for a day.
