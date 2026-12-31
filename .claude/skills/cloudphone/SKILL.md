@@ -968,8 +968,19 @@ debugging on in the phone's 开发者选项.
   then 骰子, then any other (`MINE_RANK`); a mine gone in under 12 min is not worth a 星际指令; guarded
   seats are never fought for. A fleet that cannot be sent (no 能量 line on its card) goes to
   `skip_fleets` and the next one is tried at the same mine; a walk that was cut short is due again in
-  five minutes; with the view's origin not known the corner comes first. Seen by hand on jx that night: the popup, both pages, one fleet sat. The
-  script's own mining had not run on the phone when this was written.
+  five minutes; with the view's origin not known the corner comes first. The own zone first, then the
+  others (the user, 2027-01-01: "找矿要先本图，如果没有，看别的图"): `mine_round` = `mine_zone` for the zone
+  in hand, then `far_mines` for the fleets still idle: the zones whose map is known (`other_zones`: the
+  battlefield first, then numbered zones with a measured grid; a zone never opened is fog all over), each
+  opened by `set_zone` + `open_zone`, with an hour asked of a mine (`MINE_FAR_LEFT`: forty minutes of
+  flight between zones) and its time read for sure, at most every 20 min (`MINE_FAR_AGAIN`; 5 min after a
+  look that got into no zone), and the own zone's map opened again after (its base, mines and walk time
+  put back; `self.far` keeps the other zones' mines). Only when the own zone has no more to give
+  (`mine_zone` says so: its corner reached, a due walk made to its end, no mine left that could open),
+  not in a dry run; each zone's map is put to 50% (`zs_zoom50`) after `open_zone`; a way back that
+  fails ends the visit (the round says none with the fleets counted idle). Seen by hand on jx that night: the popup, both pages, one fleet sat. The
+  script's own mining ran on the phone at 05:10 that day (coins 1004 read, the walk, fleet 5 sat in the
+  中型 mine; fleet 1 fought a 远航哨舰 in the same test); the other zones' turn has not run there yet.
 - The routine's base step on a map at 100% (jx 2027-01-01 00:32, after the 00:00 restart: a game
   started anew shows 100%): 前往据点 brings the base to the middle at any zoom and the tap there opens
   its popup, but 查看 stands at (392, 395), not (424.5, 426.25): "The popup of our army's base did not

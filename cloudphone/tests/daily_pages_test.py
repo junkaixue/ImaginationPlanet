@@ -2316,6 +2316,7 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     def mining(pages, **more):
         f = zone_map(pages, **more)
         f.origin, f.verified, f.mines = VIEW, True, {(32, 2): {"seen": time.time()}}
+        f.far_looked = time.time()          # (the other zones were looked at a moment ago: these are the own zone's checks)
         return f
     o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")]])
     got, taps = o.open_mine((32, 2)), flat(o)
@@ -2410,6 +2411,70 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     r.mine_scan = time.time()
     check("... no mine known: the zone's map is walked for them, and not again before its time",
           (first, r.mine_round([0, 1]), len(walked), r.round_idle, r.taps), ("none", "none", 1, 2, []))
+    # (the user, 2027-01-01: "找矿要先本图，如果没有，看别的图")
+    z = zone_map([STAR("mines_06")])
+    z.state = {"sent": {}, "open": {}, "zones": {"06": {"grid": {"x0": 7001, "y0": 8645, "cols": 45, "rows": 40}}, "03": {"sent": {}, "open": {}}}}
+    there = z.other_zones()
+    z.set_zone("battle")
+    check("the other zones a mine is looked for in are those whose map is known: from 彼岸06区 the battlefield; from the battlefield 彼岸06区, whose grid was "
+          "measured; a zone that was never opened is none (it is fog all over)", (there, z.other_zones()), (["battle"], ["06"]))
+    z.set_zone("06")
+    z.base, z.origin, z.coins = (17, 13), VIEW, 120
+    z.mines, z.mine_scan = {(1, 1): {"seen": time.time(), "full": time.time() + 600}}, time.time()
+    trail = []
+    z.open_zone = lambda: trail.append(("open", z.zone)) or True
+    z.on_zone = lambda gs: True
+    gone_through = [True]
+    def in_zone(idle, least=None, sure=False):
+        trail.append(("mines", z.zone, sm.MINE_LEFT if least is None else least, z.base, sorted(z.mines)) + (("sure",) if sure else ()))
+        if z.zone == "battle":
+            z.mines[(40, 40)] = {"seen": time.time()}
+            idle.pop(0)
+            return 1, True
+        return 0, gone_through[0]
+    z.mine_zone = in_zone
+    z.zs_zoom50 = lambda: trail.append(("zoom", z.zone)) or True
+    idle = [2, 3]
+    got = z.mine_round(idle)
+    check("a round with few coins and no seat in the zone's own mines: the battlefield's map is opened and gone through for the fleets that are left, with an "
+          "hour asked of a mine there; then the own zone's map again, its base, its mines and its walk's time as they were, its view not known",
+          (got, trail, idle, z.zone, z.base, sorted(z.mines), z.origin, sorted(z.far["battle"][0])),
+          ("sent", [("mines", "06", sm.MINE_LEFT, (17, 13), [(1, 1)]), ("open", "battle"), ("zoom", "battle"),
+                    ("mines", "battle", sm.MINE_FAR_LEFT, sm.ZONES["battle"].get("base"), [], "sure"), ("open", "06"), ("zoom", "06")],
+           [3], "06", (17, 13), [(1, 1)], None, [(40, 40)]))
+    trail[:] = []
+    z.mine_round(idle)
+    check("... the other zones are not looked at again within twenty minutes", [step[:2] for step in trail], [("mines", "06")])
+    z.far_looked, trail[:] = 0.0, []
+    z.mine_round([])
+    check("... nor with no fleet left idle", [step[:2] for step in trail], [("mines", "06")])
+    gone_through[0], trail[:] = False, []
+    z.mine_round([3])
+    check("... nor while the own zone was not gone through (its corner not reached, its walk cut short, a mine that may still open): fleets that stay idle for "
+          "that are no reason for forty minutes of flight", [step[:2] for step in trail], [("mines", "06")])
+    gone_through[0], z.dry_run, trail[:] = True, True, []
+    z.mine_round([3])
+    z.dry_run = False
+    check("... nor in a dry run, which sends nobody", [step[:2] for step in trail], [("mines", "06")])
+    z.open_zone = lambda: trail.append(("open", z.zone)) or z.zone != "battle"
+    trail[:] = []
+    z.mine_round([3])
+    check("... a look that did not get into the other zone is made again in five minutes, not in twenty",
+          ([step[:2] for step in trail], round((time.time() - z.far_looked) / 60)), ([("mines", "06"), ("open", "battle"), ("open", "06"), ("zoom", "06")], 15))
+    z.open_zone = lambda: trail.append(("open", z.zone)) or z.zone == "battle"
+    z.far_looked, trail[:] = 0.0, []
+    idle = [3, 4]
+    got = z.mine_round(idle)
+    check("... the own zone's map that does not come back ends the visit: the round says none with the fleets counted as idle, whatever went",
+          (got, idle, z.round_idle, z.zone), ("none", [4], 1, "06"))
+    far = mining([STAR("mines_06")], on_tap=[STAR("mine_popup_mid")], then=[[STAR("mine_page_mid")], [STAR("mines_06")]])
+    far.mine_scan = time.time()
+    far.mine_left = lambda color, go: None
+    seats = []
+    far.sit = lambda fleet, seat: seats.append(fleet) or True
+    got = far.mine_zone([4], sm.MINE_FAR_LEFT, sure=True)
+    check("a mine a long way off whose time left is not read is not sat in: its page is closed, and it rests a while",
+          (got, seats, (248, 830) in flat(far), "full" in far.mines[(32, 2)]), ((0, True), [], True, True))
     g = zone_map([STAR("mines_06")])
     g.origin, g.verified, g.coins, g.state = VIEW, True, 120, {"sent": {}, "open": {}, "zones": {}}
     g.set_zone("06")

@@ -176,6 +176,9 @@ MINE_RANK = {"core": 0, "dice": 1}  # which mine a fleet sits in first, by what 
 MINE_SCAN = 20 * 60         # the zone's map is walked for mines no more often than this (17 drags, 50 s on 彼岸06区)
 MINE_KEEP = 2 * 3600        # a mine that was seen is forgotten after this long (jx: one had 26 min left, one 1 h 36 min)
 MINE_LEFT = 12 * 60         # a mine that is gone sooner than this is not worth a 星际指令: the flight there takes five minutes
+MINE_FAR_LEFT = 60 * 60     # ... and one in another zone with less than this: a fleet is forty minutes on its way there (jx,
+                            # from 彼岸06区 to the battlefield: 跨区域前往中)
+MINE_FAR_AGAIN = 20 * 60    # the other zones are looked at for mines no more often than this
 MINE_FULL = 15 * 60         # a mine without a free seat is looked at again after this long
 MINE_NEAR = 2 * CELL        # a mine that was noted is looked for this near its cell's place once that is in view
 MINE_TAP = (160.0, 180.0, 257.0, 663.0)     # a mine is tapped as it stands when its mark is in this part of the page: its popup
@@ -437,6 +440,8 @@ class StarMap(DailyTasks):
     mines = None                # the mines that were seen on the zone's map: {(column, row) of the cell of their mark:
                                 # {"seen": when, "kind": what they give, "full": no free seat until, "gone": when they go}}
     mine_scan = 0.0             # when the zone's map was last walked for them
+    far = None                  # the same two of the other zones whose maps were looked at for mines: {zone: (mines, when)}
+    far_looked = 0.0            # when the other zones were last looked at
     kind_kept = False           # a picture of a mine page whose resource is not known was kept (once a run)
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
@@ -728,24 +733,29 @@ class StarMap(DailyTasks):
             return "fleet"
         return True
 
-    def mine_round(self, idle):
-        """A round with few 幻想币 (low): the idle fleets go to sit in mines, and nothing else is
-        done with them. The mines of the zone are those noted on the views the run has passed,
-        and the whole map is walked for them when none of them has a seat (scan_mines, MINE_SCAN
-        apart). A mine whose resource is not known yet is looked at first (and sat in at once
-        when no other mine can be better); then the fleets go to the best one that has a free
-        seat and time left (MINE_RANK: 星核, 骰子, any other), seat by seat: the page is opened
-        anew for each fleet, it closes with the dispatch. A mine that could not be opened twice
-        rests MINE_FULL. "sent" or "none" as round()."""
-        now = time.time()
+    def mine_zone(self, idle, least=None, sure=False):
+        """The idle fleets are sent to sit in the mines of the zone whose map is open, as far as
+        those have seats: (how many went, the zone has no more to give). The second is True
+        only when the map could be gone through (its corner reached, a walk that was due made
+        to its end) and no mine is left that could still be opened: a fleet that stays idle for
+        another reason is no reason to look elsewhere. `sure`: a mine whose time left is not
+        read is not sat in (for a mine a long way off). The mines are those noted on the views the run has
+        passed, and the whole map is walked for them when none of them has a seat (scan_mines,
+        MINE_SCAN apart). A mine whose resource is not known yet is looked at first (and sat in
+        at once when no other mine can be better); then the fleets go to the best one that has
+        a free seat and `least` seconds left (MINE_LEFT unless given; MINE_RANK: 星核, 骰子, any
+        other), seat by seat:
+        the page is opened anew for each fleet, it closes with the dispatch. A mine that could
+        not be opened twice rests MINE_FULL."""
+        now, least = time.time(), MINE_LEFT if least is None else least
         self.mines = {c: m for c, m in (self.mines or {}).items() if now - m["seen"] < MINE_KEEP and m.get("gone", now + 1) > now}
-        open_ = lambda m: m.get("full", 0) <= time.time() and m.get("gone", float("inf")) - time.time() >= MINE_LEFT
+        open_ = lambda m: m.get("full", 0) <= time.time() and m.get("gone", float("inf")) - time.time() >= least
         if self.origin is None and not self.anchor_view():
             log("The map could not be dragged to its top-left corner: no mine is gone to on this round")
-            self.round_idle = len(idle)
-            return "none"
+            return 0, False
+        walked = True
         if not any(open_(m) for m in self.mines.values()) and now - self.mine_scan >= MINE_SCAN:
-            self.scan_mines()
+            walked = self.scan_mines()
         rank = lambda c: MINE_RANK.get(self.mines[c].get("kind"), len(MINE_RANK))
         far = lambda c: 0 if self.base is None else (c[0] - self.base[0]) ** 2 + (c[1] - self.base[1]) ** 2
         sent = 0
@@ -766,8 +776,11 @@ class StarMap(DailyTasks):
                     took = False
                     # (another mine that may be better: one that is not looked at yet, or one known to give more)
                     better = any(c != cell and open_(m) and ("kind" not in m or rank(c) < rank(cell)) for c, m in self.mines.items())
-                    if left is not None and left < MINE_LEFT:
-                        log(f"The mine at about {name} is gone in {left // 60} min: not worth a 星际指令")
+                    if left is not None and left < least:
+                        log(f"The mine at about {name} is gone in {left // 60} min: not worth a 星际指令" + (" and the way from another zone" if sure else ""))
+                    elif left is None and sure:
+                        log(f"The mine at about {name}: its time left is not read; no fleet is sent that far for it (looked at again in {MINE_FULL // 60} min)")
+                        self.mines[cell]["full"] = time.time() + MINE_FULL
                     elif not seats:
                         log(f"The mine at about {name} has no free seat: looked at again in {MINE_FULL // 60} min")
                     elif phase == "look" and better:
@@ -778,7 +791,7 @@ class StarMap(DailyTasks):
                         if took is True:
                             idle.pop(0)
                             sent += 1
-                            log(f"Fleet {fleet + 1} is under way to sit in the mine at about {name} ({kind or 'a resource not known by its picture'}"
+                            log(f"Fleet {fleet + 1} is under way to sit in the mine at about {name} of {self.name} ({kind or 'a resource not known by its picture'}"
                                 + ("" if left is None else f", {left // 60} min left") + ")")
                         elif took == "fleet":
                             idle.pop(0)     # (this fleet cannot be sent: the next one is tried at the same mine, and
@@ -787,10 +800,78 @@ class StarMap(DailyTasks):
                         self.leave_ship(*self.mines.get(cell, {}).get("at", PREFER))
                         if took != "fleet":
                             break
+        return sent, bool(walked) and not any(open_(m) for m in self.mines.values())
+
+    def other_zones(self):
+        """The other zones a mine may be looked for in: those whose map this script knows (the
+        battlefield's, and a numbered zone's that an earlier run measured), the battlefield
+        first. A zone that was never opened is fog all over, and shows no mine."""
+        known = lambda z: "cols" in ZONES[z] or bool(self.state.get("zones", {}).get(z, {}).get("grid"))
+        return [z for z in sorted(ZONES, key=lambda z: (z != "battle", z)) if z != self.zone and known(z)]
+
+    def far_mines(self, idle):
+        """The zone has no mine with a seat for the fleets that are still idle: the other zones
+        are looked at, one after the other, and the fleets sent to sit there (the user,
+        2027-01-01: "找矿要先本图，如果没有，看别的图"). Each such zone's map is opened from the
+        galaxy's page, put to 50% as the own one is, and gone through as the own one (mine_zone),
+        with more asked of a mine: the way from zone to zone is long, so an hour left
+        (MINE_FAR_LEFT), read for sure. Not more often than MINE_FAR_AGAIN (MINE_RETRY after a
+        look that did not get into any zone). The own zone's map is opened again in the end,
+        its view not known. (how many fleets went, the own zone's map is on the page again)."""
+        if time.time() - self.far_looked < MINE_FAR_AGAIN:
+            return 0, True
+        zones = self.other_zones()
+        if not zones:
+            return 0, True
+        self.far_looked = time.time() - MINE_FAR_AGAIN + MINE_RETRY     # (until a zone was gone through: tried again soon)
+        if self.far is None:
+            self.far = {}
+        home = (self.zone, self.base, self.mines, self.mine_scan)
+        sent, away, back = 0, False, True
+        try:
+            for zone in zones:
+                if not idle or self.short or self.stop_requested or self.blocked:
+                    break
+                self.set_zone(zone)
+                self.origin, self.verified = None, False
+                self.mines, self.mine_scan = self.far.get(zone, ({}, 0.0))
+                log(f"No mine with a free seat in {ZONES[home[0]]['name']}: {self.name} is looked at")
+                away = True
+                if self.open_zone():
+                    self.zs_zoom50()        # (the cells' places are those of a map at 50%, as on the own zone's)
+                    sent += self.mine_zone(idle, MINE_FAR_LEFT, sure=True)[0]
+                    self.far_looked = time.time()
+                    if not self.on_zone(self.look()[1]):
+                        self.leave_ship(*PREFER)    # (a page of that zone's that stayed open: left while the zone is the one in hand)
+                self.far[zone] = (self.mines, self.mine_scan)
+        finally:
+            self.set_zone(home[0])
+            self.base, self.mines, self.mine_scan = home[1:]
+            self.origin, self.verified = None, False
+            if away and not self.stop_requested:
+                back = bool(self.open_zone()) and bool(self.zs_zoom50())
+                if not back:
+                    log(f"The map of {self.name} did not come back after the look at the other zones: this visit ends here")
+            elif away:
+                back = False                # (a stop: the way home is the run's)
+        return sent, back
+
+    def mine_round(self, idle):
+        """A round with few 幻想币 (low): the idle fleets go to sit in mines, and nothing else is
+        done with them: the mines of the zone first (mine_zone), and when that zone has no more
+        to give and fleets are still idle, those of the other zones this script knows
+        (far_mines; not in a dry run, which sends nobody and would walk them all). "sent" or
+        "none" as round(); "none" with the fleets counted as idle when the own zone's map did
+        not come back, so that the visit ends by the way home."""
+        sent, done = self.mine_zone(idle)
+        back = True
+        if done and idle and not (self.dry_run or self.short or self.stop_requested or self.blocked):
+            more, back = self.far_mines(idle)
+            sent += more
         if idle and not sent and not self.short:
-            log(f"Fleets idle: {', '.join(str(k + 1) for k in idle)}; no mine with a free seat is known ({len(self.mines)} mine(s) noted)")
-        self.round_idle = len(idle)
-        return "sent" if sent else "none"
+            log(f"Fleets idle: {', '.join(str(k + 1) for k in idle)}; no mine with a free seat is known ({len(self.mines or {})} mine(s) noted in {self.name})")
+        self.round_idle = len(idle) if back else max(len(idle), 1)
+        return "sent" if sent and back else "none"
 
     # ------------------------------------------------------------------ energy and repair; the big yellow ships
     def fleet_energy(self, color, fleet, green=True):
