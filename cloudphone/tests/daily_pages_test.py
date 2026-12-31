@@ -1195,6 +1195,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
 
         def to_real(self, x, y):
             return x, y
+    save_real = sm.save_state               # (the real one, for the check of what a plan keeps over a restart)
     sm.save_state = lambda state, path=None: None
     sm.drag = dt.drag = lambda *a: None
     sheet = sm.glyph_sheet()
@@ -1830,10 +1831,36 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.cols, m.rows, m.x0, m.y0 = 60, 60, 1000, 2000
     plan = list(m.blocks())
     m.cols = 62
-    check("... its blocks: 3x3 around the cells 1, 5, 9, ... of each axis (a row and a column stay under fog between two), 15 x 15 of them on 60 x 60 cells; "
-          "a last one at the edge when two cells or more are left there",
-          (len(plan), plan[:3], [m.middle(*b) for b in ((0, 0), (1, 0), (0, 1), (14, 14))], m.reveal, m.step, len(list(m.blocks()))),
-          (225, [(0, 0), (1, 0), (2, 0)], [(1, 1), (5, 1), (1, 5), (57, 57)], 3, 4, 16 * 15))
+    check("... its blocks: 3x3 around the cells 1, 6, 11, ... of each axis (two rows and two columns stay under fog between two: the user, 2027-01-01), "
+          "12 x 12 of them on 60 x 60 cells; a last one at the edge as long as its middle cell lies two cells or more inside the map (62 columns: one more, "
+          "at 61; 61 would leave three columns of fog at that edge, which is the cheaper side of the user's rule)",
+          (len(plan), plan[:3], [m.middle(*b) for b in ((0, 0), (1, 0), (0, 1), (11, 11))], m.reveal, m.step, len(list(m.blocks())), m.plan.get("step")),
+          (144, [(0, 0), (1, 0), (2, 0)], [(1, 1), (6, 1), (1, 6), (56, 56)], 3, 5, 13 * 12, 5))
+    old = MapFilm([STAR("map_06")], zone="05")
+    old.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {"3,1": 1.0}, "open": {}, "grid": {"x0": 7001, "y0": 8645, "cols": 45, "rows": 40}},
+                                                    "02": {"sent": {}, "open": {}, "step": 5}}}
+    old.set_zone("06")
+    laid = (old.step, old.middle(1, 0), len(list(old.blocks())), old.plan["step"])
+    old.set_zone("02")
+    check("... a zone whose plan was begun four apart keeps that (彼岸06区: 110 blocks, cells 1, 5, 9, ...), and says so in its plan from now on; a new "
+          "zone's plan is five apart", (laid, old.step), ((4, (5, 1), 110, 4), 5))
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "star_map.json")
+        fresh = MapFilm([STAR("map_06")], zone="02")
+        fresh.plan["sent"]["3,1"] = time.time()                 # (a zone begun five apart: a fleet went to its block 3,1, the cell (16, 6))
+        fresh.plan["grid"] = {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}
+        fresh.state["zones"]["06"] = {"sent": {"3,1": 1.0}, "open": {}}                      # (and one from before the plans knew of a step)
+        fresh.state["step"] = 5                                 # (nothing of the battlefield's)
+        save_real(fresh.state, path)
+        again = MapFilm([STAR("map_06")], zone="05")
+        again.state = sm.load_state(path)
+        again.set_zone("02")
+        back = (again.step, again.middle(3, 1), len(list(again.blocks())))
+        again.set_zone("06")
+        check("... how far apart a zone's blocks are comes back with its plan when the script starts again: the zone begun five apart goes on five apart (its "
+              "block 3,1 is still the cell (16, 6); 72 blocks, of which the one just sent to is not looked at yet), the old one four apart; the battlefield's "
+              "plan has no such thing", (back, again.step, "step" in again.state), ((5, (16, 6), 71), 4, False))
     m.cols, m.origin = 60, sm.ORIGIN_TL
     s.show(STAR("map_06"))
     check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
@@ -1982,7 +2009,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.survey = lambda: {"x0": 6900, "y0": 8400, "cols": 48, "rows": 52, "z": 7000}
     check("... a numbered zone's grid is kept in its part of the state, the battlefield's own stays what is known",
           (m.cols, m.learn_grid(), (m.x0, m.y0, m.cols, m.rows), m.state["zones"]["03"]["grid"]["rows"], len(list(m.blocks())), "grid" in m.state),
-          (None, True, (6900, 8400, 48, 52), 52, 12 * 13, False))
+          (None, True, (6900, 8400, 48, 52), 52, 10 * 11, False))
 
     # ---- a cell so near the screen's left edge that its coordinate line is cut off (a numbered zone's first column):
     # the popup of the battlefield's cell (7048, 8537), moved a cell to the left
@@ -2015,6 +2042,7 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
         f = MapFilm([STAR("map_06_banner")], zone="06")
         f.title = f.cut_title(s.show(STAR("map_06_banner")))
         f.x0, f.y0, f.cols, f.rows = 7001, 8645, 45, 40
+        f.step = f.plan["step"] = sm.SUB_STEP_OLD       # (彼岸06区 as it was laid out: its blocks four apart, 110 of them)
         f.origin = sm.ORIGIN_TL
         return f
     b = banner_map()

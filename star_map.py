@@ -73,8 +73,12 @@ from zone_explore import PlayedElsewhere, pause
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
 SIDE = 60                   # cells along each side of the battlefield
 BLOCK = 5                   # an exploration there opens BLOCK x BLOCK cells around its cell
-SUB_BLOCK, SUB_STEP = 3, 4  # the other zones: 3 x 3, and the cells that fleets are sent to are 4 apart (the user's rule:
-                            # one row and one column of cells stay under fog between two explorations)
+SUB_BLOCK, SUB_STEP = 3, 5  # the other zones: 3 x 3, and the cells that fleets are sent to are 5 apart (1, 6, 11, ... of each
+                            # axis): two rows and two columns of cells stay under fog between two explorations. The
+                            # user, 2027-01-01: "改下小图开图逻辑，隔2格", and of the three ways that can be read: "留 2 行迷雾
+                            # （更省）". Until then they were 4 apart, one row and one column between (the user's rule too) ...
+SUB_STEP_OLD = 4            # ... and a zone whose plan was begun by that keeps it: its blocks are counted by their
+                            # places (彼岸06区 on jx: 110 blocks, all sent to when the rule changed)
 ORIGIN_TL = (103.0, 141.5)  # where the map's top-left corner stands with the view dragged to it
 EDGE_BR = (393.5, 711.0)    # ... and its bottom-right corner with the view dragged to that
 X0, Y0 = 7046, 8535         # the game's coordinates of the top-left cell (one more a cell, right and down)
@@ -340,7 +344,8 @@ def next_move(d, near, nudged):
 
 def load_state(path=None):
     """{"sent": {block: when}, "open": {block: when}} of the battlefield, and under "zones" the
-    same for each other zone, with its "grid" once it is measured."""
+    same for each other zone, with its "grid" once it is measured and its "step": how far apart
+    its blocks are, which the blocks' own names are counted by (StarMap.set_zone)."""
     def plan(d):
         seen = d.get("open", {})
         if isinstance(seen, list):          # (the first form: no dates)
@@ -350,12 +355,15 @@ def load_state(path=None):
             out["grid"] = dict(d["grid"])
         if isinstance(d.get("stuck"), dict):
             out["stuck"] = dict(d["stuck"])
+        if d.get("step") in (SUB_STEP_OLD, SUB_STEP):
+            out["step"] = d["step"]
         return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
             state = json.load(f)
         out = plan(state)
         out.pop("grid", None)
+        out.pop("step", None)               # (the battlefield's blocks are its own: BLOCK)
         out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
         return out
     except (OSError, ValueError, AttributeError, TypeError):
@@ -547,6 +555,11 @@ class StarMap(DailyTasks):
         self.plan = self.state if zone == "battle" else self.state.setdefault("zones", {}).setdefault(zone, {})
         self.plan.setdefault("sent", {})
         self.plan.setdefault("open", {})
+        if zone != "battle":
+            # (how far apart a zone's blocks are is the plan's own, kept with it: one begun before the plan knew of a
+            # step was laid out four apart)
+            begun = bool(self.plan["sent"] or self.plan["open"] or self.plan.get("stuck"))
+            self.step = self.plan.setdefault("step", SUB_STEP_OLD if begun else SUB_STEP)
         grid = z if "cols" in z else self.plan.get("grid") or {}
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
         self.base = z.get("base")           # our base's cell in the zone, where it is known
@@ -2642,7 +2655,8 @@ class StarMap(DailyTasks):
     def blocks(self):
         """The blocks that are still to be looked at: (a, b), see middle. The blocks themselves are
         laid out from the top-left corner (the battlefield: 12 x 12 blocks of 5 x 5 cells; a zone
-        of 3 x 3 explorations four cells apart: the cells 1, 5, 9, ... of every axis). Their
+        of 3 x 3 explorations self.step cells apart: the cells 1, 6, 11, ... of every axis, or 1,
+        5, 9, ... in a zone begun before 2027-01-01). Their
         order: those no fleet was ever sent to first, then the others; among each the nearest
         to our base first, where the base is known (a fleet is back sooner from there), else row
         by row from the top-left. Not those seen open less than

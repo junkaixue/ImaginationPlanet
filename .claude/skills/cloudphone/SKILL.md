@@ -142,7 +142,9 @@ debugging on in the phone's 开发者选项.
   run's last throw brought (来自财富星系, 点击任意处关闭) can lie on the main page when a run was just stopped: a tap on
   星际探险 goes into it. What the game asks when the actions are used up was not seen yet.
   The other zones (彼岸01区 to 06区, `--zone 1` to `6`; the user: to be run once the base has moved there, no entry in the
-  list and no run on the phone before that): 3x3 an exploration, the cells four apart (1, 5, 9, ... of each axis: a row
+  list and no run on the phone before that): 3x3 an exploration, the cells five apart since 2027-01-01 (1, 6, 11, ...: two rows and two columns of fog
+  between two; the user: "改下小图开图逻辑，隔2格", asked which of three readings: "留 2 行迷雾（更省）"; `SUB_STEP`. A zone
+  whose plan was begun four apart keeps that, `plan["step"]`: 彼岸06区). Before that four apart (1, 5, 9, ... of each axis: a row
   and a column stay under fog between two). Reached by the round button at the bottom right -> 彼岸星河, where the
   zone's label is checked at its place (the six labels differ by one digit: only that digit tells them apart) before
   its island is tapped. A zone's grid is measured by the script on its first visit (two cells at the top-left corner,
