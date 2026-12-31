@@ -293,6 +293,15 @@ case "$CMD" in
   app)
     connect
     "$HERE/app/build.sh"
+    # (a phone that keeps its own panel app, built from its own bubble pictures: see OWN_PANEL in
+    # phone/supervisor.py. The repo's is not put over it; what builds the phone's own installs it)
+    # (the phone says a word: an adb call that failed is not "it has none")
+    own="$(psh "[ -f $D/own/panel.apk ] && echo own || echo none" 2>/dev/null | tr -d '\r' || true)"
+    case "$own" in
+      own) echo "this phone keeps its own panel app ($D/own/panel.apk): the repo's is not installed over it"; exit 0 ;;
+      none) ;;
+      *) echo "could not ask the phone whether it keeps its own panel app (adb said: ${own:-nothing}): nothing is installed"; exit 1 ;;
+    esac
     if ! install_apk -r; then
       case "$out" in
         *UPDATE_INCOMPATIBLE*)   # signed with another machine's debug key: install afresh

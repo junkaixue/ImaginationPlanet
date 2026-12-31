@@ -65,6 +65,34 @@ def check(what, ok):
 home = make_home()
 mod = load(home)
 SUP = mod.SUP
+
+# the panel app a phone installs: the checkout's, or its own where it has one (HOME/own/panel.apk), which an
+# update then leaves alone whatever the checkout's has become
+os.makedirs(f"{home}/app/cloudphone/app")
+open(mod.PANEL_APK, "w").write("the repo's panel app")
+sent = []
+real_adb, mod.adb = mod.adb, lambda *args, timeout=None: sent.append(args) or ""
+check("without an app of its own a phone installs the checkout's panel app", mod.Supervisor.panel_apk() == mod.PANEL_APK)
+SUP.install_panel()
+check("... and notes that one as installed",
+      ("install", "-r", "-g", mod.PANEL_APK) in sent and SUP.read(mod.PANEL_SHA) == mod.sha1(mod.PANEL_APK))
+os.makedirs(f"{home}/own")
+open(mod.OWN_PANEL, "w").write("this phone's own panel app")
+sent.clear()
+check("a phone with an app of its own installs that one", mod.Supervisor.panel_apk() == mod.OWN_PANEL)
+SUP.install_panel()
+check("... notes it as installed, and never sends the checkout's",
+      ("install", "-r", "-g", mod.OWN_PANEL) in sent and not any(mod.PANEL_APK in a for a in sent)
+      and SUP.read(mod.PANEL_SHA) == mod.sha1(mod.OWN_PANEL))
+open(mod.PANEL_APK, "w").write("the repo's panel app, changed by a later commit")
+check("... and a changed app in the checkout is nothing to install there",
+      mod.sha1(mod.Supervisor.panel_apk()) == SUP.read(mod.PANEL_SHA))
+os.remove(mod.OWN_PANEL)
+check("with its own app gone the checkout's is the one again, and is seen as not installed",
+      mod.Supervisor.panel_apk() == mod.PANEL_APK and mod.sha1(mod.PANEL_APK) != SUP.read(mod.PANEL_SHA))
+mod.adb = real_adb
+shutil.rmtree(f"{home}/own"); shutil.rmtree(f"{home}/app/cloudphone"); os.remove(mod.PANEL_SHA)
+SUP.panel_note = None
 pid = lambda: SUP.proc.pid if SUP.proc is not None and SUP.proc.poll() is None else None
 try:
     # 1. what is remembered

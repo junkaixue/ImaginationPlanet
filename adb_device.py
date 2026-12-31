@@ -55,6 +55,14 @@ RAW_SHOT = f"shot.{os.getpid()}.raw"       # (this process's own: two scripts do
 OVERLAY_PKG = "com.ip.panel"
 SEE_TITLE = OVERLAY_PKG + ":see:"   # + the pictures' tag: the title of the windows of an app that draws them
 OVERLAY_ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pics", "mac", "zone")
+# a device's own pictures: a folder beside the checkout (/ip/own on the cloud phone), where no update writes.
+# A phone whose panel app is built from other pictures than the repo's keeps them there (the app itself as
+# own/panel.apk, see the supervisor), so that an update, which puts the checkout's files back, leaves the
+# scripts with the pictures the phone's app draws. All three or none: the app packed all three as they were
+# when it was built, and a tag made of two of its pictures and one of a later checkout's would be no app's
+OVERLAY_OWN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "own")
+OVERLAY_MAX_ALPHA = 204     # a picture's pixels outside its mark are at most this opaque (0.8, overlay_art.MAX_ALPHA):
+                            # what lies under them is computed back by a division by 1 - alpha
 OVERLAY_LOOKS = ("idle", "run", "panel")    # overlay_NAME.png: the bubble's two looks, the panel's mark
 MARK_TOL = 3                # a mark's pixels are opaque, so they come out as drawn: within this
 MARK_CANDIDATES = 400       # pixels in a mark's colours looked at in one screenshot (the game has few)
@@ -90,26 +98,41 @@ TAP_HOLD_MS = 80            # a tap is held this long: the game misses some `inp
 
 
 def _overlay_art():
-    """The pictures the panel app draws (overlay_art.py made them, the app packs the same files):
+    """The pictures the panel app draws (overlay_art.py made them, the app packs the same files;
+    a device with pictures of its own in OVERLAY_OWN has those, all three):
     {"tag": the first 8 hex digits of the three files' SHA-1, in OVERLAY_LOOKS' order (an app
     that draws other pictures has another one in its windows' titles),
     "side": a mark's side, "colours": the marks' colours, "looks": [{"name", "mark": its pattern
     (side, side, 3), "at": where it is in the picture (x, y), "pre": the picture's colours times
     its alpha (what the app adds to a pixel), "keep": 1 - alpha (what it leaves of the game's;
     1 on the mark, which is filled in otherwise)}]}; None when a file is missing or not as
-    agreed: the app is hidden for every look then."""
+    agreed (one square mark of opaque pixels, nothing else more opaque than OVERLAY_MAX_ALPHA, the
+    bubble's two looks of one size: its window never changes): the app is hidden for every look
+    then."""
     looks, tag = [], hashlib.sha1()
     try:
+        own = [os.path.isfile(os.path.join(OVERLAY_OWN, f"overlay_{name}.png")) for name in OVERLAY_LOOKS]
+        if any(own) and not all(own):
+            missing = ", ".join(f"overlay_{name}.png" for name, there in zip(OVERLAY_LOOKS, own) if not there)
+            raise ValueError(f"{OVERLAY_OWN} holds pictures of this device's own, but not {missing}")
+        folder = OVERLAY_OWN if all(own) else OVERLAY_ART
+        sizes = []
         for name in OVERLAY_LOOKS:
-            with open(os.path.join(OVERLAY_ART, f"overlay_{name}.png"), "rb") as f:
+            with open(os.path.join(folder, f"overlay_{name}.png"), "rb") as f:
                 data = f.read()
             tag.update(data)
             img = np.array(Image.open(io.BytesIO(data)).convert("RGBA"))
             ys, xs = np.nonzero(img[..., 3] == 255)
+            if not len(ys):
+                raise ValueError(f"overlay_{name}.png: no mark of opaque pixels")
             side = int(ys.max() - ys.min() + 1)
             y, x = int(ys.min()), int(xs.min())
             if len(ys) != side * side or xs.max() - x + 1 != side or (looks and side != looks[0]["mark"].shape[0]):
                 raise ValueError(f"overlay_{name}.png: the opaque pixels are not one square mark")
+            rest = img[..., 3][img[..., 3] < 255]
+            if rest.size and int(rest.max()) > OVERLAY_MAX_ALPHA:
+                raise ValueError(f"overlay_{name}.png: pixels outside its mark are more opaque than {OVERLAY_MAX_ALPHA} of 255")
+            sizes.append(img.shape[:2])
             alpha = img[..., 3].astype(np.float32) / 255.0
             # (premultiplied the way Android's decoder does it: rounded to the nearest)
             pre = ((img[..., :3].astype(np.uint32) * img[..., 3:4] + 127) // 255).astype(np.float32)
@@ -118,6 +141,8 @@ def _overlay_art():
             keep[keep == 0] = 1.0
             looks.append({"name": name, "mark": img[y:y + side, x:x + side, :3].astype(np.int16), "at": (x, y),
                           "pre": pre, "keep": keep})
+        if sizes[0] != sizes[1]:            # (idle and run, OVERLAY_LOOKS' first two)
+            raise ValueError(f"overlay_idle.png and overlay_run.png are not of one size ({sizes[0]}, {sizes[1]})")
     except (OSError, ValueError) as e:
         log(f"The panel app's pictures cannot be used ({e}): its bubble is hidden for every look")
         return None

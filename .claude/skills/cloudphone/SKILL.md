@@ -85,6 +85,16 @@ debugging on in the phone's 开发者选项.
   supervisor appends `--adb 127.0.0.1:5555 --delay 0`, which fortress_fight.py,
   boss_fight.py (its device flow is world_boss.py; `--circle` the 星友圈's boss), zone_explore.py, arena_fight.py and daily_tasks.py accept
   today: another script needs an `--adb` option (as in fortress_fight's `__main__`) first.
+- A phone's own bubble (other pictures, other words) is not a change of the repo: its three pictures go to
+  `/ip/own/overlay_idle.png`, `overlay_run.png` and `overlay_panel.png` (all three or none: the app packs all
+  three, and a set that is not whole, or a picture that breaks the rules, means hiding for every look) and
+  the app built from them to `/ip/own/panel.apk`. With the three there the scripts read them and not the
+  checkout's (`adb_device.OVERLAY_OWN`), an update installs `/ip/own/panel.apk` in place of the checkout's
+  (`OWN_PANEL` in supervisor.py; `/ip/panel.apk.sha` is of that file then) and `cp.sh app` leaves it.
+  No update writes into `/ip/own`, so the phone's bubble stays through every one. A changed panel source
+  in the repo does not reach such a phone until its own app is built anew from it. The update that brings
+  this code to a phone is still made by the old supervisor, which installs the checkout's app when
+  `/ip/panel.apk.sha` is not that file's: set it to the checkout's sha before that one update.
 - 更新 also copies `cloudphone/phone/*` to /ip (and restarts the supervisor when
   supervisor.py changed); `setup.sh`/`run.sh` changes need `cp.sh setup` from the Mac.
 

@@ -53,7 +53,7 @@ Mac 只在部署和调试时通过 Tailscale + adb 连手机，命令都在 `clo
 
 ## 文件
 - `phone/`：放到手机 `/data/local/tmp/ip` 的文件：`setup.sh`（装环境）、`run.sh`（进 Alpine）、`start.sh`（启动服务）、`restart.sh`（等旧服务安全停下再启动新的）、`supervisor.py`、`scripts.json`（默认的脚本列表；另一个号的是 `scripts.号名.json`）、`peek.py`/`jpg.py`（调试截图）。
-- `app/`：浮窗 App（Java，无 Gradle，`build.sh` 编译；第一次会下载约 150 MB 的安卓编译工具到 `app/.sdk`）。`panel.apk` 一起提交，换电脑不用重新编。`overlay_art.py` 画小圆点的三张图（`pics/mac/zone/overlay_*.png`）：要改小圆点的样子就改它、重新运行、再 `build.sh`，图和 `panel.apk` 一起提交，App 和脚本用的必须是同一份图。
+- `app/`：浮窗 App（Java，无 Gradle，`build.sh` 编译；第一次会下载约 150 MB 的安卓编译工具到 `app/.sdk`）。`panel.apk` 一起提交，换电脑不用重新编。`overlay_art.py` 画小圆点的三张图（`pics/mac/zone/overlay_*.png`）：要改小圆点的样子就改它、重新运行、再 `build.sh`，图和 `panel.apk` 一起提交，App 和脚本用的必须是同一份图。某一台手机要用自己的小圆点（别的图、别的字）时，不改仓库：三张图 `overlay_idle.png`、`overlay_run.png`、`overlay_panel.png` 都放在那台手机的 `/ip/own/`（要么三张都有，要么都没有：App 编的时候把三张都打进去了，少一张脚本算出的校验值就和 App 的对不上，这种情况脚本一律按隐身处理），用这三张图另编的 App 放 `/ip/own/panel.apk`。`/ip/own` 里三张都在时脚本就用它们、不看仓库的（`adb_device.OVERLAY_OWN`），服务更新时装的是 `/ip/own/panel.apk`（`supervisor.py` 的 `OWN_PANEL`，`/ip/panel.apk.sha` 记的也是它），`cp.sh app` 看到手机上有它就不装仓库的。更新只写 `/ip/app`，不碰 `/ip/own`，所以更新不会把那台手机的小圆点换回去；图要守的规矩和仓库的一样（两种样子同一个尺寸，一块方形的不透明标记，其余像素不透明度最多 0.8），脚本读图时逐条核对，不守就对这台手机照旧用隐身的老办法，不会拿错的图去还原截图。带来这段代码的那一次更新还是旧服务做的，它只认仓库的 `panel.apk`：那一次之前先让 `/ip/panel.apk.sha` 等于仓库 `panel.apk` 的 SHA-1（旧服务就不重装），更新完由新服务把 `/ip/own/panel.apk` 装上。
 - 手机上：`/data/local/tmp/ip/app`（代码，GitHub 稀疏检出）、`logs/`（每个脚本的日志、服务日志）、`state.json`（重启后接着跑哪个脚本）。
 
 ## 已知情况

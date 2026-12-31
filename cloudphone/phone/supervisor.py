@@ -67,6 +67,11 @@ APP = f"{HOME}/app"
 PHONE_FILES = f"{APP}/cloudphone/phone"     # the repo's copy of the files in HOME
 PANEL_APK = f"{APP}/cloudphone/app/panel.apk"
 PANEL_SHA = f"{HOME}/panel.apk.sha"       # the sha1 of the panel app installed last (cp.sh app / update)
+OWN_PANEL = f"{HOME}/own/panel.apk"       # this phone's own panel app, where it has one: built from its own bubble
+                                          # pictures, which the scripts read from the same folder
+                                          # (adb_device.OVERLAY_OWN). It is the one an update installs, in place
+                                          # of the checkout's: no update writes into HOME/own, so a phone's own
+                                          # bubble stays through every update
 SCRATCH = "update."                       # prefix of an update's scratch folders in HOME/tmp
 API_VERSION = f"{HOME}/api_version"       # json {"sha", "label", "files", "head"}: the commit the code is of
                                           # after an update through api.github.com, and git's HEAD then (it
@@ -1495,7 +1500,8 @@ class Supervisor:
         changed = self.copy_phone_files()
         if os.path.exists(LOCAL_CODE):      # (code and phone files are GitHub's now)
             os.remove(LOCAL_CODE)
-        panel = os.path.exists(PANEL_APK) and sha1(PANEL_APK) != self.read(PANEL_SHA)
+        apk = self.panel_apk()              # (the phone's own, where it has one: the checkout's is left aside)
+        panel = os.path.exists(apk) and sha1(apk) != self.read(PANEL_SHA)
         there = sha1(f"{HOME}/supervisor.py")       # (None: not readable right now, so not to be started)
         failed = there is not None and there == self.unloadable
         # (also after cp.sh code copied it; not one that failed its load check: this one goes on)
@@ -1538,8 +1544,14 @@ class Supervisor:
             return None
 
     @staticmethod
-    def adb_install(deadline, *flags):
-        """`adb install` of the checkout's panel app. The cloud phone's install check refuses
+    def panel_apk():
+        """The panel app this phone installs: its own (OWN_PANEL) where it has one, else the
+        checkout's."""
+        return OWN_PANEL if os.path.exists(OWN_PANEL) else PANEL_APK
+
+    @staticmethod
+    def adb_install(apk, deadline, *flags):
+        """`adb install` of the panel app `apk`. The cloud phone's install check refuses
         one now and then (INSTALL_FAILED_VERIFICATION_FAILURE) and passes it on the next try.
         One try may take 300 s; the tries end by `deadline` (monotonic): 6 min for an install,
         and 5.5 more, counted from before the uninstall, for the one after it. A hand-over of the
@@ -1550,7 +1562,7 @@ class Supervisor:
             if left < 5:
                 raise RuntimeError("panel app install: out of time")
             try:
-                return adb("install", *flags, PANEL_APK, timeout=min(300, left))
+                return adb("install", *flags, apk, timeout=min(300, left))
             except subprocess.TimeoutExpired:
                 raise RuntimeError("adb install: no answer")
             except RuntimeError as e:
@@ -1560,14 +1572,15 @@ class Supervisor:
                 time.sleep(10)
 
     def install_panel(self):
-        """Install the checkout's panel app through the phone's own adb (runtime permissions
-        granted: no dialog over the game), then start it without opening its panel. One signed
-        with another machine's key is installed afresh."""
+        """Install the phone's panel app (panel_apk) through the phone's own adb (runtime
+        permissions granted: no dialog over the game), then start it without opening its panel.
+        One signed with another machine's key is installed afresh."""
         try:
+            apk = self.panel_apk()          # (the same file for the install and for what is noted of it)
             connect_adb()
             deadline = time.monotonic() + 360
             try:
-                self.adb_install(deadline, "-r", "-g")
+                self.adb_install(apk, deadline, "-r", "-g")
             except RuntimeError as e:
                 if "UPDATE_INCOMPATIBLE" not in str(e):
                     raise
@@ -1575,9 +1588,9 @@ class Supervisor:
                 # panel at all is worse than a late restart)
                 again = max(deadline, time.monotonic() + 330)
                 adb("uninstall", "com.ip.panel")
-                self.adb_install(again, "-g")
+                self.adb_install(apk, again, "-g")
             with open(PANEL_SHA, "w") as f:
-                f.write(sha1(PANEL_APK))
+                f.write(sha1(apk))
             adb("shell", "appops", "set", "com.ip.panel", "SYSTEM_ALERT_WINDOW", "allow")
             adb("shell", "am", "start", "-n", "com.ip.panel/.MainActivity", "--ez", "quiet", "true")
             self.panel_note = time.strftime("panel app installed %m-%d %H:%M")
