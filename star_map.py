@@ -124,6 +124,10 @@ UNMOVED_PHASE = 0.1         # the grid's lines stand where they did, to this par
                             # and no drag is nearer than OFF_GRID, 0.3 of a cell, to a whole number of cells)
 NUDGE = 3.5 * CELL          # where less than MIN_DRAG is left to go and the cell cannot be tapped where it is: this far back
                             # first, so that the way there is a drag again
+TOP_LINE = ((345.0, 390.0), (108.0, 160.0)) # the stretches of the page along which the map's upper frame line is looked for:
+                            # right of the chat line, and left of it. A zone that was never explored shows a hint over
+                            # the first (点击任意迷雾区域探索吧！, hanging from the chest beside 探索度): jx, 2027-01-01,
+                            # 彼岸04区: the corner was reached and not known for it, "its grid is not measured"
 LINE_RED, LINE_OVER_GREEN = 70.0, 30.0      # the frame's line around the map (purple, about (148, 62, 184)): its red, and
                             # how far that is over its green (fog is (20, 23, 60), an open cell (7, 33, 78))
 FRAME_WIDE = 8              # px of the capture: the frame's line is 1 to 4 wide, and what is purple and wider is something else
@@ -172,6 +176,12 @@ LOW_COINS = 300             # with fewer 幻想币 than this the fleets only sit
 ACTION_COINS = 150          # what five 星际指令 cost
 ACTION_NAP = 25 * 60        # seconds on the main page after a visit that ran out of 星际指令 with none to buy: one grows
                             # back in about half an hour
+HERE = ((-2.0, -35.0), (0.0, -74.0), 14.0)  # on the galaxy's page the player's own face stands over the zone our base is in: this
+                            # far from a numbered zone's label, this far from the battlefield's (over its island), in
+                            # a box of this half width ...
+HERE_WHITE, HERE_SHARE = 170, 0.10          # ... told by how much of the box is white (every channel over the one; jx: 0.16
+                            # and 0.19 of the box with the face there, 0.035 at most without): this share at least,
+                            # and three times the next zone's
 BASE_TH = 0.9               # our own base's marker on a zone's map, the green pin in its cell, counts from this score on (the
                             # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
@@ -368,7 +378,6 @@ def load_state(path=None):
         out = plan(state)
         out.pop("grid", None)
         out.pop("step", None)               # (the battlefield's blocks are its own: BLOCK)
-        out.pop("base", None)               # (... and its base's cell is BASE)
         out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
         return out
     except (OSError, ValueError, AttributeError, TypeError):
@@ -526,6 +535,8 @@ class StarMap(DailyTasks):
     astray = False              # ... and it left the page away from the own zone's map (the way back from another zone failed)
     done_said = False           # with few coins: that no block is left was said (the run goes on for the mines)
     need_base = False           # a numbered zone without --base: our base is looked for on its map, nothing is sent before
+    auto = False                # --zone auto: the zone is the one our base stands in (find_zone)
+    zone_sure = True            # ... and it was read from the galaxy's page since the base was last missed on the map
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
@@ -535,11 +546,18 @@ class StarMap(DailyTasks):
         self.verified = False               # the origin is borne out by a cell's coordinates since the last drag
         self.sheet = glyph_sheet()
         self.state = load_state()
-        self.set_zone(zone)
+        # (--zone auto, the panel's one entry: the zone is the one our base stands in, read from the galaxy's page by
+        # the first enter() and again whenever the base is not found on the map. The user, 2027-01-01, of an entry
+        # named after a zone: "名字不要带区域的，要be generic")
+        self.auto = zone == "auto"
+        self.zone_sure = not self.auto
+        self.set_zone("battle" if self.auto else zone)
+        if self.auto:
+            self.base = None                # (the battlefield's known cell is where our base was once)
         if base is not None:
             self.base = base                # --base: our base's cell in the zone (an account's own: in its list of scripts)
-        self.need_base = self.zone != "battle" and base is None     # (a numbered zone without it: the base is looked for on
-                                            # its map, and nothing is sent while it is not there: round)
+        self.need_base = base is None and (self.auto or self.zone != "battle")      # (the base is looked for on the zone's
+                                            # map, and nothing is sent while it is not there: round)
         self.resurvey = resurvey            # --survey: the zone's grid is measured anew by this run's first round
         self.blocked = None                 # why no more fleets are sent in this run
         self.refused = None                 # the dice count and the multiplier as they were when a press of the dice
@@ -570,7 +588,9 @@ class StarMap(DailyTasks):
             self.step = self.plan.setdefault("step", SUB_STEP_OLD if begun else SUB_STEP)
         grid = z if "cols" in z else self.plan.get("grid") or {}
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
-        self.base = z.get("base")           # our base's cell in the zone, where it is known
+        self.base = z.get("base")           # our base's cell in the zone, where it is known ...
+        if self.auto:
+            self.base = None                # (... which the generic run finds on the map itself: find_base)
         self.title = None                   # the zone's number in the title over the map, cut when the zone was opened
 
     # ------------------------------------------------------------------ 幻想币: with few of them the fleets only sit in mines
@@ -1561,6 +1581,52 @@ class StarMap(DailyTasks):
         box = gs[max(y1 - pad, 0):y1 + digit.shape[0] + pad, max(x1 - pad, 0):x1 + digit.shape[1] + pad]
         return float(cv2.matchTemplate(box, digit, cv2.TM_CCOEFF_NORMED).max()) >= GALAXY_TH
 
+    def base_zone(self, color):
+        """The zone our base stands in, by the galaxy's page (`color`: its capture): the player's
+        own face is drawn over that zone (HERE). None when no zone has it clearly (the page is
+        dimmed, or another one)."""
+        (dx, dy), (bx, by), half = HERE
+        k, share = self.sft, {}
+        for zone, z in ZONES.items():
+            x, y = z["label_at"][0] + (bx if zone == "battle" else dx), z["label_at"][1] + (by if zone == "battle" else dy)
+            box = color[max(int((y - half) * k), 0):int((y + half) * k), max(int((x - half) * k), 0):int((x + half) * k), :3]
+            share[zone] = float((box.min(2) > HERE_WHITE).mean()) if box.size else 0.0
+        best = max(share, key=share.get)
+        rest = max(v for zone, v in share.items() if zone != best)
+        return best if share[best] >= HERE_SHARE and share[best] >= 3 * rest else None
+
+    def find_zone(self):
+        """(--zone auto) From a zone's plain map page: the galaxy's page by the round button, and
+        the zone our base stands in as that page says (base_zone); this run's zone is set to
+        it, with what was known of another zone's map dropped. The galaxy's page stays open:
+        open_zone goes on from it. True when the zone is known."""
+        title = lambda gs: self.at_place("ZZsGalaxyTitle", gs, SM["galaxy_title"]) is not None
+        a_map = lambda gs: self.zs_map(gs) and not title(gs)
+        if not self.tap_to(SM["overview"], "the galaxy's zones (星际探险)", title, frm=a_map, wait=PAGE_WAIT):
+            log("The galaxy's page did not open: where our base is is not known")
+            self.save_debug("zs_odd")
+            return False
+        zone = None
+        for _ in range(4):                  # (the page comes in; a fleet's popup over it is closed by open_zone's own way)
+            color, gs = self.look()
+            if title(gs) and not self.zs_galaxy_dim(gs):
+                zone = self.base_zone(color)
+            if zone is not None:
+                break
+            pause(1.0)
+        if zone is None:
+            log("The galaxy's page does not show over which zone our base stands")
+            self.save_debug("zs_odd")
+            return False
+        if zone != self.zone:
+            self.set_zone(zone)
+            self.origin, self.verified, self.base = None, False, None
+            self.ships = self.ships_off = self.mines = None
+            self.mine_scan = 0.0
+        log(f"Our base stands in {self.name}: that is the map this run opens")
+        self.zone_sure = True
+        return True
+
     def open_zone(self):
         """The zone's map from another zone's (or the zone was not opened by this run yet): the
         galaxy's page, where the zone's label is seen at its place, then the zone's island under
@@ -1680,6 +1746,9 @@ class StarMap(DailyTasks):
         # first cell that is read says whether it holds, without the way to the top-left corner on every visit. Not
         # when the zone's map had to be opened anew)
         self.verified = False
+        if self.auto and not self.zone_sure and not self.find_zone():
+            self.no_icon = True             # (tried again by the run, as a map that did not open)
+            return False
         if not self.on_zone(self.look()[1]):
             self.origin = None
             if not self.open_zone():
@@ -1730,9 +1799,9 @@ class StarMap(DailyTasks):
         cx, cy = EDGE_BR if br else ORIGIN_TL
         x, y, k = int(round(cx * self.sft)), int(round(cy * self.sft)), self.sft
         upright = color[int(200 * k):int(650 * k), max(x - 3, 0):x + 4, :3].astype(float).mean(0)
-        along = (150, 350) if br else (350, 420)
-        level = color[max(y - 4, 0):y + 4, int(along[0] * k):int(along[1] * k), :3].astype(float).mean(1)
-        return line(upright) and line(level)
+        level = lambda along: color[max(y - 4, 0):y + 4, int(along[0] * k):int(along[1] * k), :3].astype(float).mean(1)
+        # (the upper line along either of its stretches: a new zone's hint covers the right one)
+        return line(upright) and any(line(level(along)) for along in (((150, 350),) if br else ((350, 420),) + TOP_LINE[1:]))
 
     def to_corner(self, br=False):
         """The view is dragged to the map's top-left corner (`br`: to its bottom-right one), until
@@ -1791,7 +1860,8 @@ class StarMap(DailyTasks):
         def level(a, b, along):
             return middle(color[int(a * k):int(b * k), int(along[0] * k):int(along[1] * k), :3], 1, a)
         given = "cols" in ZONES[self.zone]
-        x, y = upright(CLEAR[0] + 2, ORIGIN_TL[0] + 3), level(ORIGIN_TL[1] - 3, ORIGIN_TL[1] + 3, (345, 390))
+        x = upright(CLEAR[0] + 2, ORIGIN_TL[0] + 3)
+        y = next((v for v in (level(ORIGIN_TL[1] - 3, ORIGIN_TL[1] + 3, along) for along in TOP_LINE) if v is not None), None)
         if x is None and given:
             right = upright(EDGE_BR[0] - 3, SIDE_X - 4)
             x = None if right is None else right - self.cols * CELL
@@ -2770,6 +2840,8 @@ class StarMap(DailyTasks):
             if not cell:
                 log(f"Our base is not on the map of {self.name}" + (" (it stands in another zone, or has not landed yet)" if cell is None else
                                                                   ": the map could not be gone through") + ": no block is opened; looked for again on the next visit")
+                if self.auto and cell is None:
+                    self.zone_sure = False  # (it has moved: the galaxy's page says where to, on the next visit)
                 seen = self.plain_map()
                 idle = [] if seen is None else self.free_fleets(seen[1])
                 if self.low() and idle:
@@ -3149,8 +3221,9 @@ if __name__ == "__main__":
     parser.add_argument("--rounds", type=int, default=0, metavar="N",
                         help="end after N visits of the map (each sends every idle fleet once); 0, the default: go on until the map is open")
     parser.add_argument("--zone", default="battle", metavar="N",
-                        help="the zone: battle, the default (彼岸争夺战场: 5x5, block beside block), or 1 to 6 (彼岸0N区: 3x3, the cells "
-                             "four apart, so that one row and one column stay under fog between two explorations)")
+                        help="the zone: auto (the one our base stands in, read from the galaxy's page: the panel's entry), battle, "
+                             "the default (彼岸争夺战场: 5x5, block beside block), or 1 to 6 (彼岸0N区: 3x3, the cells five apart, so "
+                             "that two rows and two columns stay under fog between two explorations)")
     parser.add_argument("--base", type=cell_arg, metavar="COL,ROW",
                         help="our base's cell in the zone, counted from the zone's top-left cell (0,0): the blocks nearest to it are "
                              "opened first (a fleet is back sooner from there). The battlefield's is known; another zone without it "
@@ -3163,6 +3236,6 @@ if __name__ == "__main__":
     if not args.adb:
         parser.error("--adb SERIAL is needed (the script runs on a device)")
     args.zone = args.zone if args.zone in ZONES else f"{int(args.zone):02d}" if args.zone.isdigit() else args.zone
-    if args.zone not in ZONES:
-        parser.error(f"--zone: battle or 1 to 6, not {args.zone}")
+    if args.zone not in ZONES and args.zone != "auto":
+        parser.error(f"--zone: auto, battle or 1 to 6, not {args.zone}")
     sys.exit(main(args))

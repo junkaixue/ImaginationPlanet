@@ -1997,6 +1997,44 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
           ([m.at_corner(c) for c in (tl, z06, br, mid)], [m.at_corner(c, br=True) for c in (br, tl, mid)]), ([True, True, False, False], [True, False, False]))
     m = MapFilm([STAR("map_battle")])
     check("... a view that rests elsewhere (drags the game did not take) is not taken for the corner: no origin", (m.anchor_view(), m.origin), (False, None))
+    if os.path.exists(os.path.join(PAGES, STAR("corner_tl_hint") + ".png")):
+        # (jx 2027-01-01, 彼岸04区, never explored: the hint 点击任意迷雾区域探索吧！ hangs over the stretch the upper line was read on)
+        n = MapFilm([STAR("corner_tl_hint")], zone="04")
+        n.title = n.cut_title(s.show(STAR("corner_tl_hint")))
+        s.show(STAR("corner_tl_hint"))
+        by = n.frame_origin(s.color)
+        check("the corner of a zone that was never explored, under its hint: the upper frame line is read left of the chat line where the hint covers it, "
+              "the corner is known, and the view's origin is the corner's",
+              (n.at_corner(s.color), by[0] is not None and abs(by[0] - sm.ORIGIN_TL[0]) < 1.0, by[1] is not None and abs(by[1] - sm.ORIGIN_TL[1]) < 1.0,
+               n.anchor_view(), n.origin), (True, True, True, True, sm.ORIGIN_TL))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("galaxy", "galaxy_fleet", "galaxy_fleet_popup")):
+        # (the panel's one entry, --zone auto: "名字不要带区域的，要be generic", the user, 2027-01-01)
+        a = MapFilm([STAR("map_battle")])
+        where = [(s.show(STAR(n)), a.base_zone(s.color))[1] for n in ("galaxy", "galaxy_fleet", "galaxy_fleet_popup", "map_battle")]
+        check("the zone our base stands in is read from the galaxy's page, by the player's own face over that zone: the battlefield on 12-30, 彼岸06区 after "
+              "the move; under a fleet's popup, and on a page that is not the galaxy's, none", where, ["battle", "06", None, None])
+        a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet")])
+        a.auto, a.zone_sure, a.origin, a.ships, a.mines = True, False, (1.0, 2.0), {(1, 1): 0}, {(2, 2): {}}
+        got = a.find_zone()
+        check("... the generic run goes to the galaxy's page by the round button and takes the zone from there: what was known of the other map is dropped",
+              (got, a.zone, a.zone_sure, a.origin, a.ships, a.mines, a.base, [(round(x), round(y)) for x, y, _ in a.taps]),
+              (True, "06", True, None, None, None, None, [(460, 733)]))
+        a = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_battle")], then=[[STAR("galaxy_fleet")], [STAR("map_06")]])
+        a.auto, a.zone_sure = True, False
+        a.reach_main = lambda: True
+        a.main_for_icon = lambda gs: True
+        got = a.enter()
+        check("... its way in: 星际探险, the galaxy's page, the island of the zone our base stands in; that zone's map is the one it opens",
+              (got, a.zone, a.on_zone(a.shot()[1]), [what.split(" (")[0] for _, _, what in a.taps]), (True, "06", True, ["星际探险", "the galaxy's zones", "彼岸06区"]))
+        a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet_popup")])
+        a.auto, a.zone_sure = True, False
+        check("... a galaxy's page that does not show it: the zone is not guessed", (a.find_zone(), a.zone, a.zone_sure), (False, "battle", False))
+        auto = sm.StarMap.__new__(sm.StarMap)
+        auto.state = {"sent": {}, "open": {}, "zones": {}}
+        auto.auto = True
+        auto.set_zone("battle")
+        check("... the generic run has no base's cell of its own for the battlefield (the known one is where the base once was): it is looked for on the map",
+              auto.base, None)
     moves = [sm.off_grid(k * sm.CELL) / sm.CELL for k in (5, 4, -4, 4.1, 7.5, 0.9, -1.0, 3.5, 0.2)]
     check("a drag is never a whole number of cells long, nor near one (under fog such a move would look like no move at all)",
           [round(v, 2) for v in moves], [4.6, 3.6, -3.6, 3.6, 7.5, 0.6, -0.6, 3.5, 0.2])
@@ -2326,6 +2364,10 @@ if "zone_map" in globals() and os.path.exists(os.path.join(PAGES, STAR("base_pin
     came = f.round()
     check("... with few 幻想币 the fleets sit in mines also while our base is not on the map: every mine is a long way off then, this zone's as well; no "
           "block is opened", (came, mined_, asked, f.round_idle), ("none", [([0, 1, 2, 3, 4], True)], [], 1))
+    f.auto, f.zone_sure, f.coins = True, True, 1004
+    f.round()
+    check("... the generic run, whose zone's map does not show our base, reads the galaxy's page anew on its next visit: the base has moved",
+          f.zone_sure, False)
     off = zone_map([STAR("base_pin_06")])
     off.origin, off.need_base = (-245.2 - 30 * sm.CELL, 141.1), True       # (the view believed thirty cells further right: the pin's cell is off the grid)
     off.state = {"sent": {}, "open": {}, "zones": {}}

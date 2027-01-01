@@ -148,7 +148,14 @@ debugging on in the phone's 开发者选项.
   (`need_base`; the entry for 彼岸04区, 2027-01-01: "搬家好了以后开图，我搬到04") looks for our own base on its map
   first, by its marker (`ZZsOwnBase`: the green pin in the base's cell; `find_base`: where the plan remembers it,
   then a walk of the map) and sends nothing while it is not there: the base stands in another zone or has not
-  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`. Before that four apart (1, 5, 9, ... of each axis: a row
+  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`. The panel has one generic entry since then
+  (`star_map`, `--zone auto`; the user: "名字不要带区域的，要be generic"): `find_zone` goes to the galaxy's page
+  and `base_zone` reads where the player's own face stands (`HERE`: above the label of the zone the base is in,
+  over the island for the battlefield; white share of a 28 px box, 0.16-0.19 with the face, 0.035 at most
+  without), `set_zone` follows, and a base missed on the map makes the next visit read it anew. A zone never
+  explored hangs a hint (点击任意迷雾区域探索吧！) over the stretch the upper frame line was read on: the corner was
+  reached and not known (彼岸04区, 08:37-08:55, "its grid is not measured" three times, twice over); the line is
+  read left of the chat line as well (`TOP_LINE`). Before that four apart (1, 5, 9, ... of each axis: a row
   and a column stay under fog between two). Reached by the round button at the bottom right -> 彼岸星河, where the
   zone's label is checked at its place (the six labels differ by one digit: only that digit tells them apart) before
   its island is tapped. A zone's grid is measured by the script on its first visit (two cells at the top-left corner,
