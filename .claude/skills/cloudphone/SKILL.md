@@ -992,9 +992,18 @@ debugging on in the phone's 开发者选项.
   by the coordinates' glyph sheet) and on the page the resource (`mine_kind`: the picture 45.5 px right
   of 点可获得; 星核 and 星域币 are known, 骰子 has no picture yet: a kept `zs_mine_kind` picture shows the
   first one met; kept only since the name is in `daily_tasks.KEPT`: the log of 2027-01-01 12:49 named a picture that was never written) and the free seats (`mine_seats`: every 可派舰队, x 170.5 / 249.5 / 328, y 498 / 577 /
-  656; the plus 14 px above). `sit`: the seat, the fleet's card; the page closes by itself. 星核 first,
-  then 骰子, then any other (`MINE_RANK`); a mine gone in under 12 min is not worth a 星际指令; guarded
-  seats are never fought for. A fleet that cannot be sent (no 能量 line on its card) goes to
+  656; the plus 14 px above). `sit`: the seat, the fleet's card; the page closes by itself. The order, `MINE_RANK`
+  (the user, 2027-01-01 afternoon: "坐矿工厂优先", "星域币是最高优先级的矿，但是要考虑时间"): a 船坞工坊 first (none stood on the
+  battlefield or the open third of 彼岸04区 that day, and nothing tells one yet), then 星域币, 星核, 骰子, any other; a mine gone in
+  under `MINE_SHORT` (30 min, my number) comes after every mine that lasts longer; one gone in under 12 min is not worth a 星际指令.
+  A mine without a free seat ("如果有人抢，比我船小的直接打"): `mine_holders` (战力: under a seat another holds; our own fleets show
+  N/分钟), `take_seat` (the seat, the teal 袭击 68 px under it, `seat_button`; then 抢夺采集点, whose 袭击 stands 5 px above a
+  ship page's and is read as that one, and on as a ship is fought, `strike`: only on 大胜), `seat_fight` (holder after holder;
+  what was found of each is kept with its time, `mine["found"]`: no 大胜 bars that fleet and the smaller ones for `MINE_FULL`, no 袭击
+  bars all for as long, a fleet of ours under way bars all for `SEAT_HOLD`; `SEAT_TRIES` without 大胜 and the mine rests; a fleet that
+  is not idle in the list is left out like one at a free seat). Free seats are looked for in the whole grid first. Offline only so far: the pages are those of the fight by hand of 12-31.
+  The ice blocks with a frozen ship are 中型星骸 since then (回收进度 3/28, 前往 opens 派遣舰队 at once, "回收中型星骸"; 2 points a
+  recovery by the rules): not touched by the script. A fleet that cannot be sent (no 能量 line on its card) goes to
   `skip_fleets` and the next one is tried at the same mine; a walk that was cut short is due again in
   five minutes; with the view's origin not known the corner comes first. The own zone first, then the
   others (the user, 2027-01-01: "找矿要先本图，如果没有，看别的图"): `mine_round` = `mine_zone` for the zone

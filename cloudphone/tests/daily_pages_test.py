@@ -2618,6 +2618,83 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
           "small one's fits in) is brought to the page's middle and tapped again, once; one that was brought there before its tap is not tapped twice",
           (got, flat(o), o.moved, o.left, p.open_mine((32, 2)), flat(p), p.moved),
           (("core", [(170.5, 484.0)], 600), [(207, 190), (207, 190)], [True], [(207, 190)], False, [(300, 190)], [True]))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("seat_page", "seat_chosen", "seat_fight")):
+        held = {n: [(round(x), round(y)) for x, y in h.mine_holders(s.show(STAR(n)))] for n in ("seat_page", "mine_page_06", "mine_page_mid", "ship_page")}
+        check("the seats of a mine's page that another holds, by 战力: of the label under each (three guards; none where all nine seats are free, nor on a "
+              "ship's page); the seat of a fleet of our own, which shows what it mines a minute, is none",
+              held, {"seat_page": [(170, 465), (170, 544), (248, 544)], "mine_page_06": [(248, 465), (328, 465), (248, 544)], "mine_page_mid": [], "ship_page": []})
+        s.show(STAR("seat_chosen"))
+        lit = (h.seat_button(s.color, (170.0, 465.0)), h.seat_button(s.color, (248.5, 543.5)))
+        s.show(STAR("seat_page"))
+        check("袭击 under a held seat that was tapped, by its teal: under that seat and no other, and not before the tap",
+              (lit, h.seat_button(s.color, (170.0, 465.0))), ((True, False), False))
+        a = mining([STAR("seat_page")], on_tap=[STAR("seat_chosen")], then=[[STAR("seat_fight")], [STAR("ship_list")], [STAR("ship_forecast")], [STAR("fleet_79")]])
+        got, taps = a.take_seat(0, (170.0, 465.0), 207.0, 190.0), flat(a)
+        check("a held seat is fought for (the user, 2027-01-01: \"如果有人抢，比我船小的直接打\"): the seat, 袭击 under it, 袭击 of its holder's page (抢夺采集点), the "
+              "fleet's card, and 袭击 of 战斗预估, which says 大胜; the fleet is under way",
+              (got, close(taps, [(170, 465), (170, 533), (247, 708), (230, 236), (336, 604)])), (True, True))
+        a = mining([STAR("seat_page")], on_tap=[STAR("seat_chosen")], then=[[STAR("seat_fight")], [STAR("ship_list")], ["forecast_even"], [STAR("seat_fight")], [STAR("seat_page")],
+                                                                          [STAR("mines_06")]])
+        got, taps = a.take_seat(0, (170.0, 465.0), 207.0, 190.0), flat(a)
+        check("... a holder the forecast gives no 大胜 over is not fought: 取消, its page and the mine's are closed",
+              (got, (336, 604) in taps, close(taps[4:], [(160, 604), (248, 785), (248, 830)])), ("weak", False, True))
+        a = mining([STAR("seat_page")])
+        got, taps = a.take_seat(0, (170.0, 465.0), 207.0, 190.0), flat(a)
+        check("... a seat that shows no 袭击 after its tap (a fleet of our own army) is none to fight: nothing is tapped where the button would be",
+              (got, (170, 533) in taps, all(t == (170, 465) for t in taps)), ("none", False, True))
+        z = mining([STAR("mines_06")])
+        seats = [(170.0, 465.0), (170.0, 543.5), (248.5, 543.5)]
+        z.mines = {(32, 2): {"seen": time.time(), "kind": "xyb", "held": list(seats), "at": (207.0, 190.0)}}
+        answers, tried = iter(["weak", True, "none"]), []
+        z.take_seat = lambda fleet, seat, x, y: tried.append((fleet, seat)) or next(answers)
+        check("... holder after holder: one that was no 大胜 is not tried again by that fleet or a smaller one, nor one a fleet of ours set out for; with "
+              "none left the mine rests",
+              ([z.seat_fight((32, 2), f) for f in (0, 0, 1, 1)], tried), (["next", True, None, None], [(0, seats[0]), (0, seats[1]), (1, seats[2])]))
+        z.mines[(32, 2)]["found"] = [{"seat": seats[0], "fleet": 3, "what": "weak", "at": time.time()},
+                                     {"seat": seats[1], "fleet": 0, "what": "weak", "at": time.time() - sm.MINE_FULL - 5},
+                                     {"seat": seats[2], "fleet": 0, "what": "ours", "at": time.time() - 60}]
+        answers, tried = iter(["fleet", "again", False, "weak"]), []
+        check("... what a smaller fleet could not beat a stronger one tries; what was found of a holder counts for a quarter of an hour; a fleet that "
+              "cannot go, 星际指令 bought meanwhile and a fight that did not come about are none of the holder's",
+              ([z.seat_fight((32, 2), f) for f in (0, 0, 0)], tried, z.seat_fight((32, 2), 4), len(z.mines[(32, 2)]["found"])),
+              (["fleet", "next", False], [(0, seats[0])] * 3 + [(4, seats[1])], None, 3))
+        two = mining([STAR("mines_06")])
+        two.mines = {(32, 2): {"seen": time.time(), "kind": "xyb", "held": list(seats), "at": (207.0, 190.0)}}
+        two.take_seat = lambda fleet, seat, x, y: "weak"
+        check("... two holders that were no 大胜 and the mine rests, with a third not looked into",
+              [two.seat_fight((32, 2), 0) for _ in range(3)], ["next", None, None])
+        made = cv2.imread(os.path.join(PAGES, STAR("seat_page") + ".png"))
+        made[430 * 2:515 * 2, 369 * 2:445 * 2] = made[430 * 2:515 * 2, 290 * 2:366 * 2]     # (a free seat in the outer column, as a big mine has)
+        MADE["seat_outer"] = made
+        check("... a free seat in the grid's outer column is one (a mine of twenty-five seats: a fleet is not sent to fight where it can sit)",
+              close([(round(x), round(y)) for x, y in h.mine_seats(s.show("seat_outer"))], [(328, 484), (407, 484), (328, 563)]), True)
+        z = mining([STAR("mines_06")])
+        z.mines, z.mine_scan = {(32, 2): {"seen": time.time(), "kind": "xyb"}}, time.time()
+        z.open_mine = lambda cell: z.mines[cell].update(held=[(170.0, 465.0)], at=(207.0, 190.0)) or ("xyb", [], 3600)
+        fights, fought = iter(["next", "fleet", True, None]), []
+        z.seat_fight = lambda cell, fleet: fought.append(fleet) or next(fights)
+        z.leave_ship = lambda x, y: True
+        check("... a mine without a free seat whose seats others hold: the idle fleets fight for them, fleet after fleet, the mine opened anew for each "
+              "try; a fleet that cannot go is left out and the next one tried; with no holder left to fight the mine rests as a full one",
+              (z.mine_zone([0, 1, 2]), fought, sorted(z.skip_fleets), z.mines[(32, 2)].get("full", 0) > time.time()), ((1, True), [0, 0, 1, 2], [0], True))
+        z = mining([STAR("mines_06")])
+        z.mines, z.mine_scan = {(32, 2): {"seen": time.time(), "kind": "xyb"}}, time.time()
+        z.open_mine = lambda cell: z.mines[cell].update(held=[(170.0, 465.0)], at=(207.0, 190.0)) or ("xyb", [], 3600)
+        z.seat_fight = lambda cell, fleet: False
+        z.leave_ship = lambda x, y: True
+        check("... a fight that did not come about says nothing of the mine: it is not put to rest",
+              (z.mine_zone([0, 1]), "full" in z.mines[(32, 2)]), ((0, False), False))
+    z = mining([STAR("mines_06")])
+    now = time.time()
+    z.mines = {(1, 1): {"seen": now, "kind": "xyb", "gone": now + 20 * 60}, (2, 2): {"seen": now, "kind": "core", "gone": now + 90 * 60},
+               (3, 3): {"seen": now, "kind": "xyb", "gone": now + 80 * 60}, (4, 4): {"seen": now, "kind": None, "gone": now + 100 * 60},
+               (5, 5): {"seen": now, "kind": "workshop", "gone": now + 100 * 60}}
+    z.mine_scan, asked = now, []
+    z.open_mine = lambda cell: asked.append(cell)
+    z.mine_zone([0])
+    check("the order the mines are gone to (the user, 2027-01-01: \"坐矿工厂优先\", \"星域币是最高优先级的矿，但是要考虑时间\"): a 船坞工坊 before every mine, then "
+          "星域币, 星核, any other; a mine that is gone in less than half an hour after all that last longer, whatever it gives",
+          asked, [(5, 5), (3, 3), (2, 2), (4, 4), (1, 1)])
     o = mining([STAR("ships_map")])
     brought = []
     o.bring = lambda c, r, exact=False: brought.append((c, r, exact)) or (190.0, 430.0)

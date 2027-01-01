@@ -46,13 +46,14 @@ daily 军需), then 200, 400, 700, 1200, 2000.
 | three pink ships, some four cells wide | 航道押运大队 | 存活数量 25, level 1220, gone after about 10 h | not read |
 | small crystals, crossed swords | 基础星河矿脉-1级星核 | a 固定矿, see below | |
 | orange crystals, a player's face | 被召唤的16级资源矿-鱼罐头 | 15 seats, a player's | no points |
-| ice block, some five cells wide | no popup | | |
+| ice block with a frozen ship, five cells a side | none on 12-31; 中型星骸 on 2027-01-01 (占地规格 5x5, 回收进度 3/28, "大家共同回收，先到先得，回收完即消失") | 前往 opens 派遣舰队 at once (回收中型星骸, 5 min from the base) | 星骸回收: 2 points by the rules; not tried |
 | purple castle | 归帆（本军） | the army's 据点, at x7080,y8576, four cells wide | see "Our army's base" below |
 | teal castle | 逐光（敌军） | another army's 据点, at about x7080,y8550 | not read |
 | orange castle | 铸星（敌军） | another army's 据点, at about x7061,y8569 | not read |
 
 The points for the ships are the rule's (4. above); only the mine's guard was fought. The
-user's order for mines: 星核 first, then 骰子, the others are not worth a fleet (2026-12-31).
+user's order for mines: 星核 first, then 骰子, the others are not worth a fleet (2026-12-31); since
+2027-01-01: a 船坞工坊 before every mine, 星域币 first of the mines ("但是要考虑时间"), then 星核, 骰子.
 
 A popup's 前往 stands at the cell's middle + (82, -24), a mine's (its picture is bigger) at
 + (127, -12). A popup moves the map so that it fits: its cell is kept no higher than y 347.5 and
@@ -118,7 +119,11 @@ counted for each fleet as the rule says, is to be read from 记录 after the min
 - 彼岸星河: 彼岸01区 to 06区 (进入等级 1171, 1231, 1291, 1351, 1411, 1471) around the
   battlefield; the galaxy's level is 1530, jx is 1475: 收益 100%.
 
-Not found yet: where a 船坞工坊 is and what it takes (none stands on the open battlefield: the
+Seen 2027-01-01 in 彼岸04区: a 中型星河矿脉-幻想币 (x7094,y8658; 人数 5/9, 归属 军团, 56 min left, gone an hour later), its
+marked cell under fog and its lower row open: a mine that gives 幻想币. Its page was not seen.
+
+Not found yet: where a 船坞工坊 is and what it takes (nor on 2027-01-01, with the battlefield walked again and the open
+third of 彼岸04区; none stands on the open battlefield: the
 whole map was walked on 12-31); 骰子 mines; what 大型 and 稀有 散落物资 look like; the pink
 group's rewards. 星港情报站's 委托 are exchanges with the armies (seen 12-31 on the user's own
 taps: 1级星核 x71 for 星际探测能量 x105 and 星港合金 x53, 15 hours by a 运输船, two at a time;

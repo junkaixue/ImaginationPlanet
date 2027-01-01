@@ -204,9 +204,17 @@ BASE_TH = 0.9               # our own base's marker on a zone's map, the green p
                             # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
                             # saved pages: 0.95 to 1.00)
-MINE_RANK = {"core": 0, "dice": 1}  # which mine a fleet sits in first, by what it gives: 星核, then 骰子 (the user: "矿尽量是星核，
-                            # 其次是骰子，其他的资源都不怎么样"), then any other (星域币, or one whose picture is not known:
-                            # that is better than a fleet at home with nothing it may do). No picture of 骰子 is known yet
+MINE_RANK = {"workshop": 0, "xyb": 1, "core": 2, "dice": 3}     # which a fleet sits in first, by what it gives. A 船坞工坊
+                            # before every mine (the user, 2027-01-01: "坐矿工厂优先"; none stood on the open maps that day, and
+                            # nothing tells one yet), 星域币 first of the mines ("星域币是最高优先级的矿，但是要考虑时间"), then
+                            # 星核, then 骰子 ("矿尽量是星核，其次是骰子，其他的资源都不怎么样"), then any other (one whose picture
+                            # is not known: better than a fleet at home with nothing it may do). No picture of 骰子 is known yet
+MINE_SHORT = 30 * 60        # "要考虑时间": a mine that is gone sooner than this comes after every mine that lasts longer, whatever
+                            # it gives (a fleet mines some 2500 points a minute: half an hour is the least that pays a flight)
+SEAT_TRIES = 2              # holders of a mine without a free seat that a fleet's forecast was no 大胜 over, before the mine
+                            # is left for MINE_FULL (what was found of a holder counts as long: it may be another by then)
+SEAT_HOLD = 45 * 60         # a seat that a fleet of ours set out to fight for is no other fleet's to fight for this long (the
+                            # fleet may be forty minutes on its way from another zone; after that a holder there is another's)
 MINE_SCAN = 20 * 60         # the zone's map is walked for mines no more often than this (17 drags, 50 s on 彼岸06区)
 MINE_KEEP = 2 * 3600        # a mine that was seen is forgotten after this long (jx: one had 26 min left, one 1 h 36 min)
 MINE_LEFT = 12 * 60         # a mine that is gone sooner than this is not worth a 星际指令: the flight there takes five minutes
@@ -318,9 +326,17 @@ SM = {
                                         # popup's lines stand under one another, whatever the mine's size
     "mine_title": DT["zs_mine_title"], "mine_blank": DT["zs_mine_blank"],       # a mine's page: its title's end, its 点击空白处关闭
     "mine_gain": (284.5, 269.0), "mine_icon_dx": 45.5,  # 点可获得 of its line 每开采N点可获得, and the resource's picture right of it
-    "mine_seats": (130.0, 460.0, 370.0, 690.0),         # the part of the page its seats' 可派舰队 stand in (two rows of three,
-                                        # or three: x 170.5, 249.5, 328; y 498, 577, 656)
+    "mine_seats": (70.0, 390.0, 430.0, 755.0),          # the part of the page its seats' 可派舰队 stand in: the whole grid of five by
+                                        # five (a mine of six or nine has them at x 170.5, 249.5, 328; y 498, 577, 656; one of
+                                        # twenty-five in the outer rows and columns too: a fleet is not sent to fight for a
+                                        # seat while one of those is free)
     "mine_seat_dy": -14.0,              # a free seat is tapped this far from its 可派舰队 (on its plus)
+    "seat_held": (23.0, -44.5),         # a seat that another holds: its middle from 战力: of the label under it (jx: the label at
+                                        # 147, 509.5 under the seat at 170, 465) ...
+    "seat_grid": (70.0, 360.0, 430.0, 720.0),   # ... the part of the page the seats stand in (five by five) ...
+    "seat_attack": 68.0,                # ... 袭击, which a tap on such a seat brings, this far under the seat's middle ...
+    "seat_teal": (-32.0, -6.0, -18.0, 6.0),     # ... and the part of that button left of its word, from the button's middle: its
+                                        # colour tells it (jx: 22, 135, 142; the page's own there: 13, 53, 94)
     "fleets": (335.0, 820.0),           # 队伍 of the map page's bar: 我的舰队 ...
     "fleets_title": DT["zs_fleets_title"],      # ... its title (where its picture is) ...
     "fleet_tabs": (99.0, 172.0, 248.0, 324.0, 400.0), "fleet_tab_y": 177.0,     # ... its five tabs (where they are tapped) ...
@@ -838,9 +854,75 @@ class StarMap(DailyTasks):
 
     def mine_seats(self, gs):
         """Where the free seats of the open mine page are tapped: on the plus over each 可派舰队,
-        row by row. A seat with a guard (军团哨舰, 联盟哨舰) or a fleet is none: no seat is fought for."""
+        row by row. A seat with a guard (军团哨舰, 联盟哨舰) or a fleet is none (mine_holders)."""
         x1, y1, x2, y2 = SM["mine_seats"]
         return [(p.x, p.y + SM["mine_seat_dy"]) for p in self.all_at("ZZsMineFree", gs, 0.9) if x1 <= p.x <= x2 and y1 <= p.y <= y2]
+
+    def mine_holders(self, gs):
+        """The seats of the open mine page that another holds, a guard (军团哨舰, 联盟哨舰) or
+        another player's fleet: by 战力: of the label under each (a fleet of our own shows what
+        it mines a minute instead). Where each is tapped, row by row."""
+        x1, y1, x2, y2 = SM["seat_grid"]
+        dx, dy = SM["seat_held"]
+        held = [(p.x + dx, p.y + dy) for p in self.all_at("ZZsSeatPower", gs, 0.85)]
+        return sorted(((x, y) for x, y in held if x1 <= x <= x2 and y1 <= y <= y2), key=lambda s: (round(s[1] / 20.0), s[0]))
+
+    def seat_button(self, color, seat):
+        """袭击 stands under the seat at `seat` (the tap on a held seat brought it): by its teal."""
+        dx1, dy1, dx2, dy2 = SM["seat_teal"]
+        k, x, y = self.sft, seat[0], seat[1] + SM["seat_attack"]
+        part = color[int((y + dy1) * k):int((y + dy2) * k), int((x + dx1) * k):int((x + dx2) * k), :3]
+        if part.size == 0:
+            return False
+        r, g, b = (float(v) for v in part.reshape(-1, 3).mean(0))
+        return g > 100 and r < 70 and g - r > 60
+
+    def take_seat(self, fleet, seat, x, y):
+        """With a mine's page open: `fleet` fights the holder of the seat at `seat` for it (the
+        user, 2027-01-01: "如果有人抢，比我船小的直接打"): the seat, 袭击 under it, and from the
+        holder's page (抢夺采集点) on as a ship is fought (strike): only where 战斗预估 says 大胜,
+        which is the game's own word for a holder smaller than the fleet. True when the fleet
+        is under way; "weak" when the forecast is no 大胜; "none" when the seat shows no 袭击 (a
+        fleet of our own army is not fought) or its holder's page did not come; "again",
+        "fleet" and False as strike. (x, y): the mine's place on the map, for the way back."""
+        shown = lambda g: self.mine_page(g) and self.seat_button(self.shot()[0], seat)
+        page = lambda g: self.zs_top("ZZsShipAttack", g, SM["ship_attack"])
+        if not self.tap_to(seat, "a held seat (for its 袭击)", shown, frm=self.mine_page):
+            log("No 袭击 came under the held seat: its holder is not fought")
+            return "none"
+        if not self.tap_to((seat[0], seat[1] + SM["seat_attack"]), "袭击 (under the held seat)", page, frm=shown, wait=PAGE_WAIT):
+            log("The holder's page (抢夺采集点) did not open after 袭击")
+            self.save_debug("zs_odd")
+            return "none"
+        return self.strike(fleet, x, y, "a seat's holder", landed=self.mine_page)
+
+    def seat_fight(self, cell, fleet):
+        """With the page of the mine noted by `cell` open and no seat free: `fleet` fights for a
+        seat that another holds (take_seat). What was found of a holder is kept with the mine,
+        each with its time: one whose forecast was no 大胜 is not tried again by this fleet or a
+        smaller one (a fleet's number is its rank: fleet 1 is the strongest) for MINE_FULL, one
+        that showed no 袭击 by none for as long, and one a fleet of ours set out for by none for
+        SEAT_HOLD. True: the fleet is under way. "next": that holder was none to fight, or
+        星际指令 were bought meanwhile, and a holder is left to try (the map is plain again: the
+        mine is opened anew). "fleet": it is this fleet that cannot go. None: no holder is left
+        for this fleet, or SEAT_TRIES of them were no 大胜: the mine rests. False: the fight did
+        not come about, and nothing is known of the holder."""
+        mine, now = self.mines[cell], time.time()
+        keep = {"weak": MINE_FULL, "none": MINE_FULL, "ours": SEAT_HOLD}
+        found = mine["found"] = [e for e in mine.get("found", ()) if now - e["at"] < keep[e["what"]]]
+        bars = lambda e: e["what"] != "weak" or e["fleet"] <= fleet
+        near = lambda s, e: abs(s[0] - e["seat"][0]) < 20 and abs(s[1] - e["seat"][1]) < 20
+        left = lambda: [s for s in mine.get("held", ()) if not any(bars(e) and near(s, e) for e in found)]
+        lost = lambda: sum(1 for e in found if e["what"] == "weak" and e["fleet"] <= fleet)
+        seats = left()
+        if not seats or lost() >= SEAT_TRIES:
+            return None
+        took = self.take_seat(fleet, seats[0], *mine.get("at", PREFER))
+        if took is True or took in ("weak", "none"):
+            found.append({"seat": seats[0], "fleet": fleet, "what": "ours" if took is True else took, "at": time.time()})
+        if took in ("weak", "none"):
+            return "next" if left() and lost() < SEAT_TRIES else None
+        return "next" if took == "again" else took
 
     def find_mine(self, cell):
         """Where the mark of the mine noted by `cell` stands on the plain map as it is now: the
@@ -921,13 +1003,15 @@ class StarMap(DailyTasks):
             return False
         gs = self.look()[1]
         kind, seats = self.mine_kind(gs), self.mine_seats(gs)
+        mine["held"] = self.mine_holders(gs)
         if kind is None and not self.kind_kept:
             self.kind_kept = True           # (a resource without a picture: kept for one to be made of it)
             log("This mine's resource is not one that is known by its picture (see the kept picture zs_mine_kind)")
             self.save_debug("zs_mine_kind")
         mine["kind"], mine["at"] = kind, (x, y)
         if not seats:
-            mine["full"] = time.time() + MINE_FULL
+            if not mine["held"]:
+                mine["full"] = time.time() + MINE_FULL
             self.save_debug("zs_mine_full")     # (kept: the seats are looked for where a mine of six or nine has them, and a
                                                 # 超大, 人数 3/25 on jx, was never seen from inside)
         return kind, seats, left
@@ -996,11 +1080,12 @@ class StarMap(DailyTasks):
         if not any(open_(m) for m in self.mines.values()) and now - self.mine_scan >= MINE_SCAN:
             walked = self.scan_mines()
         rank = lambda c: MINE_RANK.get(self.mines[c].get("kind"), len(MINE_RANK))
+        short = lambda c: self.mines[c].get("gone", float("inf")) - time.time() < MINE_SHORT
         far = lambda c: 0 if self.base is None else (c[0] - self.base[0]) ** 2 + (c[1] - self.base[1]) ** 2
         sent = 0
         for phase in ("look", "sit"):
             cells = [c for c in self.mines if open_(self.mines[c]) and ("kind" not in self.mines[c]) == (phase == "look")]
-            for cell in sorted(cells, key=lambda c: (rank(c), far(c))):
+            for cell in sorted(cells, key=lambda c: (short(c), rank(c), far(c))):
                 while idle and cell in self.mines and open_(self.mines[cell]) and not (self.short or self.stop_requested or self.blocked):
                     got = self.open_mine(cell)
                     if not got:
@@ -1013,17 +1098,36 @@ class StarMap(DailyTasks):
                     kind, seats, left = got
                     name = (self.x0 + cell[0], self.y0 + cell[1])
                     took = False
-                    # (another mine that may be better: one that is not looked at yet, or one known to give more)
-                    better = any(c != cell and open_(m) and ("kind" not in m or rank(c) < rank(cell)) for c, m in self.mines.items())
+                    # (another mine that may be better: one that is not looked at yet, or one known to give more, or to
+                    # last where this one is gone soon)
+                    better = any(c != cell and open_(m) and ("kind" not in m or (short(c), rank(c)) < (short(cell), rank(cell)))
+                                 for c, m in self.mines.items())
                     if left is not None and left < least:
                         log(f"The mine at about {name} is gone in {left // 60} min: not worth a 星际指令" + (" and the way from another zone" if sure else ""))
                     elif left is None and sure:
                         log(f"The mine at about {name}: its time left is not read; no fleet is sent that far for it (looked at again in {MINE_FULL // 60} min)")
                         self.mines[cell]["full"] = time.time() + MINE_FULL
-                    elif not seats:
+                    elif not seats and not self.mines[cell].get("held"):
                         log(f"The mine at about {name} has no free seat: looked at again in {MINE_FULL // 60} min")
                     elif phase == "look" and better:
                         pass                # (decided once all are known: the fleets go to the best one first)
+                    elif not seats:
+                        # (every seat is held: the user, 2027-01-01, "如果有人抢，比我船小的直接打". A holder the fleet
+                        # clearly beats is fought for its seat; the strongest idle fleet goes first)
+                        fleet = idle[0]
+                        took = False if self.dry_run else self.seat_fight(cell, fleet)
+                        if took is True:
+                            idle.pop(0)
+                            sent += 1
+                            log(f"Fleet {fleet + 1} is under way to fight for a seat of the mine at about {name} of {self.name} "
+                                f"({kind or 'a resource not known by its picture'}" + ("" if left is None else f", {left // 60} min left") + ")")
+                        elif took == "fleet":
+                            idle.pop(0)     # (as at a free seat: the next fleet is tried at the same mine)
+                            self.skip_fleets.add(fleet)
+                        elif took is None and cell in self.mines:
+                            log(f"The mine at about {name} has no free seat and no holder that fleet {fleet + 1} fights: looked at again in "
+                                f"{MINE_FULL // 60} min")
+                            self.mines[cell]["full"] = time.time() + MINE_FULL
                     else:
                         fleet = idle[0]
                         took = self.sit(fleet, seats[0])
@@ -1037,7 +1141,7 @@ class StarMap(DailyTasks):
                             self.skip_fleets.add(fleet)     # this one not again on this visit)
                     if took is not True:
                         self.leave_ship(*self.mines.get(cell, {}).get("at", PREFER))
-                        if took != "fleet":
+                        if took not in ("fleet", "next"):
                             break
         return sent, bool(walked) and not any(open_(m) for m in self.mines.values())
 
@@ -1354,12 +1458,31 @@ class StarMap(DailyTasks):
             self.leave_ship(x, y)
             return "other" if other else False
         page = lambda g: self.zs_top("ZZsShipAttack", g, SM["ship_attack"])
+        if not self.tap_to((go.x, go.y), "前往 (远航哨舰)", page, frm=lambda g: self.ship_popup(g) is not None, wait=PAGE_WAIT):
+            log("The ship's page did not open after 前往")
+            self.leave_ship(x, y)
+            return False
+        return self.strike(fleet, x, y, "远航哨舰")
+
+    def strike(self, fleet, x, y, what, landed=None):
+        """From the page of a thing that is fought, 袭击 at its foot (a 远航哨舰's page, 抢夺采集点 of
+        a seat's holder): that 袭击, `fleet`'s card in the list, and 袭击 of 战斗预估 where that
+        says 大胜 (else 取消: no fight that is not a clear win). With no 星际指令 left the game
+        asks whether to buy five: bought as for an exploration unless the coins are few; the
+        attack is the caller's to make anew then ("again"). True when the fleet is under way;
+        "weak" when the forecast is no 大胜; False when the attack did not come about (with
+        `landed`: "fleet" when it is this fleet that is not idle in the list). The map
+        is plain again in each case, as far as leave_ship gets ((x, y): the thing's place on
+        it). `landed`: a page the game may show again in the map's place with the fleet under
+        way (a mine's): it is left, and the bar on top says whether the fleet went."""
+        page = lambda g: self.zs_top("ZZsShipAttack", g, SM["ship_attack"])
         listed = lambda g: self.zs_top("ZZsListTitle", g, SM["list_title"])
         card_y = SM["card_energy"][1] + fleet * SM["card_dy"]
         ready = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
         forecast = lambda g: self.zs_top("ZZsForecastGo", g, SM["forecast_go"])
         won = lambda g: forecast(g) and self.at_place("ZZsForecastWin", g, SM["forecast_win"]) is not None
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
+        arrived = lambda g: gone(g) or (landed is not None and not forecast(g) and bool(landed(g)))
 
         def after_prompt():
             # (the game's prompt for 星际指令, wherever in the attack it comes: five are bought as for an exploration,
@@ -1373,34 +1496,40 @@ class StarMap(DailyTasks):
             return "again" if fresh else False
 
         came = False
-        if not self.tap_to((go.x, go.y), "前往 (远航哨舰)", page, frm=lambda g: self.ship_popup(g) is not None, wait=PAGE_WAIT):
-            log("The ship's page did not open after 前往")
-        elif not self.tap_to(SM["ship_attack"], "袭击 (远航哨舰)", lambda g: listed(g) or self.buy_ask(g), frm=page):
+        if not self.tap_to(SM["ship_attack"], f"袭击 ({what})", lambda g: listed(g) or self.buy_ask(g), frm=page):
             log("派遣舰队 did not open after 袭击")
         elif self.buy_ask(self.look()[1]):
             return after_prompt()
         elif not ready(self.look()[1]):
             log(f"Fleet {fleet + 1} is not idle in 派遣舰队: no attack")
+            if landed is not None:          # (this fleet cannot go: another one may, to the same holder)
+                self.leave_ship(x, y)
+                return "fleet"
         elif self.dry_run:
-            log(f"[DRY] fleet {fleet + 1} would attack the 远航哨舰")
-        elif not self.tap_to((SM["card"][0], card_y), f"fleet {fleet + 1} (to the 远航哨舰)", lambda g: forecast(g) or self.buy_ask(g), frm=ready):
+            log(f"[DRY] fleet {fleet + 1} would attack the {what}")
+        elif not self.tap_to((SM["card"][0], card_y), f"fleet {fleet + 1} (to the {what})", lambda g: forecast(g) or self.buy_ask(g), frm=ready):
             log("战斗预估 did not come after the fleet's card")
         elif self.buy_ask(self.look()[1]):
             return after_prompt()
         elif not won(self.look()[1]):
-            log(f"战斗预估 does not say 大胜 for fleet {fleet + 1}: 取消, the ship is not fought")
+            log(f"战斗预估 does not say 大胜 for fleet {fleet + 1}: 取消, the {what} is not fought")
             self.save_debug("zs_odd")
             self.leave_ship(x, y)
             return "weak"
         else:
-            self.tap_to(SM["forecast_go"], "袭击 (战斗预估: 大胜)", lambda g: gone(g) or self.buy_ask(g) or self.offer(g), frm=won, taps=1, wait=PAGE_WAIT)
+            self.tap_to(SM["forecast_go"], "袭击 (战斗预估: 大胜)", lambda g: arrived(g) or self.buy_ask(g) or self.offer(g), frm=won, taps=1, wait=PAGE_WAIT)
             gs = self.look()[1]
             if self.offer(gs):
                 self.close_offer(gs)
-                gs = self.wait_plain(gone, 4.0)[1]
+                gs = self.wait_plain(arrived, 4.0)[1]
             if self.buy_ask(gs):
                 return after_prompt()
-            came = gone(gs)
+            came = arrived(gs)
+            if came and not gone(gs):
+                # (the page the fight was begun from is back, with the fleet under way: left, and the map's bar asked.
+                # On another page no fleet shows 空闲中: only the plain map says that the fleet went)
+                self.leave_ship(x, y)
+                came = gone(self.look()[1])
             if not came:
                 log(f"Fleet {fleet + 1} is not seen under way after 袭击")
                 self.save_debug("zs_odd")

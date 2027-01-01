@@ -617,6 +617,7 @@ single_find_map = {
     "ZZsMineTitle": get_image_path("zone/zs_mine_title.png"),    # 星河矿脉, the end of a mine page's title (基础 or 中型 before it)
     "ZZsMineGain": get_image_path("zone/zs_mine_gain.png"),      # 点可获得 of that page's line 每开采N点可获得: the resource's picture follows it
     "ZZsMineFree": get_image_path("zone/zs_mine_free.png"),      # 可派舰队 under the plus of a free seat
+    "ZZsSeatPower": get_image_path("zone/zs_seat_power.png"),    # 战力: of the label under a seat that another holds (军团哨舰 战力:209.88万)
     "ZZsResCore": get_image_path("zone/zs_res_core.png"),        # 星核, the green gem (that line's picture)
     "ZZsResXyb": get_image_path("zone/zs_res_xyb.png"),          # 星域币, the purple coin with a star
     "ZMaintenance": get_image_path("zone/maintenance.png"),      # "服务器维护中": the server's notice (提示, 确定) over whatever page was open
