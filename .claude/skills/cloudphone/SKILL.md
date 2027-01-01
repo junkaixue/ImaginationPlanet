@@ -1003,7 +1003,8 @@ debugging on in the phone's 开发者选项.
   bars all for as long, a fleet of ours under way bars all for `SEAT_HOLD`; `SEAT_TRIES` without 大胜 and the mine rests; a fleet that
   is not idle in the list is left out like one at a free seat). Free seats are looked for in the whole grid first. Offline only so far: the pages are those of the fight by hand of 12-31.
   The ice blocks with a frozen ship are 中型星骸 since then (回收进度 3/28, 前往 opens 派遣舰队 at once, "回收中型星骸"; 2 points a
-  recovery by the rules): not touched by the script. A fleet that cannot be sent (no 能量 line on its card) goes to
+  recovery by the rules): not touched by the script, by the user's word ("不要，打黄船4分，开这个2分，没有意义，开图是为了看到东西不是
+  为了积分": the points are the yellow ships', 4 each; fog is opened to see what stands on the map, not for its point). A fleet that cannot be sent (no 能量 line on its card) goes to
   `skip_fleets` and the next one is tried at the same mine; a walk that was cut short is due again in
   five minutes; with the view's origin not known the corner comes first. The own zone first, then the
   others (the user, 2027-01-01: "找矿要先本图，如果没有，看别的图"): `mine_round` = `mine_zone` for the zone
