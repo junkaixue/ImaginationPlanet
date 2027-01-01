@@ -123,6 +123,11 @@ counted for each fleet as the rule says, is to be read from 记录 after the min
 Seen 2027-01-01 in 彼岸04区: a 中型星河矿脉-幻想币 (x7094,y8658; 人数 5/9, 归属 军团, 56 min left, gone an hour later), its
 marked cell under fog and its lower row open: a mine that gives 幻想币. Its page was not seen.
 
+Seen 2027-01-01 evening: a 大型星河矿脉 beside the base in 彼岸04区 (level 17, fifteen seats: the grid's three middle rows, 2 h 40 min
+left, 每开采10170点可获得 a box x1, 基础开采效率 2000点/分钟; seven 联盟哨舰 of 232万, three players of our own army). A mine's page
+says on top 今日剩余主动袭击领主舰队次数 24/25: fights for a seat are 25 a day. A 基础 mine of the battlefield at 23:36: its six seats
+held by players of 铸星 (236万 to 354万), names in red.
+
 Not found yet: where a 船坞工坊 is and what it takes (nor on 2027-01-01, with the battlefield walked again and the open
 third of 彼岸04区; none stands on the open battlefield: the
 whole map was walked on 12-31); 骰子 mines; what 大型 and 稀有 散落物资 look like; the pink

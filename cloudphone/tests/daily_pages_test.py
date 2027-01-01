@@ -2684,6 +2684,57 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
         z.leave_ship = lambda x, y: True
         check("... a fight that did not come about says nothing of the mine: it is not put to rest",
               (z.mine_zone([0, 1]), "full" in z.mines[(32, 2)]), ((0, False), False))
+    if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("seat_players", "mine_page_large", "popup_bright")):
+        rounded = lambda seats: [(round(x), round(y)) for x, y in seats]
+        sp = s.show(STAR("seat_players"))       # (jx, 2027-01-01 23:36: a 基础 mine of the battlefield, its six seats held by players of 铸星)
+        check("the seats that players of another army hold, by the red of the name under each (the user: \"如果有人抢，比我船小的直接打\"; the label "
+              "under such a seat names the army, not 战力:, and the mine passed for one with nobody to fight): all six; by 战力: alone none, and no seat is free",
+              (close(rounded(h.mine_holders(sp, s.color)), [(170, 464), (249, 464), (328, 464), (170, 543), (249, 543), (328, 543)]), h.mine_holders(sp), h.mine_seats(sp),
+               bool(h.mine_page(sp))), (True, [], [], True))
+        lg = s.show(STAR("mine_page_large"))    # (jx, 2027-01-01 19:14: a 大型 mine of 彼岸04区, fifteen seats)
+        check("... a page with guards, players of our own army (a green name, 本军) and free seats: the seven guards and nobody else; five seats are free, "
+              "those of the outer columns among them",
+              (rounded(h.mine_holders(lg, s.color)) == rounded(h.mine_holders(lg)), len(h.mine_holders(lg)), h.enemy_seats(s.color),
+               close(rounded(h.mine_seats(lg)), [(92, 484), (249, 484), (407, 484), (328, 563), (407, 563)]), bool(h.mine_page(lg))), (True, 7, [], True, True))
+        reds = {n: (s.show(STAR(n)), h.enemy_seats(s.color))[1] for n in ("seat_page", "mine_page_06", "mine_page_mid", "seat_chosen", "ship_page", "mines_06")}
+        check("... a fleet of our own, guards, free seats, a ship's page, the map: no seat of another army's player", reds, {n: [] for n in reds})
+        o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("seat_players")]])
+        got = o.open_mine((32, 2))
+        check("... the mine's page is opened with them noted as its holders: no free seat, six to fight for",
+              (got is not None and got is not False and got[1], len(o.mines[(32, 2)]["held"])), ([], 6))
+        dim = (cv2.imread(os.path.join(PAGES, STAR("seat_players") + ".png")) * 0.8).astype("uint8")
+        MADE["seat_players_dim"] = dim          # (the page while it is still coming up: at 0.8 of its brightness)
+        s.show("seat_players_dim")
+        check("... read as the full page while the page is still coming up (the red is told by its colours' shares): the same six",
+              close(rounded(h.enemy_seats(s.color)), [(170, 464), (249, 464), (328, 464), (170, 543), (249, 543), (328, 543)]), True)
+        short = cv2.imread(os.path.join(PAGES, STAR("seat_players") + ".png"))
+        short[(464 + 22) * 2:(464 + 38) * 2, (170 - 7) * 2:(170 + 38) * 2] = short[(464 + 22) * 2, (170 + 37) * 2]      # (the first seat's name: its
+        MADE["seat_short_name"] = short         # server's mark and nothing after it, "S4 ·")
+        s.show("seat_short_name")
+        check("... a name that is as short as a name can be, the server's mark alone, is still one", len(h.enemy_seats(s.color)), 6)
+        pb = s.show(STAR("popup_bright"))       # (jx, 2027-01-02 02:35: the popup of the cell x7125,y8666, ice in the open cells under 探索's left part)
+        at = h.popup_cell(pb)
+        check("探索 of a cell's popup that lies over a bright thing (the button is see-through: its score is under a label's, and five taps that each "
+              "brought it were read as no 探索): known at its own place beside the cell, and by everything that asks for a cell's popup",
+              (h.explore_shown(pb, 176.5, 422.5), at is not None and close([(round(at[0]), round(at[1]))], [(176, 422)]),
+               h.near_popup(pb, 170.0, 430.0) is not None, h.unknown_page(pb)), (True, True, True, False))
+        others = ("map_06", "mines_06", "ships_map", "mine_popup", "mine_popup_mid", "mine_popup_big", "ship_popup", "base_popup", "galaxy_fleet_popup", "army",
+                  "base_shop", "seat_chosen", "buy_gift", "mine_page_06", "seat_players", "galaxy")
+        plain = {n: (h.popup_cell(s.show(STAR(n))), h.explore_shown(s.gray, 176.5, 422.5)) for n in others}
+        check("... the plain map, the popup of a mine, a ship, a base or a fleet, and the other pages of 星际探险 show no cell's popup by that score: the "
+              "button of another thing's popup does not pass for 探索, nor does 探索度 of the bar on top",
+              plain, {n: (None, False) for n in plain})
+        tpl = cv2.imread(sm.single_find_map["ZZsExplore"], cv2.IMREAD_GRAYSCALE)
+        best = {}
+        for n in sorted(os.listdir(os.path.join(PAGES, "..", "star"))):
+            page = cv2.imread(os.path.join(PAGES, "..", "star", n), cv2.IMREAD_GRAYSCALE)
+            if n.endswith(".png") and page is not None and page.shape[1] == 994:
+                part = page[int(sm.EXPLORE_FROM[1] * 2):, int(sm.EXPLORE_FROM[0] * 2 - tpl.shape[1] / 2):]
+                best[n] = float(cv2.matchTemplate(part, tpl, cv2.TM_CCOEFF_NORMED).max())
+        with_popup = sorted(n for n, v in best.items() if v >= sm.EXPLORE_TH)
+        check("... of all the saved pages of 星际探险 those that count as a cell's popup are the eleven that show one, and no other page comes within "
+              "0.05 of the score that counts",
+              (len(with_popup), "popup_bright.png" in with_popup, [n for n, v in best.items() if sm.EXPLORE_TH - 0.05 < v < sm.EXPLORE_TH]), (11, True, []))
     z = mining([STAR("mines_06")])
     now = time.time()
     z.mines = {(1, 1): {"seen": now, "kind": "xyb", "gone": now + 20 * 60}, (2, 2): {"seen": now, "kind": "core", "gone": now + 90 * 60},

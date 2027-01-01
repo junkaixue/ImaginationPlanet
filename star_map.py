@@ -285,6 +285,23 @@ ISLAND_DY = 38.0            # a zone's island on the galaxy's page, under its la
 ASK_PARTS = ((123, 181), (450, 489))    # the columns of the prompt's picture that hold its price (150) and its number (×5) ...
 ASK_EXACT = 0.97            # ... each has to be the picture's own to this score before 确定 is tapped (another digit: far below)
 HALF_TH = 0.85              # the left half of 探索 (the other half under a button of the page's right side)
+EXPLORE_TH = 0.8            # 探索 of a cell's popup counts from this score on in the part of the page it can stand in. The
+                            # button is see-through: a bright thing under it (jx, 2027-01-02 02:31 to 02:42: ice that stood
+                            # in the open cells beside the tapped one, under the button's left part) took its score to
+                            # 0.87, 0.88 and 0.90, under a label's 0.9, and five taps that each brought 探索 were read as
+                            # "no 探索 came". The saved popups score 0.87 to 1.00 there; of the 188 saved pages without one
+                            # the best is 0.745 (a fleet's popup on the galaxy's page), a base's popup 0.70, a mine's 0.68
+EXPLORE_FROM = (150.0, 125.0)       # ... that part of the page: a cell stands no further left than x 74, its 探索 83.5 px right
+                            # of it; above y 125 is the bar on top, whose 探索度 scores 0.75 to 0.79, and left of x 150 a
+                            # page of 远征军 scores 0.85
+ENEMY_NAME = 100            # a seat of a mine's page is held by a player of another army when the name under it is written
+                            # in red: this many pixels of that red in the name's line (jx, 2027-01-01 23:36: 866 to 943 under
+                            # the six seats that players of 铸星 held, 805 to 887 on that page at 0.8 of its brightness; the
+                            # server's mark that every name begins with, "S4 · ", alone gives some 190, a character after it
+                            # 150 more. None under a guard's white name, a player of our own army's green one, a fleet of
+                            # ours or a free seat, on any saved page of a mine) ...
+ENEMY_RED = ((0.45, 0.70), (0.40, 0.66))    # ... that red by its colours' shares, not their height (230, 132, 121: green 0.57
+                            # and blue 0.53 of its red), so that a page which is still coming up is read as the full one
 TITLE_TH = 0.9              # the zone's number in the title over the map is the one cut when the zone was opened
 DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as they were: fewer pixels than this differ by
                             # more than that (two counts that differ in one digit: some hundred)
@@ -338,6 +355,8 @@ SM = {
     "seat_held": (23.0, -44.5),         # a seat that another holds: its middle from 战力: of the label under it (jx: the label at
                                         # 147, 509.5 under the seat at 170, 465) ...
     "seat_grid": (70.0, 360.0, 430.0, 720.0),   # ... the part of the page the seats stand in (five by five) ...
+    "seat_first": (91.75, 385.25), "seat_step": 78.75,  # ... the middle of the grid's first seat, and a seat's width and height ...
+    "seat_name": (30.0, 36.0, 6.0),     # ... the name under a seat: this far under its middle, half its line's width and height ...
     "seat_attack": 68.0,                # ... 袭击, which a tap on such a seat brings, this far under the seat's middle ...
     "seat_teal": (-32.0, -6.0, -18.0, 6.0),     # ... and the part of that button left of its word, from the button's middle: its
                                         # colour tells it (jx: 22, 135, 142; the page's own there: 13, 53, 94)
@@ -862,14 +881,39 @@ class StarMap(DailyTasks):
         x1, y1, x2, y2 = SM["mine_seats"]
         return [(p.x, p.y + SM["mine_seat_dy"]) for p in self.all_at("ZZsMineFree", gs, 0.9) if x1 <= p.x <= x2 and y1 <= p.y <= y2]
 
-    def mine_holders(self, gs):
-        """The seats of the open mine page that another holds, a guard (军团哨舰, 联盟哨舰) or
-        another player's fleet: by 战力: of the label under each (a fleet of our own shows what
-        it mines a minute instead). Where each is tapped, row by row."""
+    def mine_holders(self, gs, color=None):
+        """The seats of the open mine page that another holds. A guard (军团哨舰, 联盟哨舰): by
+        战力: of the label under it. A player of another army (with `color`, the page's capture):
+        by the red of the name under the seat (enemy_seats): its label names the army, 铸星
+        297.76万, not 战力:. A fleet of our own shows what it mines a minute, a player of our own
+        army a green name and 本军: neither is one. Where each is tapped, row by row."""
         x1, y1, x2, y2 = SM["seat_grid"]
         dx, dy = SM["seat_held"]
         held = [(p.x + dx, p.y + dy) for p in self.all_at("ZZsSeatPower", gs, 0.85)]
-        return sorted(((x, y) for x, y in held if x1 <= x <= x2 and y1 <= y <= y2), key=lambda s: (round(s[1] / 20.0), s[0]))
+        held = [(x, y) for x, y in held if x1 <= x <= x2 and y1 <= y <= y2]
+        for x, y in (self.enemy_seats(color) if color is not None else ()):
+            if not any(abs(x - a) < 20 and abs(y - b) < 20 for a, b in held):
+                held.append((x, y))
+        return sorted(held, key=lambda s: (round(s[1] / 20.0), s[0]))
+
+    def enemy_seats(self, color):
+        """The seats of the open mine page that a player of another army holds (the user,
+        2027-01-01: "如果有人抢，比我船小的直接打"; jx the same night: a mine whose six seats were all
+        held by players of 铸星, each smaller than any fleet of ours, passed for one with nobody
+        to fight): the name under such a seat is red (ENEMY_NAME, ENEMY_RED), at the seat's fixed
+        place in the grid of five by five."""
+        k, seats = self.sft, []
+        (fx, fy), step, (down, wide, high) = SM["seat_first"], SM["seat_step"], SM["seat_name"]
+        (g1, g2), (b1, b2) = ENEMY_RED
+        for j in range(5):
+            for i in range(5):
+                x, y = fx + i * step, fy + j * step
+                band = color[int((y + down - high) * k):int((y + down + high) * k), int((x - wide) * k):int((x + wide) * k), :3].astype(float)
+                r, g, b = band[..., 0], band[..., 1], band[..., 2]
+                red = (r >= 140) & (g >= g1 * r) & (g <= g2 * r) & (b >= b1 * r) & (b <= b2 * r)
+                if int(red.sum()) >= ENEMY_NAME * (k / 2.0) ** 2:
+                    seats.append((x, y))
+        return seats
 
     def seat_button(self, color, seat):
         """袭击 stands under the seat at `seat` (the tap on a held seat brought it): by its teal."""
@@ -1010,9 +1054,9 @@ class StarMap(DailyTasks):
             self.save_debug("zs_odd")
             self.leave_ship(x, y)
             return False
-        gs = self.look()[1]
+        color, gs = self.look()
         kind, seats = self.mine_kind(gs), self.mine_seats(gs)
-        mine["held"] = self.mine_holders(gs)
+        mine["held"] = self.mine_holders(gs, color)
         if kind is None and not self.kind_kept:
             self.kind_kept = True           # (a resource without a picture: kept for one to be made of it)
             log("This mine's resource is not one that is known by its picture (see the kept picture zs_mine_kind)")
@@ -2466,6 +2510,18 @@ class StarMap(DailyTasks):
         if c is not None:
             return (c.x - SM["explore"][0], c.y - SM["explore"][1]) if self.brightness("ZZsExplore", gs, c) >= BRIGHT else None
         picture = fixed_picture("ZZsExplore")
+        # (a 探索 that lies over a bright thing scores under a label's: looked for in the part of the page a cell's
+        # 探索 can stand in, from EXPLORE_TH on. Everything that asks for a cell's popup knows such a one by this: the
+        # tap that reads a cell, a 探索 that was not taken, the way back to the plain map)
+        h, w = picture.shape
+        x0, y0 = int(EXPLORE_FROM[0] * self.sft - w / 2), int(EXPLORE_FROM[1] * self.sft)
+        if gs.shape[0] - y0 >= h and gs.shape[1] - x0 >= w:
+            _, score, _, loc = cv2.minMaxLoc(cv2.matchTemplate(gs[y0:, x0:], picture, cv2.TM_CCOEFF_NORMED))
+            patch = gs[y0 + loc[1]:y0 + loc[1] + h, x0 + loc[0]:x0 + loc[0] + w]
+            if score >= EXPLORE_TH:
+                if float(patch.mean()) / max(1.0, float(picture.mean())) < BRIGHT:
+                    return None
+                return (x0 + loc[0] + w / 2) / self.sft - SM["explore"][0], (y0 + loc[1] + h / 2) / self.sft - SM["explore"][1]
         half = picture[:, :picture.shape[1] // 2]
         x1 = int((SIDE_X - 40) * self.sft)
         res = cv2.matchTemplate(gs[:, x1:], half, cv2.TM_CCOEFF_NORMED)
@@ -2479,7 +2535,7 @@ class StarMap(DailyTasks):
         """探索 of the popup of the cell at (x, y) is at its place: the whole of it, or, where the
         buttons at the page's right side lie over its right part, its left half."""
         button = (x + SM["explore"][0], y + SM["explore"][1])
-        if self.at_place("ZZsExplore", gs, button, slack=8.0) is not None:
+        if self.at_place("ZZsExplore", gs, button, th=EXPLORE_TH, slack=8.0) is not None:   # (at its own place: see EXPLORE_TH)
             return True
         picture = fixed_picture("ZZsExplore")
         if button[0] + picture.shape[1] / 2 / self.sft < SIDE_X:

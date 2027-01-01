@@ -996,12 +996,22 @@ debugging on in the phone's 开发者选项.
   (the user, 2027-01-01 afternoon: "坐矿工厂优先", "星域币是最高优先级的矿，但是要考虑时间"): a 船坞工坊 first (none stood on the
   battlefield or the open third of 彼岸04区 that day, and nothing tells one yet), then 星域币, 星核, 骰子, any other; a mine gone in
   under `MINE_SHORT` (30 min, my number) comes after every mine that lasts longer; one gone in under 12 min is not worth a 星际指令.
-  A mine without a free seat ("如果有人抢，比我船小的直接打"): `mine_holders` (战力: under a seat another holds; our own fleets show
-  N/分钟), `take_seat` (the seat, the teal 袭击 68 px under it, `seat_button`; then 抢夺采集点, whose 袭击 stands 5 px above a
+  A mine without a free seat ("如果有人抢，比我船小的直接打"): `mine_holders` (战力: under a seat a guard holds; with the capture's
+  colours also the seats of another army's players, `enemy_seats`: the name under such a seat is red, 230/132/121, and its label
+  names the army, 铸星 297.76万, not 战力:; some 900 red pixels in the name's line at the seat's fixed place in the grid of five by
+  five, `ENEMY_NAME` 100 (the server's mark a name begins with gives 190 alone), the red told by its colours' shares (`ENEMY_RED`),
+  so that a page still coming up reads as the full one. A player of our own army has a green name and 本军, our own fleets show N/分钟: neither is a holder. jx,
+  2027-01-01 23:36: six seats held by 铸星's players, each smaller than any fleet of ours, passed for nobody to fight. The game
+  allows 25 such attacks a day: 今日剩余主动袭击领主舰队次数 24/25 on top of a mine's page; what it says at 0 was not seen), `take_seat` (the seat, the teal 袭击 68 px under it, `seat_button`; then 抢夺采集点, whose 袭击 stands 5 px above a
   ship page's and is read as that one, and on as a ship is fought, `strike`: only on 大胜), `seat_fight` (holder after holder;
   what was found of each is kept with its time, `mine["found"]`: no 大胜 bars that fleet and the smaller ones for `MINE_FULL`, no 袭击
   bars all for as long, a fleet of ours under way bars all for `SEAT_HOLD`; `SEAT_TRIES` without 大胜 and the mine rests; a fleet that
   is not idle in the list is left out like one at a free seat). Free seats are looked for in the whole grid first.
+  A cell's 探索 is see-through: over a bright thing (ice in the open cells beside the tapped one, jx 2027-01-02) it scores 0.87 to
+  0.90, under a label's 0.9, and "no 探索 came" was logged for taps that brought it. It counts from `EXPLORE_TH` 0.8 on at its
+  own place beside the cell (`explore_shown`) and, for everything that asks for a cell's popup (`popup_cell`), in the part of the
+  page it can stand in (`EXPLORE_FROM`: x from 150, y from 125; the bar's 探索度 scores 0.75 to 0.79, 远征军's page 0.85 left of
+  that part). Of the saved pages without a cell's popup the best scores 0.745 there; a check holds every saved page to that.
   `workshop_first` (the user, 2027-01-01 evening: "如果有工厂，提前排船坐"): also in a round with coins enough, before the blocks and
   the hunt, every idle fleet but `FOG_FLEETS` is offered to a known 船坞工坊 of the own map (`mine_zone(only=WORKSHOP)`: no walk; a
   noted thing without a kind is looked at once, a mine's page closed again with nobody sent; `seat_orders` buys 星际指令 for a seat
