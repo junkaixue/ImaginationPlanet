@@ -1,13 +1,20 @@
-"""开图: a zone's fog is opened block by block, `star_map.py --adb SERIAL [--zone N]`, the script
-behind the panel's 星际探险 entry on the cloud phone (the game's 8.0.0, 2026-12-30).
+"""开图: a zone's fog is opened block by block, `star_map.py --adb SERIAL --pattern KIND [--zone N]`,
+the script behind the panel's 星际探险 entries on the cloud phone (the game's 8.0.0, 2026-12-30).
 
-The user's rules. 彼岸争夺战场, the zone with our base (the default): an exploration opens the 5x5
-cells around the cell a fleet is sent to; from the top-left corner on, block beside block with
-no gap and no overlap ("无缝开图": only the middle cell of each 5x5 block is visited). The other
-zones, 彼岸01区 to 彼岸06区 (`--zone 1` to `6`; "副图": run once the base has moved there, and not
-tried on the phone before that, "副图暂时不测，要搬家以后再运行"): an exploration opens 3x3 only,
-and the cells that fleets are sent to are four apart, not three ("隔着开 ... 本来应该是 ... 第三格，
-但是现在用第四格"): a row and a column of cells stay under fog between two explorations. All
+The user's rules. There are three kinds of 开图 and nothing else ("开图只有那种5x5, 3x3隔一个，3x3隔两格
+这种，不要太多specific"), one entry of the panel each (`--pattern`, PATTERNS), laid out from the map's
+top-left corner on: 5x5, for a map where an exploration opens the 5x5 cells around the cell a
+fleet is sent to (彼岸争夺战场), block beside block with no gap and no overlap ("无缝开图": only the
+middle cell of each block is visited); 3x3-1, where it opens 3x3 only (彼岸01区 to 彼岸06区), the
+cells that fleets are sent to four apart, so that a row and a column of cells stay under fog
+between two explorations; 3x3-2, five apart: two rows and two columns stay ("留 2 行迷雾（更省）").
+The kind is the user's pick for the map the base stands in; nothing about it hangs on the
+zone, and a plan's blocks are named by what is opened and their middle cells (block_key), so
+that a zone's plan goes on from one 3x3 kind to the other. A run whose kind takes an
+exploration to open more than it does on the map (5x5 where it opens 3x3: a wrong pick, or
+the base moved to such a map with the run on) ends and says so before it fills the blocks
+cell by cell (opened_less). The zone is the one our base stands in (`--zone auto`), or the
+one named (`battle`, `1` to `6`). All
 five fleets; when the actions run out they are bought for 幻想币 (not in the script yet). A
 timed slot's task goes first: the supervisor stops this script for it and starts it again
 afterwards (it restarts: its entry in the list has no "restart": false), and the script goes
@@ -72,13 +79,13 @@ from zone_explore import PlayedElsewhere, pause
 
 CELL = 20.725               # logical px a cell is wide and high at 50% (41.45 px of the capture)
 SIDE = 60                   # cells along each side of the battlefield
-BLOCK = 5                   # an exploration there opens BLOCK x BLOCK cells around its cell
-SUB_BLOCK, SUB_STEP = 3, 5  # the other zones: 3 x 3, and the cells that fleets are sent to are 5 apart (1, 6, 11, ... of each
-                            # axis): two rows and two columns of cells stay under fog between two explorations. The
-                            # user, 2027-01-01: "改下小图开图逻辑，隔2格", and of the three ways that can be read: "留 2 行迷雾
-                            # （更省）". Until then they were 4 apart, one row and one column between (the user's rule too) ...
-SUB_STEP_OLD = 4            # ... and a zone whose plan was begun by that keeps it: its blocks are counted by their
-                            # places (彼岸06区 on jx: 110 blocks, all sent to when the rule changed)
+# The kinds of 开图, and there are no others (the user, 2027-01-01: "开图只有那种5x5, 3x3隔一个，3x3隔两格这种，不要太多
+# specific"): the cells an exploration opens (reveal x reveal) and how far apart the cells are that fleets are sent to
+# (step). The kind is the run's own (--pattern, one entry of the panel each), not a zone's: the user picks the one that
+# fits the map the base stands in.
+PATTERNS = {"5x5": (5, 5),      # block beside block, no fog left and no cell opened twice ("无缝开图")
+            "3x3-1": (3, 4),    # a row and a column of cells stay under fog between two explorations ("隔一个")
+            "3x3-2": (3, 5)}    # two rows and two columns ("隔两格", "留 2 行迷雾（更省）")
 ORIGIN_TL = (103.0, 141.5)  # where the map's top-left corner stands with the view dragged to it
 EDGE_BR = (393.5, 711.0)    # ... and its bottom-right corner with the view dragged to that
 X0, Y0 = 7046, 8535         # the game's coordinates of the top-left cell (one more a cell, right and down)
@@ -165,6 +172,8 @@ DICE_UNKNOWN = 300          # seconds a page that is neither the dice run nor th
                             # map is gone to all the same (the way to the main page sorts it out, or says why not)
 RESEND = 45 * 60            # a block that a fleet was sent to and that is still fog after this long gets another
 OPEN_TRUST = 3 * 86400      # a block that was seen open is looked at again after this long (the fog may be back)
+MISFIT_BLOCKS = 2           # blocks that show an exploration opened less than the run's kind says (opened_less), before the run ends
+RING_READ, RING_FOG = 0.75, 0.75    # ... of such a block's outer cells: the share that has to be read, and of those the share under fog
 STUCK_TRUST = 30 * 60       # a block whose cells look like fog but gave no 探索 is left alone this long (jx, 2026-12-30: the
                             # same cell was tapped five times a visit, half a minute each time; a fleet's picture was passing
                             # over it, or a building of ours stands in the fog there)
@@ -322,14 +331,13 @@ SM = {
     "forecast_go": DT["zs_forecast_go"], "forecast_cancel": DT["zs_forecast_cancel"],   # its 袭击 (picture and tap) and its 取消
 }
 
-# The zones: the cells an exploration opens (`reveal` x `reveal`), how far apart the cells are that fleets are sent to
-# (`step`), the zone's label on the galaxy's page (its picture and where it is) and its island there (where it is
-# tapped). The battlefield's grid is known; another zone's is measured on its first visit (StarMap.survey).
-ZONES = {"battle": {"name": "彼岸争夺战场", "reveal": BLOCK, "step": BLOCK, "x0": X0, "y0": Y0, "cols": SIDE, "rows": SIDE,
+# The zones: the zone's label on the galaxy's page (its picture and where it is) and its island there (where it is
+# tapped). The battlefield's grid is known; another zone's is measured on its first visit (StarMap.survey). How a
+# zone is opened is no zone's matter: PATTERNS.
+ZONES = {"battle": {"name": "彼岸争夺战场", "x0": X0, "y0": Y0, "cols": SIDE, "rows": SIDE,
                     "base": BASE, "label": "ZZsGalaxyBattle", "label_at": (247.25, 531.5), "island": (248.0, 480.0)}}
 for _n, _at in ((1, (129.5, 309.0)), (2, (247.5, 166.0)), (3, (365.0, 309.0)), (4, (365.0, 449.0)), (5, (247.5, 604.75)), (6, (129.5, 449.0))):
-    ZONES[f"{_n:02d}"] = {"name": f"彼岸{_n:02d}区", "reveal": SUB_BLOCK, "step": SUB_STEP, "label": f"ZZsGalaxy{_n:02d}", "label_at": _at,
-                          "island": (_at[0], _at[1] + ISLAND_DY)}
+    ZONES[f"{_n:02d}"] = {"name": f"彼岸{_n:02d}区", "label": f"ZZsGalaxy{_n:02d}", "label_at": _at, "island": (_at[0], _at[1] + ISLAND_DY)}
 
 
 def off_grid(move):
@@ -361,31 +369,48 @@ def next_move(d, near, nudged):
     return off_grid(move if d > 0 else -move), nudged
 
 
+def block_key(reveal, col, row):
+    """A block's name in a plan: what an exploration opens and the block's middle cell, counted
+    from the zone's top-left one ("3:16,6": the 3 x 3 around the cell (16, 6)). It says the same
+    under both 3x3 kinds, so a zone's plan goes on from the one to the other; a 5 x 5 around the
+    same cell is another block (one seen open as 3 x 3 is not open as 5 x 5)."""
+    return f"{reveal}:{col},{row}"
+
+
+def by_cell(marks, reveal, step):
+    """`marks` ({block: when}) with every block named by its middle cell (block_key). Until
+    2027-01-01 a block was named by its place in its zone's layout ("3,1": the fourth of the
+    second row), which only the layout of then can read: `reveal` and `step`."""
+    out = {}
+    for key, when in marks.items():
+        m = re.fullmatch(r"(\d+),(\d+)", str(key))
+        out[block_key(reveal, reveal // 2 + step * int(m.group(1)), reveal // 2 + step * int(m.group(2))) if m else str(key)] = when
+    return out
+
+
 def load_state(path=None):
     """{"sent": {block: when}, "open": {block: when}} of the battlefield, and under "zones" the
-    same for each other zone, with its "grid" once it is measured and its "step": how far apart
-    its blocks are, which the blocks' own names are counted by (StarMap.set_zone)."""
-    def plan(d):
+    same for each other zone, with its "grid" once it is measured. The blocks by block_key."""
+    def plan(d, reveal, step):
         seen = d.get("open", {})
         if isinstance(seen, list):          # (the first form: no dates)
             seen = {key: time.time() for key in seen}
-        out = {"sent": dict(d.get("sent", {})), "open": dict(seen)}
+        if d.get("step") in (4, 5):         # (a zone's plan of before block_key said how far apart its blocks were; one
+            step = d["step"]                # that did not was laid out four apart)
+        out = {"sent": by_cell(d.get("sent", {}), reveal, step), "open": by_cell(seen, reveal, step)}
         if isinstance(d.get("grid"), dict):
             out["grid"] = dict(d["grid"])
         if isinstance(d.get("stuck"), dict):
-            out["stuck"] = dict(d["stuck"])
-        if d.get("step") in (SUB_STEP_OLD, SUB_STEP):
-            out["step"] = d["step"]
+            out["stuck"] = by_cell(d["stuck"], reveal, step)
         if isinstance(d.get("base"), list) and len(d["base"]) == 2 and all(isinstance(v, int) for v in d["base"]):
             out["base"] = list(d["base"])   # (our base's cell there, as the script found it: find_base)
         return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
             state = json.load(f)
-        out = plan(state)
+        out = plan({k: v for k, v in state.items() if k != "step"}, 5, 5)   # (the battlefield's old names: 5 x 5, block beside block)
         out.pop("grid", None)
-        out.pop("step", None)               # (the battlefield's blocks are its own: BLOCK)
-        out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
+        out["zones"] = {str(k): plan(v, 3, 4) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
         if state.get("here") in ZONES:
             out["here"] = state["here"]     # (the zone our base was last read in: StarMap.find_zone)
         return out
@@ -548,9 +573,15 @@ class StarMap(DailyTasks):
     zone_sure = True            # ... and it was read from the galaxy's page since the base was last missed on the map
     zone_read = 0.0             # ... when
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
+    misfits = None              # the blocks that showed an exploration opened less than the run's kind says: {block: when first}
+    pattern = "5x5"             # --pattern, the kind of 开图 (PATTERNS): what an exploration opens ...
+    reveal, step = PATTERNS[pattern]    # ... and how far apart the cells are that fleets are sent to
 
-    def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
+    def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None, pattern="5x5"):
         super().__init__(dry_run=dry_run, steps=(), any_game=True)
+        self.pattern = pattern
+        self.reveal, self.step = PATTERNS[pattern]
+        self.misfits = {}
         self.rounds = rounds                # --rounds: the visits of the map this run makes (0: until the map is open)
         self.origin = None                  # where the map's top-left corner is on the screen (None: not known)
         self.verified = False               # the origin is borne out by a cell's coordinates since the last drag
@@ -584,18 +615,13 @@ class StarMap(DailyTasks):
         self.bring_why = "page"             # why the last bring() gave up
 
     def set_zone(self, zone):
-        """The zone this run opens: its rules, its part of the state and its grid as far as it is
-        known (the battlefield's, or what an earlier run measured)."""
+        """The zone this run opens: its part of the state and its grid as far as it is known (the
+        battlefield's, or what an earlier run measured)."""
         z = ZONES[zone]
-        self.zone, self.name, self.reveal, self.step = zone, z["name"], z["reveal"], z["step"]
+        self.zone, self.name = zone, z["name"]
         self.plan = self.state if zone == "battle" else self.state.setdefault("zones", {}).setdefault(zone, {})
         self.plan.setdefault("sent", {})
         self.plan.setdefault("open", {})
-        if zone != "battle":
-            # (how far apart a zone's blocks are is the plan's own, kept with it: one begun before the plan knew of a
-            # step was laid out four apart)
-            begun = bool(self.plan["sent"] or self.plan["open"] or self.plan.get("stuck"))
-            self.step = self.plan.setdefault("step", SUB_STEP_OLD if begun else SUB_STEP)
         grid = z if "cols" in z else self.plan.get("grid") or {}
         self.x0, self.y0, self.cols, self.rows = (grid.get(k) for k in ("x0", "y0", "cols", "rows"))
         self.base = z.get("base")           # our base's cell in the zone, where it is known ...
@@ -2272,8 +2298,8 @@ class StarMap(DailyTasks):
         among them when it is fog. Another player's exploration opens its cells around any cell,
         so a block may be open in part: it is done only when none of its cells is fog."""
         cells, half = [], self.reveal // 2
-        for r in range(row - half, row + half + 1):
-            for c in range(col - half, col + half + 1):
+        for r in range(max(row - half, 0), min(row + half, self.rows - 1) + 1):      # (the map's own cells: a block at its edge
+            for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1):  # may reach beyond)
                 x, y = self.spot(c, r)
                 if self.in_clear(x, y) and self.fog(color, x, y):
                     cells.append((abs(c - col) + abs(r - row), c, r))
@@ -2807,21 +2833,56 @@ class StarMap(DailyTasks):
 
     # ------------------------------------------------------------------ the plan
     def middle(self, a, b):
-        """The cell a fleet is sent to for the block (a, b): the block's middle."""
-        return self.reveal // 2 + self.step * a, self.reveal // 2 + self.step * b
+        """The cell a fleet is sent to for the block (a, b): the block's middle; for a last block
+        that reaches beyond the map (span), the map's last cell."""
+        col, row = self.reveal // 2 + self.step * a, self.reveal // 2 + self.step * b
+        if self.cols is not None and self.rows is not None:
+            col, row = min(col, self.cols - 1), min(row, self.rows - 1)
+        return col, row
+
+    def span(self, cells):
+        """How many blocks lie along an axis of `cells` cells: one for every middle cell that lies
+        on the map. A kind that leaves no fog (block beside block) has one more where cells are
+        left past the last of them: the map's last cell is its middle."""
+        n = (cells - self.reveal // 2 - 1) // self.step + 1
+        return n + (self.step == self.reveal and n * self.step < cells)
+
+    def layout(self):
+        """Every block of the zone by the run's kind: (a, b), row by row from the top-left."""
+        return [(a, b) for b in range(self.span(self.rows)) for a in range(self.span(self.cols))]
+
+    def opened_less(self, color, col, row):
+        """The block around (col, row) on the capture `color` of the plain map shows what an
+        exploration leaves that opens less than the run's kind says: every cell but the block's
+        outer ones is open, and the outer ones are fog (RING_FOG of those that are read, which
+        have to be RING_READ of them). Where an exploration opens the whole block no other
+        player's leaves this: one that opens all the inner cells opens seven of a 5 x 5 block's
+        sixteen outer ones at the least."""
+        half = self.reveal // 2
+        fog = set(self.block_fog(color, col, row))
+        cells = [(c, r) for r in range(max(row - half, 0), min(row + half, self.rows - 1) + 1)
+                 for c in range(max(col - half, 0), min(col + half, self.cols - 1) + 1)]
+        ring = [cr for cr in cells if max(abs(cr[0] - col), abs(cr[1] - row)) == half]
+        read = [cr for cr in ring if self.in_clear(*self.spot(*cr))]
+        inner = [cr for cr in cells if cr not in ring]
+        return bool(ring and inner and len(read) >= len(ring) * RING_READ and sum(cr in fog for cr in read) >= len(read) * RING_FOG
+                    and all(self.in_clear(*self.spot(*cr)) and cr not in fog for cr in inner))
+
+    def plan_key(self, a, b):
+        """The block (a, b)'s name in the plan (block_key)."""
+        return block_key(self.reveal, *self.middle(a, b))
 
     def blocks(self):
         """The blocks that are still to be looked at: (a, b), see middle. The blocks themselves are
-        laid out from the top-left corner (the battlefield: 12 x 12 blocks of 5 x 5 cells; a zone
-        of 3 x 3 explorations self.step cells apart: the cells 1, 6, 11, ... of every axis, or 1,
-        5, 9, ... in a zone begun before 2027-01-01). Their
+        laid out from the top-left corner by the run's kind of 开图 (PATTERNS; on 60 x 60 cells
+        5x5: 12 x 12 blocks around the cells 2, 7, 12, ... of every axis; 3x3-1: 15 x 15 around
+        1, 5, 9, ...; 3x3-2: 12 x 12 around 1, 6, 11, ...). Their
         order: those no fleet was ever sent to first, then the others; among each the nearest
         to our base first, where the base is known (a fleet is back sooner from there), else row
         by row from the top-left. Not those seen open less than
         OPEN_TRUST ago, nor those a fleet was sent to less than RESEND ago."""
         now = time.time()
-        first = self.reveal // 2
-        order = [(a, b) for b in range((self.rows - first - 1) // self.step + 1) for a in range((self.cols - first - 1) // self.step + 1)]
+        order = self.layout()
         if self.base is not None:
             far = lambda ab: (self.middle(*ab)[0] - self.base[0]) ** 2 + (self.middle(*ab)[1] - self.base[1]) ** 2
             order.sort(key=far)
@@ -2829,9 +2890,9 @@ class StarMap(DailyTasks):
         # to be looked at, which takes drags and a view that is borne out: jx, 2026-12-31, the last ten blocks under
         # fog were never come to, behind forty-six that had been sent to. A block that was put off and never sent
         # to is fog as well: it keeps its place among the first once its time is up)
-        order.sort(key=lambda ab: f"{ab[0]},{ab[1]}" in self.plan["sent"])
+        order.sort(key=lambda ab: self.plan_key(*ab) in self.plan["sent"])
         for a, b in order:
-            key = f"{a},{b}"
+            key = self.plan_key(a, b)
             if now - self.plan["open"].get(key, 0) < OPEN_TRUST or now - self.plan["sent"].get(key, 0) < RESEND:
                 continue
             if now - self.plan.get("stuck", {}).get(key, 0) < STUCK_TRUST:
@@ -2890,11 +2951,12 @@ class StarMap(DailyTasks):
         if seen is not None:
             self.note_mines(seen[1])
         left = list(self.blocks())
+        own = {self.plan_key(a, b) for a, b in self.layout()}   # (a plan may hold the marks of another kind's blocks: not this run's)
         if not left and self.low():
             # (with few coins the fleets sit in mines whatever the map's state: the run does not end on a map that is
             # open, it says so once, in the words the end of a run has, and goes on for the mines)
             now = time.time()
-            if not self.done_said and not any(now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST
+            if not self.done_said and not any(key in own and now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST
                                               for key, t in self.plan.get("stuck", {}).items()):
                 self.done_said = True
                 log(f"开图: every block of {self.name} is open or has a fleet under way: nothing is left to send (with few 幻想币 the run goes on, for the mines)")
@@ -2903,7 +2965,8 @@ class StarMap(DailyTasks):
             return self.mine_round(idle)
         if not left:
             now = time.time()
-            off = [key for key, t in self.plan.get("stuck", {}).items() if now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST]
+            off = [key for key, t in self.plan.get("stuck", {}).items()
+                   if key in own and now - t < STUCK_TRUST and now - self.plan["open"].get(key, 0) >= OPEN_TRUST]
             if off:
                 # (blocks are only put off: looked at again later, from the main page. The run does not end on them:
                 # what keeps them, a thing that stands on their cells, the banner of a tracked task, may go)
@@ -2913,7 +2976,7 @@ class StarMap(DailyTasks):
             return "done"
         self.round_idle = len(idle)
         log(f"Fleets idle: {', '.join(str(k + 1) for k in idle) or 'none'}; blocks not known open: "
-            f"{len(left) + sum(1 for t in self.plan['sent'].values() if time.time() - t < RESEND)}")
+            f"{len(left) + sum(1 for key, t in self.plan['sent'].items() if key in own and time.time() - t < RESEND)}")
         if not idle:
             return "none"
         sent, few = 0, self.low()
@@ -2953,7 +3016,7 @@ class StarMap(DailyTasks):
                         break
                 if self.short or (self.low() and not few) or not self.on_zone(self.look()[1]):
                     break                   # (the hunt asked for 星际指令 and none were bought: no block either)
-            key, (col, row) = f"{a},{b}", self.middle(a, b)
+            key, (col, row) = self.plan_key(a, b), self.middle(a, b)
             began, drags = time.monotonic(), self.drags
             at = self.pick(col, row)
             if self.plain_color is not None and self.plain_origin is not None and self.plain_origin == self.origin:
@@ -3002,6 +3065,28 @@ class StarMap(DailyTasks):
                 continue
             failed = self.put_off(failed)
             x, y, (c, r) = at
+            if (key in self.plan["sent"] and self.plain_color is not None and self.plain_origin == self.origin
+                    and self.opened_less(self.plain_color, col, row)):
+                # (a fleet of ours was sent to this block's middle, and only the cells next to it are open: on this map
+                # an exploration opens less than the run's kind takes it to. The user's kinds are picks, "开图只有那种
+                # 5x5, 3x3隔一个，3x3隔两格这种": 5x5 on a map that opens 3x3, by a wrong tap or because the base moved
+                # there with the run on, would fill every block cell by cell, several 星际指令 a block. One such block
+                # may be an oddity of its own: it is put off, and opened as any other when it is still the only one
+                # after that; the second ends the run, with nothing sent to either)
+                first = self.misfits.setdefault(key, time.time())
+                if len(self.misfits) >= MISFIT_BLOCKS:
+                    self.close_cell_popup(x, y)
+                    self.blocked = (f"开图 {self.pattern} does not fit {self.name}: an exploration opens fewer cells here than {self.reveal} x {self.reveal} "
+                                    f"(the blocks around {', '.join(sorted(self.misfits))} were sent to, and only their inner cells are open). Nothing more "
+                                    f"is sent: the entry of a kind that fits the map is to be started")
+                    break
+                if time.time() - first < STUCK_TRUST:
+                    log(f"The block around {(self.x0 + col, self.y0 + row)} was sent to, and only its inner cells are open, as if an exploration opened "
+                        f"less than {self.reveal} x {self.reveal} here: left alone for {STUCK_TRUST // 60} min (a second such block ends the run)")
+                    self.close_cell_popup(x, y)
+                    self.plan.setdefault("stuck", {})[key] = time.time()
+                    save_state(self.state)
+                    continue
             what = f"block {a + 1},{b + 1} (cell {self.x0 + c},{self.y0 + r})"
             fleet = idle.pop(0)             # (a fleet whose dispatch failed is not tried on the blocks that follow)
             went = self.send(x, y, fleet, what)
@@ -3225,7 +3310,8 @@ def main(args):
     device = AdbDevice(args.adb)
     use_device(device)
     time.sleep(args.delay)
-    task = StarMap(dry_run=args.dry, rounds=args.rounds, zone=args.zone, resurvey=args.survey, base=args.base)
+    task = StarMap(dry_run=args.dry, rounds=args.rounds, zone=args.zone, resurvey=args.survey, base=args.base, pattern=args.pattern)
+    log(f"开图 {args.pattern}: an exploration opens {task.reveal} x {task.reveal} cells, the cells that fleets are sent to are {task.step} apart")
     try:
         status = task.run()
     finally:
@@ -3248,10 +3334,13 @@ if __name__ == "__main__":
     parser.add_argument("--dry", action="store_true", help="one round: cells are picked and read, 派遣舰队 is opened, no fleet is sent")
     parser.add_argument("--rounds", type=int, default=0, metavar="N",
                         help="end after N visits of the map (each sends every idle fleet once); 0, the default: go on until the map is open")
+    parser.add_argument("--pattern", required=True, choices=sorted(PATTERNS),
+                        help="the kind of 开图: 5x5 (an exploration opens 5 x 5 cells: block beside block, no fog left), 3x3-1 (it "
+                             "opens 3 x 3: a row and a column of cells stay under fog between two explorations) or 3x3-2 (3 x 3 "
+                             "too: two rows and two columns stay)")
     parser.add_argument("--zone", default="battle", metavar="N",
-                        help="the zone: auto (the one our base stands in, read from the galaxy's page: the panel's entry), battle, "
-                             "the default (彼岸争夺战场: 5x5, block beside block), or 1 to 6 (彼岸0N区: 3x3, the cells five apart, so "
-                             "that two rows and two columns stay under fog between two explorations)")
+                        help="the zone: auto (the one our base stands in, read from the galaxy's page: the panel's entries), battle, "
+                             "the default (彼岸争夺战场), or 1 to 6 (彼岸0N区)")
     parser.add_argument("--base", type=cell_arg, metavar="COL,ROW",
                         help="our base's cell in the zone, counted from the zone's top-left cell (0,0): the blocks nearest to it are "
                              "opened first (a fleet is back sooner from there). The battlefield's is known; another zone without it "

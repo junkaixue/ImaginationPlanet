@@ -1179,18 +1179,23 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
 
 # ---- 开图 (star_map.py): the battlefield's grid, a cell's coordinates read back, a fleet sent
 import star_map as sm
+K5 = lambda a, b: sm.block_key(5, 2 + 5 * a, 2 + 5 * b)     # (the block (a, b) of a 5x5 layout by the name a plan has for it)
 star_map_pages = ("popup_panned", "handbook", "handbook_claim", "handbook_gift", "handbook_packs", "map_base", "map_battle", "map_06", "galaxy", "popup_mid", "popup_edge", "offer_explore", "map_all_away", "buy_actions", "buy_gift", "fog_popup", "corner_tl", "corner_br", "coord_7048_8537", "coord_7054_8536", "coord_7073_8586",
                   "coord_7102_8592", "coord_7105_8594", "dispatch_far", "dispatch_busy", "map_tl_sent", "map_tl_sent2")
 if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_pages):
     class MapFilm(Film, sm.StarMap):
-        def __init__(self, pages, on_tap=None, then=(), zone="battle"):
+        def __init__(self, pages, on_tap=None, then=(), zone="battle", pattern=None):
             Film.__init__(self, pages, on_tap, then)
+            # (the kind of 开图 is the run's own, --pattern. Where a check names none: the one that fits the page it plays)
+            self.pattern = pattern or ("5x5" if zone == "battle" else "3x3-2")
+            self.reveal, self.step = sm.PATTERNS[self.pattern]
             self.origin, self.sheet, self.blocked, self.verified = None, sm.glyph_sheet(), None, False
             self.state, self.resurvey, self.refused, self.misses = {"sent": {}, "open": {}, "zones": {}}, False, None, 0
             self.plain_color = self.plain_origin = None
             self.skip_fleets, self.round_idle, self.buys, self.no_icon, self.bring_why, self.card_misses, self.drags = set(), 0, 0, False, "page", 0, 0
             self.book_after = self.book_due = 0.0
             self.base_after = float("inf")      # (no turn at our army's base in these runs, but where one is asked for)
+            self.misfits = {}
             self.set_zone(zone)
 
         def to_real(self, x, y):
@@ -1292,8 +1297,8 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
               ((False, (-746.8, -532.6), True, 0), True, False, (None, None), True))
         o = MapFilm([STAR("map_battle")])
         fresh = list(o.blocks())
-        o.plan["sent"]["6,10"] = 1.0
-        o.plan.setdefault("stuck", {})["6,9"] = 1.0
+        o.plan["sent"][K5(6, 10)] = 1.0
+        o.plan.setdefault("stuck", {})[K5(6, 9)] = 1.0
         late = list(o.blocks())
         check("a block no fleet was ever sent to comes before those that were sent to long ago, among each the nearest to our base first; one that was "
               "put off and never sent to keeps its place among the first",
@@ -1565,17 +1570,52 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.origin, m.verified = sm.ORIGIN_TL, True
     answers = iter([None, "open"])
     m.pick = lambda col, row: next(answers)
-    m.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10))}}
+    m.plan = {"sent": {}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10))}}
     came = m.round()
     n = MapFilm([STAR("map_tl_sent2")])
     n.origin, n.verified = sm.ORIGIN_TL, True
     n.pick = lambda col, row: None
-    n.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10), (6, 9), (5, 9))}}
+    n.plan = {"sent": {}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) not in ((6, 10), (5, 10), (6, 9), (5, 9))}}
     check("a block that could not be brought into view or picked is put off for half an hour, like one whose cells give no 探索, once a block after it "
           "was reached: the visit after this one does not begin with it again. Three in a row are no fault of theirs: the visit ends, none is put off, "
           "and the view they have in common is not kept (the next visit begins at the corner)",
-          (came, sorted(m.plan.get("stuck", {})), "5,10" in m.plan["open"], m.origin is not None, n.round(), n.plan.get("stuck", {}), n.origin),
-          ("none", ["6,10"], True, True, "none", {}, None))
+          (came, sorted(m.plan.get("stuck", {})), K5(5, 10) in m.plan["open"], m.origin is not None, n.round(), n.plan.get("stuck", {}), n.origin),
+          ("none", [K5(6, 10)], True, True, "none", {}, None))
+    g = MapFilm([STAR("map_tl_sent2")])
+    g.origin, g.verified = sm.ORIGIN_TL, True
+    g.in_clear = lambda x, y, button=False: True
+    ring = [(c, r) for c in range(30, 35) for r in range(50, 55) if max(abs(c - 32), abs(r - 52)) == 2]
+    shapes = []
+    for fog in (ring, ring[:12], ring[:8], ring + [(32, 51)], []):
+        g.block_fog = lambda color, col, row, fog=fog: list(fog)
+        shapes.append(g.opened_less(None, 32, 52))
+    three = MapFilm([STAR("map_tl_sent2")], pattern="3x3-2")
+    three.origin = sm.ORIGIN_TL
+    three.in_clear = lambda x, y, button=False: True
+    three.block_fog = lambda color, col, row: []
+    check("a block that shows what an exploration leaves that opens less than the run's kind says: all its inner cells open and its outer ones fog (three "
+          "quarters of them will do; with half of them, or with an inner cell under fog, it is another player's work or an exploration still to come); a "
+          "block that is open is none", (shapes, three.opened_less(None, 16, 6)), ([True, True, False, False, False], False))
+    long_ago = time.time() - sm.RESEND - 5
+    def misfit_map(left, misfits=None):
+        f = MapFilm([STAR("map_tl_sent2")])
+        f.origin, f.verified, f.misfits = sm.ORIGIN_TL, True, dict(misfits or {})
+        f.plan = {"sent": {K5(*ab): long_ago for ab in left}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) not in left}}
+        f.pick = lambda col, row: (200.0, 300.0, (col - 2, row))        # (a cell of the block's outer ones is what is left under fog)
+        f.opened_less = lambda color, col, row: True
+        f.closed, f.gone = [], []
+        f.close_cell_popup = lambda x, y: f.closed.append((x, y))
+        f.send = lambda *a, **k: f.gone.append(a) or True
+        return f
+    g = misfit_map(((6, 10), (5, 10), (6, 9)))
+    came = g.round()
+    lone = misfit_map(((6, 10),), {K5(6, 10): time.time() - sm.STUCK_TRUST - 5})
+    check("... in a round: a fleet was sent to a block's middle and only its inner cells are open. The first such block is left alone for a while, the "
+          "second ends the run, and no fleet went to either (5x5 on a map where an exploration opens 3x3 would fill every block cell by cell: the kind is "
+          "the user's pick, and the base may have moved with the run on); one that is still the only one when its time is up is opened as any other",
+          (came, "开图 5x5 does not fit" in (g.blocked or ""), g.gone, len(g.closed), sorted(g.plan.get("stuck", {})), len(g.misfits),
+           lone.round(), len(lone.gone), lone.blocked),
+          ("blocked", True, [], 2, [K5(6, 10)], 2, "sent", 1, None))
     # 探索手册 (the user, 2026-12-30: "探索手册如果有可以领取的奖励及时领取"): 领取 where 未达成 was, a gift page after each, the next mark of the
     # same task may be claimable again; 补给礼包 has packs for 点券 (never tapped) and 纪元卡's daily gift
     m = MapFilm([STAR("map_all_away")], on_tap=[STAR("handbook_claim")],
@@ -1621,7 +1661,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.origin, m.verified = sm.ORIGIN_TL, True
     got = m.pick(7, 12)
     cells = [what for _, _, what in m.taps]
-    key = "1,2"
+    key = K5(1, 2)
     m.plan = {"sent": {}, "open": {}}
     before = (1, 2) in list(m.blocks())
     m.plan["stuck"] = {key: time.time()}
@@ -1635,14 +1675,15 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     block = {(c, r) for c in range(5, 10) for r in range(10, 15)}
     asked = [w for _, _, w in u.taps][3:]
     d = MapFilm([STAR("map_tl_sent2")])
-    d.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) != (1, 2)}, "stuck": {"1,2": time.time()}}
+    d.plan = {"sent": {}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) != (1, 2)}, "stuck": {K5(1, 2): time.time()}}
     put_off = (d.round(), d.round_idle > 0)
-    d.plan["open"]["1,2"] = time.time()
+    d.plan["open"][K5(1, 2)] = time.time()
+    d.plan["stuck"]["3:33,1"] = time.time()                 # (a block of another kind's layout that was put off: none of this run's)
     check("a block whose cells look like fog but give no 探索 (a fleet's picture passing, a building of ours in the fog): another cell of the block is "
           "tried after one that gave none, three in all, no cell twice; then the block is left alone for half an hour and looked at again after that. "
           "On a view that nothing bore out (no cell's coordinates, no frame in sight) a cell outside the block is asked first (not one of its own), "
           "and without an answer nothing is said of the block. "
-          "Blocks that are only put off do not end the run as done",
+          "Blocks that are only put off do not end the run as done; one of another kind's layout, left in the zone's plan, is none of this run's",
           (got, len(cells), len(set(cells)), before, skipped, (1, 2) in list(m.blocks()), unsure, len(asked),
            all(f"({sm.X0 + c}, {sm.Y0 + r})" not in w for w in asked for c, r in block), put_off, d.round()),
           ("stuck", 3, 3, True, False, True, "unsure", 1, True, ("none", True), "done"))
@@ -1675,7 +1716,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     u = MapFilm([STAR("map_tl_sent2")])
     u.origin, u.verified = (-300.0, -200.0), False
     u.pick = lambda col, row: "unsure"
-    u.plan = {"sent": {}, "open": {f"{a},{b}": time.time() for a in range(12) for b in range(12) if (a, b) != (6, 10)}}
+    u.plan = {"sent": {}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) != (6, 10)}}
     u.round()
     check("... with the game's prompt over the list the card is not tapped again (the prompt is answered); cards that take no tap, fleet after fleet, "
           "end the run; a kept view that no cell could bear out on a whole visit is dropped, for the corner next time",
@@ -1800,10 +1841,10 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m = MapFilm([RUN, RUN, VISIT, MAIN])
     check("... the map waits for the dice run without a tap, a look now and then, until the dice are at rest", (m.wait_dice(), m.taps, m.holds, m.naps), (True, [], [], 3))
     m = MapFilm([STAR("map_tl_sent2")])
-    m.plan = {"sent": {"0,0": time.time(), "1,0": time.time() - sm.RESEND - 5}, "open": {"2,0": time.time(), "3,0": time.time() - sm.OPEN_TRUST - 5}}
+    m.plan = {"sent": {K5(0, 0): time.time(), K5(1, 0): time.time() - sm.RESEND - 5}, "open": {K5(2, 0): time.time(), K5(3, 0): time.time() - sm.OPEN_TRUST - 5}}
     plan = list(m.blocks())
     top = sorted(b for b in plan if b[1] == 0)[:3]
-    m.plan = {"sent": {"6,10": time.time()}, "open": {"5,10": time.time()}}
+    m.plan = {"sent": {K5(6, 10): time.time()}, "open": {K5(5, 10): time.time()}}
     check("the blocks still to look at: not one seen open lately, nor one a fleet was sent to a while ago only; one seen open long ago is looked at again. "
           "Their order: the nearest to our base first (a fleet is back from there in a minute, from the far corner in half an hour), the far corners last, "
           "and after them the one a fleet was sent to before",
@@ -1812,9 +1853,10 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     with open(old, "w") as fh:
         json.dump({"sent": {"7,0": 5.0}, "open": ["0,0"], "zones": {"03": {"sent": {}, "open": {"1,1": 7.0}, "grid": {"x0": 1, "y0": 2, "cols": 40, "rows": 50, "z": 9}}}}, fh)
     got = sm.load_state(old)
-    check("the state: no file, and a file of the first form (a list of open blocks) with another zone's part beside the battlefield's",
+    check("the state: no file, and a file of the first form (a list of open blocks) with another zone's part beside the battlefield's; the blocks, "
+          "named there by their places in the layouts of then (5x5 on the battlefield, 3x3 four apart in a zone), come back named by their middle cells",
           (sm.load_state(os.path.join(PAGES, "no_such_file.json")), got["sent"], list(got["open"]), got["zones"]["03"]["open"], got["zones"]["03"]["grid"]["cols"]),
-          ({"sent": {}, "open": {}, "zones": {}}, {"7,0": 5.0}, ["0,0"], {"1,1": 7.0}, 40))
+          ({"sent": {}, "open": {}, "zones": {}}, {"5:37,2": 5.0}, ["5:2,2"], {"3:5,5": 7.0}, 40))
 
     # ---- the other zones (彼岸01区 to 彼岸06区): 3x3 explorations, the cells four apart; not seen on the phone yet but for the pages
     m = MapFilm([STAR("map_06")], zone="06")
@@ -1834,41 +1876,68 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     check("... its blocks: 3x3 around the cells 1, 6, 11, ... of each axis (two rows and two columns stay under fog between two: the user, 2027-01-01), "
           "12 x 12 of them on 60 x 60 cells; a last one at the edge as long as its middle cell lies two cells or more inside the map (62 columns: one more, "
           "at 61; 61 would leave three columns of fog at that edge, which is the cheaper side of the user's rule)",
-          (len(plan), plan[:3], [m.middle(*b) for b in ((0, 0), (1, 0), (0, 1), (11, 11))], m.reveal, m.step, len(list(m.blocks())), m.plan.get("step")),
-          (144, [(0, 0), (1, 0), (2, 0)], [(1, 1), (6, 1), (1, 6), (56, 56)], 3, 5, 13 * 12, 5))
-    old = MapFilm([STAR("map_06")], zone="05")
-    old.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {"3,1": 1.0}, "open": {}, "grid": {"x0": 7001, "y0": 8645, "cols": 45, "rows": 40}},
-                                                    "02": {"sent": {}, "open": {}, "step": 5}}}
-    old.set_zone("06")
-    laid = (old.step, old.middle(1, 0), len(list(old.blocks())), old.plan["step"])
-    old.set_zone("02")
-    check("... a zone whose plan was begun four apart keeps that (彼岸06区: 110 blocks, cells 1, 5, 9, ...), and says so in its plan from now on; a new "
-          "zone's plan is five apart", (laid, old.step), ((4, (5, 1), 110, 4), 5))
+          (len(plan), plan[:3], [m.middle(*b) for b in ((0, 0), (1, 0), (0, 1), (11, 11))], m.reveal, m.step, len(list(m.blocks())), m.plan_key(3, 1)),
+          (144, [(0, 0), (1, 0), (2, 0)], [(1, 1), (6, 1), (1, 6), (56, 56)], 3, 5, 13 * 12, "3:16,6"))
+    kinds = {}
+    for kind in sorted(sm.PATTERNS):
+        k = MapFilm([STAR("map_06")], zone="06", pattern=kind)
+        k.x0, k.y0, k.cols, k.rows = 7001, 8645, 45, 40
+        kinds[kind] = (k.reveal, k.step, len(list(k.blocks())), k.middle(1, 0), k.plan_key(3, 1))
+    check("the kinds of 开图, which are the run's and no zone's (the user, 2027-01-01: \"开图只有那种5x5, 3x3隔一个，3x3隔两格这种\"), on a map of 45 x 40 "
+          "cells: 5x5 block beside block (72 blocks around the cells 2, 7, 12, ...), 3x3 with a row and a column of fog between (110, around 1, 5, 9, ...), "
+          "3x3 with two (72, around 1, 6, 11, ...); a block's name in the plan is what is opened and its middle cell",
+          kinds, {"5x5": (5, 5, 72, (7, 2), "5:17,7"), "3x3-1": (3, 4, 110, (5, 1), "3:13,5"), "3x3-2": (3, 5, 72, (6, 1), "3:16,6")})
+    edge = {}
+    for kind, cols in (("5x5", 60), ("5x5", 61), ("5x5", 62), ("5x5", 63), ("3x3-2", 61), ("3x3-2", 62), ("3x3-1", 62)):
+        k = MapFilm([STAR("map_06")], zone="06", pattern=kind)
+        k.x0, k.y0, k.cols, k.rows = 7001, 8645, cols, 40
+        edge[(kind, cols)] = (k.span(cols), k.middle(k.span(cols) - 1, 0)[0], len(k.layout()))
+    check("... block beside block leaves no fog at the map's far edge either: where cells are left past the last whole block, one more block has the "
+          "map's last cell for its middle; the kinds that leave fog between have a block only where its middle lies on the map",
+          edge, {("5x5", 60): (12, 57, 96), ("5x5", 61): (13, 60, 104), ("5x5", 62): (13, 61, 104), ("5x5", 63): (13, 62, 104), ("3x3-2", 61): (12, 56, 96),
+                 ("3x3-2", 62): (13, 61, 104), ("3x3-1", 62): (16, 61, 160)})
+    one = MapFilm([STAR("map_06")], zone="06", pattern="3x3-1")
+    one.x0, one.y0, one.cols, one.rows = 7001, 8645, 45, 40
+    one.plan["sent"][one.plan_key(5, 0)] = one.plan["sent"][one.plan_key(1, 0)] = time.time()     # (fleets under way to the cells (21, 1) and (5, 1))
+    two = MapFilm([STAR("map_06")], zone="06", pattern="3x3-2")
+    two.state = one.state
+    two.set_zone("06")
+    two.x0, two.y0, two.cols, two.rows = 7001, 8645, 45, 40
+    left = list(two.blocks())
+    check("... a zone's plan goes on under another kind: the cell a fleet is under way to is not sent to again where the new layout has it too (21 is "
+          "the sixth cell four apart and the fifth five apart), every other block of the new layout is to look at",
+          (two.middle(4, 0), (4, 0) in left, len(left), one.plan_key(5, 0) == two.plan_key(4, 0)), ((21, 1), False, 71, True))
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "star_map.json")
-        fresh = MapFilm([STAR("map_06")], zone="02")
-        fresh.plan["sent"]["3,1"] = time.time()                 # (a zone begun five apart: a fleet went to its block 3,1, the cell (16, 6))
-        fresh.plan["grid"] = {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}
-        fresh.plan["base"] = [12, 7]                            # (our base's cell there, as the script found it)
-        fresh.state["zones"]["06"] = {"sent": {"3,1": 1.0}, "open": {}}                      # (and one from before the plans knew of a step)
-        fresh.state["step"] = 5                                 # (nothing of the battlefield's)
-        fresh.state["here"] = "04"                              # (the zone our base was last read in)
-        save_real(fresh.state, path)
+        with open(path, "w") as fh:         # (a file of before 2027-01-01: the blocks named by their places, a zone's plan with how far apart they were)
+            json.dump({"sent": {"7,0": 5.0}, "open": {"0,0": 6.0}, "stuck": {"1,2": 7.0}, "step": 5, "here": "04",
+                       "zones": {"02": {"sent": {"3,1": time.time()}, "open": {}, "step": 5, "grid": {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}, "base": [12, 7]},
+                                 "06": {"sent": {"3,1": 1.0}, "open": {"0,0": 2.0}, "stuck": {"8,0": 3.0}}}}, fh)
         again = MapFilm([STAR("map_06")], zone="05")
         again.state = sm.load_state(path)
         again.set_zone("02")
-        back = (again.step, again.middle(3, 1), len(list(again.blocks())), again.plan.get("base"))
-        again.set_zone("06")
-        check("... how far apart a zone's blocks are comes back with its plan when the script starts again: the zone begun five apart goes on five apart (its "
-              "block 3,1 is still the cell (16, 6); 72 blocks, of which the one just sent to is not looked at yet), and the base's cell that was found there "
-              "with it; the old zone four apart; the battlefield's plan has no such things",
-              (back, again.step, "step" in again.state, "base" in again.state, again.state.get("here")), ((5, (16, 6), 71, [12, 7]), 4, False, False, "04"))
+        back = (list(again.plan["sent"]), len(list(again.blocks())), again.plan.get("base"), "step" in again.plan)
+        z6 = again.state["zones"]["06"]
+        save_real(again.state, path)
+        twice = sm.load_state(path)
+        check("... a plan of before the blocks were named by their cells comes back so when the script starts: the battlefield's by 5x5, a zone's by how "
+              "far apart its blocks were (five where its plan said so, else four, as 彼岸06区 was laid out); the zone begun five apart goes on with the "
+              "block that was just sent to not looked at yet, and the base's cell that was found there; saved and read again it is the same",
+              (again.state["sent"], again.state["open"], again.state.get("stuck"), back, (z6["sent"], z6["open"], z6["stuck"]), "step" in again.state,
+               again.state.get("here"), twice == again.state),
+              ({"5:37,2": 5.0}, {"5:2,2": 6.0}, {"5:7,12": 7.0}, (["3:16,6"], 71, [12, 7], False), ({"3:13,5": 1.0}, {"3:1,1": 2.0}, {"3:33,1": 3.0}), False,
+               "04", True))
     m.cols, m.origin = 60, sm.ORIGIN_TL
     s.show(STAR("map_06"))
     check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
           (m.block_fog(s.color, 1, 1), m.block_fog(s.color, 13, 9), len(m.block_fog(s.color, 13, 13)), m.block_fog(s.color, 13, 13)[:1]),
           ([(1, 1), (0, 1), (1, 2), (2, 1), (0, 2), (2, 2)], [(13, 9), (12, 9), (13, 8), (13, 10), (14, 9), (12, 8), (12, 10), (14, 8), (14, 10)], 6, [(13, 13)]))
+    m.cols = 14
+    at_edge = m.block_fog(s.color, 13, 9)
+    m.cols = 60
+    check("... a block at the map's edge has the map's own cells only (what lies beyond the last column is no fog to open)",
+          at_edge, [(13, 9), (12, 9), (13, 8), (13, 10), (12, 8), (12, 10)])
     gal = s.show(STAR("galaxy"))
     swapped = cv2.imread(os.path.join(PAGES, STAR("galaxy") + ".png"))
     swapped[1197:1222, 446:544] = swapped[885:910, 210:308]     # (the label of 06 where 05's is)
@@ -2109,10 +2178,9 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
 # ---- 开图: the banner of a tracked task lies over the map's first rows (jx 12-31, 彼岸06区: its first row of blocks gave no 探索)
 if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in ("map_06_banner", "map_06", "map_battle", "corner_tl", "map_base", "fog_popup")):
     def banner_map():
-        f = MapFilm([STAR("map_06_banner")], zone="06")
+        f = MapFilm([STAR("map_06_banner")], zone="06", pattern="3x3-1")   # (彼岸06区 as it was laid out: its blocks four apart, 110 of them)
         f.title = f.cut_title(s.show(STAR("map_06_banner")))
         f.x0, f.y0, f.cols, f.rows = 7001, 8645, 45, 40
-        f.step = f.plan["step"] = sm.SUB_STEP_OLD       # (彼岸06区 as it was laid out: its blocks four apart, 110 of them)
         f.origin = sm.ORIGIN_TL
         return f
     b = banner_map()
@@ -2139,7 +2207,7 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     b.pick = lambda col, row: "covered" if (col, row) == (33, 1) else "open"
     came = b.round()
     check("... the round puts such a block off, for as long as one whose cells gave no 探索, and goes on to the next ones",
-          (came, list(b.plan.get("stuck", {})), "8,0" in b.plan["open"], len(b.plan["open"])), ("none", ["8,0"], False, 109))
+          (came, list(b.plan.get("stuck", {})), b.plan_key(8, 0) in b.plan["open"], len(b.plan["open"])), ("none", ["3:33,1"], False, 109))
     check("... and a round with nothing left but blocks that are put off does not end the run: they are looked at again", (b.round(), b.round_idle >= 1), ("none", True))
     o = banner_map()
     first = next(o.blocks())
@@ -2292,6 +2360,17 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
           "fight_ship; self.fights is the arena's count: the boss fight's loop is fight_through)",
           (sorted(n for n in made if n in kept), "attack" in kept, "fights" in kept, hasattr(sm.StarMap, "fight_ship"), hasattr(world_boss.WorldBoss, "fight_through")),
           ([], True, True, True, True))
+    # (nor the name of a method of the classes it is built on that is called in another way: DailyTasks.key presses a key of
+    # the device, and a StarMap.key(a, b) for a block's name would have answered its calls)
+    import inspect as _inspect
+    hidden = []
+    for _klass in sm.StarMap.__mro__[:-1]:
+        for _name, _fn in vars(_klass).items():
+            _below = next((vars(p)[_name] for p in _klass.__mro__[1:-1] if _name in vars(p)), None)
+            if _name != "__init__" and _inspect.isfunction(_fn) and _inspect.isfunction(_below) and list(_inspect.signature(_fn).parameters) != list(_inspect.signature(_below).parameters):
+                hidden.append(f"{_klass.__name__}.{_name}")
+    check("... and a method that stands in for one of the classes below takes what that one takes (but the arena's fight, which is its own: the boss's "
+          "loop is not run by an arena)", hidden, ["ArenaFight.fight"])
     hn = zone_map([STAR("ships_map")])
     hn.origin, hn.verified = (-100.0, 141.1), True
     fought = []

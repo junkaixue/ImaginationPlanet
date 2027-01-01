@@ -132,7 +132,17 @@ debugging on in the phone's 开发者选项.
   排行榜, 商店, 队伍, 记录. A tap on a dark cell: 迷雾 with its place and 探索 ("探明此处5x5范围迷雾" in the
   battlefield; 3x3 in the other zones, the user says) -> 派遣舰队 (five cards) -> a card. 星际商店's 购买确认 is
   the arena shop's dialog at the same place: told apart by the shop's title under it. Pages: `pics/mac/zone/pages/star/`.
-  开图 (`star_map.py`, the list's `star_map`): the battlefield is 60 x 60 cells, 20.725 px a cell at 50%; with the view
+  开图 (`star_map.py`; the list's `star_map_5x5`, `star_map_3x3_1`, `star_map_3x3_2`, which are the three kinds there
+  are and differ by `--pattern` only: the user, 2027-01-01, "开图只有那种5x5, 3x3隔一个，3x3隔两格这种，不要太多specific".
+  `PATTERNS`: what an exploration opens and how far apart the cells are that fleets are sent to. The kind is the
+  run's, never a zone's: no rule of the layout hangs on the zone, and the user picks the entry that fits the map.
+  A plan's blocks are named by what is opened and the middle cell, `block_key`, "3:16,6", so a zone's plan goes on
+  from one 3x3 kind to the other; `load_state` renames the marks of before, which were places in the layout of then.
+  The one guard, by what the map shows and not by the zone: a block a fleet was sent to whose inner cells are open
+  and whose outer ones are fog (`opened_less`) means an exploration opens less here than the kind says (5x5 on a
+  3x3 map: a wrong tap, or the base moved with the run on); the first is put off, the second ends the run,
+  `MISFIT_BLOCKS`, before any block is filled cell by cell. Not seen on the phone yet):
+  the battlefield is 60 x 60 cells, 20.725 px a cell at 50%; with the view
   dragged to the top-left corner the map's corner stands at (103, 141.5), at the other end its bottom-right corner at
   (393.5, 711): the game stops a drag there, which is the one exact anchor. A cell's coordinates are (7046 + column,
   8535 + row), shown in its popup and read back by glyph pictures before every dispatch. An exploration opens the 5x5
@@ -142,14 +152,14 @@ debugging on in the phone's 开发者选项.
   run's last throw brought (来自财富星系, 点击任意处关闭) can lie on the main page when a run was just stopped: a tap on
   星际探险 goes into it. What the game asks when the actions are used up was not seen yet.
   The other zones (彼岸01区 to 06区, `--zone 1` to `6`; the user: to be run once the base has moved there, no entry in the
-  list and no run on the phone before that): 3x3 an exploration, the cells five apart since 2027-01-01 (1, 6, 11, ...: two rows and two columns of fog
-  between two; the user: "改下小图开图逻辑，隔2格", asked which of three readings: "留 2 行迷雾（更省）"; `SUB_STEP`. A zone
-  whose plan was begun four apart keeps that, `plan["step"]`: 彼岸06区). A numbered zone started without `--base`
+  list and no run on the phone before that): 3x3 an exploration, the cells four apart (`--pattern 3x3-1`: 1, 5, 9, ...,
+  as 彼岸06区 was opened) or five (`3x3-2`: 1, 6, 11, ..., two rows and two columns of fog between two; the user:
+  "改下小图开图逻辑，隔2格", asked which of three readings: "留 2 行迷雾（更省）"). A numbered zone started without `--base`
   (`need_base`; the entry for 彼岸04区, 2027-01-01: "搬家好了以后开图，我搬到04") looks for our own base on its map
   first, by its marker (`ZZsOwnBase`: the green pin in the base's cell; `find_base`: where the plan remembers it,
   then a walk of the map) and sends nothing while it is not there: the base stands in another zone or has not
-  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`. The panel has one generic entry since then
-  (`star_map`, `--zone auto`; the user: "名字不要带区域的，要be generic"): `find_zone` goes to the galaxy's page
+  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`. The panel's entries name no zone
+  (`--zone auto`; the user: "名字不要带区域的，要be generic"): `find_zone` goes to the galaxy's page
   and `base_zone` reads where the player's own face stands (`HERE`: above the label of the zone the base is in,
   over the island for the battlefield; white share of a 28 px box, 0.16-0.19 with the face, 0.035 at most
   without), `set_zone` follows, and a base missed on the map makes the next visit read it anew. A zone never
