@@ -640,6 +640,7 @@ single_find_map = {
     "ZDtFgNone": get_image_path("zone/dt_fg_none.png"),         # "兑 0/10" of 今日限兑 0/10 under a gift: none given today (1/10 is under 0.85)
     "ZDtFgLimit": get_image_path("zone/dt_fg_limit.png"),       # "今日限" of the same line: the counter is in sight, whatever it counts
     "ZDtFgConfirm": get_image_path("zone/dt_fg_confirm.png"),   # "赠送确认": the dialog after 赠送
+    "ZDtFgNoNeed": get_image_path("zone/dt_fg_no_need.png"),    # "不需要这件礼物" of the game's line 该玩家暂时不需要这件礼物: the friend has no use for the gift
     "ZDtFgOk": get_image_path("zone/dt_fg_ok.png"),             # "赠送" on that dialog's button
     "ZDtFgAskPolice": get_image_path("zone/dt_fg_ask_police.png"),# "派飞警" under the gift on that dialog: what is about to be given
     "ZDtFgAskShield": get_image_path("zone/dt_fg_ask_shield.png"),# "防护罩", the same

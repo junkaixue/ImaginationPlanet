@@ -339,6 +339,7 @@ DT = {
     "menu_blank": (300.0, 880.0),       # beside that menu, at the main page's bottom edge (nothing there): closes it
     "fr_third": (-160.0, 245.0),        # the third friend's avatar, from the middle of 朋友圈 (the user's rule: this
                                         # place, whoever stands there)
+    "fr_row_dy": 88.0,                  # ... and a row of that list: the next friend's avatar stands this far under it
     "fg_tile_dy": -30.0,                # a gift of the panel, from the middle of its name
     "fg_none": (19.0, 38.0, 8.0),       # 今日限兑's "兑 0/10" under a gift: this far from its name, within this
     "fg_limit": (-13.5, 38.0, 8.0),     # ... and the line's first words, 今日限: the counter is in sight
@@ -461,7 +462,18 @@ TREE_COUNT = {"cell": (44, 100), "digits": (27, 49), "rest": 0.75, "score": 0.9,
 # the rest has to lie where the row's does; the digits' overlap decides: 0.97 at the least on 46 pages of jx
 # with the right row, 0.86 at the most with another)
 VISITS = 5                  # pairs of 双人榜 visited and liked (the user's number)
-FRIEND_GIFTS = (("Police", "派飞警"), ("Shield", "防护罩"))  # the gifts the third friend gets, one of each a day
+FRIEND_GIFTS = (("Police", "派飞警"), ("Shield", "防护罩"))  # the gifts a friend gets, one of each a day
+FRIEND_ROWS = (2, 3, 4, 0, 1)   # the friends of 朋友圈's list that are asked, by their row: the third first (the user's rule:
+                            # that place, whoever stands there); when the game says that one has no use for a gift now
+                            # (该玩家暂时不需要这件礼物) the others whose row is whole on the page, one after the other. The
+                            # user, 2027-01-02: "可能满了，如果满了，没送出去，应该换个好友重试"
+FG_NO_TH = 0.8              # that line of the game's counts from this score on: its bar is see-through and comes and goes
+                            # within two seconds (at 0.4 of its strength over another page: 0.83; the best of the other
+                            # saved pages: 0.44)
+FG_REFUSED_WAIT = 3         # seconds the line is looked for after 赠送确认's 赠送 (before the dialog it comes in under one)
+FG_LINE_GONE = (0.6, 4)     # the line of one gift is not read as the next gift's answer: no 赠送 is tapped while it scores
+                            # this or more, waited for this many seconds (it floats up and fades: 0.98 half a second
+                            # after the tap, 0.91 a second after, gone within two and a half)
 CHAT_PACKS = 12             # red packets taken at most in one run
 CHAT_LINE_WAIT = 12         # seconds in a row the plain main page shows the chat line without its bubble before
                             # the line is tapped at its place (a notice on the line has another picture at its
@@ -3547,6 +3559,44 @@ class DailyTasks(ArenaFight):
         r, g, b = color[max(0, y - h):y + h, max(0, x - h):x + h, :3].reshape(-1, 3).mean(0)
         return ok if g - r > 60 and g - b > 40 else None
 
+    def fg_answer(self, wait, dialog=True):
+        """What the game answers a 赠送 with, looked for up to `wait` seconds: "full" for its line
+        该玩家暂时不需要这件礼物 (the friend has no use for that gift now: nothing is given and no
+        dialog comes; the line floats up and fades within two seconds or so. jx, 2027-01-02:
+        what the log of three nights called a 赠送确认 that did not come), "confirm" for 赠送确认
+        (`dialog`; without it only the line is looked for), None for neither. A dialog that did
+        not come is looked for once more with the panel app's bubble aside, and not under
+        账号在其他设备登录 (PlayedElsewhere), as wait_seen does."""
+        end = time.monotonic() + wait
+        while not self.stop_requested:
+            gs = self.look()[1]
+            if self.visible("ZDtFgNoNeed", gs, FG_NO_TH):
+                return "full"
+            if dialog and self.visible("ZDtFgConfirm", gs, LABEL_TH):
+                return "confirm"
+            if time.monotonic() >= end:
+                break
+            pause(0.2)
+        if dialog and not self.stop_requested:
+            device = current_device()
+            if device is not None and hasattr(device, "clear_view") and device.clear_view():
+                if self.visible("ZDtFgConfirm", self.look()[1], LABEL_TH):
+                    log("赠送确认 was under the panel app's bubble")
+                    return "confirm"
+            self.not_elsewhere()            # (what was waited for cannot come under that dialog)
+        return None
+
+    def fg_settled(self):
+        """The game's line of an earlier 赠送 is gone from the page (FG_LINE_GONE): what the next
+        赠送 is answered with is not read off it. True when it is gone."""
+        th, wait = FG_LINE_GONE
+        end = time.monotonic() + wait
+        while self.visible("ZDtFgNoNeed", self.look()[1], th):
+            if self.stop_requested or time.monotonic() >= end:
+                return False
+            pause(0.3)
+        return True
+
     def fg_cancel(self, gs):
         """赠送确认 is open: closed by its X, nothing given."""
         title = self.at("ZDtFgConfirm", gs)
@@ -3557,8 +3607,13 @@ class DailyTasks(ArenaFight):
         """One of the gift `key` for the friend whose panel is open: its tile, 赠送, then 赠送确认's
         赠送 when that dialog names the gift and its price is in diamonds. That last tap goes out
         once a call at the most, whatever the counter shows afterwards: a second one would be a
-        second gift. True when the gift was given (今日限兑 under it left 0/10), now or before."""
-        sent = False
+        second gift. True when the gift was given (今日限兑 under it left 0/10), now or before;
+        "full" when nothing was given and another friend may be asked: the game said that this
+        friend has no use for the gift now (fg_answer; after the dialog's own 赠送 only with the
+        counter still at 0/10), or 赠送 brought neither the dialog nor that line in all three
+        tries (the line was missed: without the dialog nothing goes out); False for anything
+        else."""
+        sent, silent, refused = False, 0, False
         for attempt in range(3):
             if self.stop_requested:
                 return False
@@ -3577,10 +3632,14 @@ class DailyTasks(ArenaFight):
                 return True
             self.click(c.x, c.y + DT["fg_tile_dy"], 0.8, f"{name} (its gift)", force=True)
             give = self.at("ZDtFgGive", self.look()[1])
-            if give is None:
+            if give is None or not self.fg_settled():       # (the line of the gift before this one: not this one's answer)
                 continue
-            self.click(give.x, give.y, 1.0, "赠送", force=True)
-            if self.wait_seen(("ZDtFgConfirm",), FG_CONFIRM_WAIT) is None:
+            self.click(give.x, give.y, 0.3, "赠送", force=True)
+            answer = self.fg_answer(FG_CONFIRM_WAIT)
+            if answer == "full":
+                return "full"               # (the game's own answer: another 赠送 would bring the same line)
+            if answer is None:
+                silent += 1
                 continue
             pause(0.5)
             color, gs = self.look()
@@ -3590,34 +3649,124 @@ class DailyTasks(ArenaFight):
                 self.save_debug("friend_odd")
                 self.fg_cancel(gs)
                 continue
-            self.click(ok.x, ok.y, 1.5, f"赠送 ({name})", force=True)
+            self.click(ok.x, ok.y, 0.3, f"赠送 ({name})", force=True)
             sent = True
+            refused = self.fg_answer(FG_REFUSED_WAIT, dialog=False) == "full"
             break
         # (the counter, twice its time: on 12-30 the gift was given and 今日限兑 still read 0/10 after FG_WAIT)
         if sent and (self.fg_read(key, "given")[1] == "given" or self.fg_read(key, "given")[1] == "given"):
             log(f"送礼: {name} given")
             return True
+        if sent and refused and self.fg_read(key)[1] == "fresh":
+            # (the game's line came after the dialog's 赠送, and the counter bears it out: nothing was given. The line
+            # alone is not taken for that: its 赠送 went out, and a gift that was given must not be given again)
+            return "full"
+        if not sent and silent == 3:
+            log(f"送礼: {name}: 赠送 brought neither 赠送确认 nor the game's line, three times: nothing went out; taken for a friend who "
+                f"has no use for it")
+            self.save_debug("friend_odd")
+            return "full"
         log(f"送礼: {name}: " + ("赠送 was tapped once and 今日限兑 was not seen to leave 0/10; it is not tapped again"
                                if sent else "not given (its counter was not read, or 赠送确认 did not come as it should)"))
         self.save_debug("friend_odd")
         return False
 
+    def fr_back(self):
+        """From a friend's gift panel back to the list of friends (朋友圈): 赠送确认 by its X, a
+        prompt on the panel by its 取消, the panel and the friend's page each by a tap above
+        them. True with the list plain again: its title bright and no 送礼 of a friend's page
+        on it, on two looks in a row (a page that is still closing shows its 送礼 dimmed for a
+        moment, and would pass for the next friend's)."""
+        plain = 0
+        for _ in range(10):
+            if self.stop_requested:
+                return False
+            gs = self.look()[1]
+            send, title = self.at("ZDtFrSend", gs), self.at("ZDtFrTitle", gs)
+            if send is None and title is not None and self.brightness("ZDtFrTitle", gs, title) >= BRIGHT and not self.visible("ZDtFgGive", gs, LABEL_TH):
+                plain += 1
+                if plain == 2:
+                    return True
+                pause(0.5)
+                continue
+            plain = 0
+            cancel = self.at("ZArBuyCancel", gs, MATCH_TH) if self.visible("ZDtFgGive", gs, LABEL_TH) and not self.fg_plain(gs) else None
+            if self.visible("ZDtFgConfirm", gs, LABEL_TH):
+                self.fg_cancel(gs)
+            elif self.fg_plain(gs):
+                self.click(*DT["fg_blank"], 1.5, "close the gift panel (a tap above it)", force=True)
+            elif cancel is not None:        # (something lies on the panel: a prompt's 取消)
+                self.click(cancel.x, cancel.y, 1.5, "取消 (a prompt on the gift panel)", force=True)
+            elif send is not None and self.brightness("ZDtFrSend", gs, send) >= BRIGHT:
+                self.click(*DT["fg_blank"], 1.5, "close the friend's page (a tap above it)", force=True)
+            else:
+                pause(1.0)                  # (the game's line, a page that is still closing)
+        return False
+
     def step_friend(self):
         """The main page's list button (top right) -> 好友 -> 朋友圈: the third friend's avatar (a
         fixed place: the user's rule) -> 送礼 -> 互动礼物: one 派飞警 and one 防护罩 a day, from the
-        row for diamonds (1 and 3). A gift whose 今日限兑 is not 0/10 any more was given today."""
+        row for diamonds (1 and 3). A gift whose 今日限兑 is not 0/10 any more was given today.
+        A gift that friend has no use for now (the game's line 该玩家暂时不需要这件礼物) goes to
+        another friend of the list instead, one after the other (FRIEND_ROWS; the user,
+        2027-01-02: "如果满了，没送出去，应该换个好友重试"); the other gift stays with the friend
+        who took it."""
         if not self.home():
             log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
             return False
-        stages = (("ZDtMainList", "the list button", 0.0, 0.0, "ZDtMenuFriend"),
-                  ("ZDtMenuFriend", "好友", 0.0, DT["menu_friend_dy"], "ZDtFrTitle"),
-                  ("ZDtFrTitle", "the third friend", DT["fr_third"][0], DT["fr_third"][1], "ZDtFrSend"),
-                  ("ZDtFrSend", "送礼", 0.0, 0.0, "ZDtFgGive"))
+        if not self.fr_stages((("ZDtMainList", "the list button", 0.0, 0.0, "ZDtMenuFriend"),
+                               ("ZDtMenuFriend", "好友", 0.0, DT["menu_friend_dy"], "ZDtFrTitle")), "the list button, 好友"):
+            return False
+        left, ok, asked = list(FRIEND_GIFTS), True, {name: 0 for _, name in FRIEND_GIFTS}
+        for n, row in enumerate(FRIEND_ROWS):
+            if not left or self.stop_requested:
+                break
+            who = "the third friend" if row == 2 else f"friend {row + 1} of the list"
+            place = (DT["fr_third"][0], DT["fr_third"][1] + (row - 2) * DT["fr_row_dy"])
+            more = n + 1 < len(FRIEND_ROWS)
+            if not self.fr_stages((("ZDtFrTitle", who, place[0], place[1], "ZDtFrSend"), ("ZDtFrSend", "送礼", 0.0, 0.0, "ZDtFgGive")),
+                                  f"朋友圈, {who}, 送礼"):
+                # (a row without a friend, a page that did not come: no reason to leave the others unasked, as long
+                # as the list is there to ask them from)
+                if more and not self.fr_back():
+                    log("送礼: 朋友圈 is not on the page: no other friend is asked")
+                    break
+                continue
+            if not self.visible("ZDtFgTab", self.look()[1], LABEL_TH):
+                log("送礼: the gift panel is not on its tab 互动礼物: nothing is given")
+                self.save_debug("friend_odd")
+                ok = False
+                break
+            full = []
+            for key, name in left:
+                asked[name] += 1
+                got = self.fg_give(key, name)
+                if got == "full":
+                    full.append((key, name))
+                else:
+                    ok &= bool(got)
+            left = full
+            if left:
+                log(f"送礼: {who} has no use for {' and '.join(name for _, name in left)} now (该玩家暂时不需要这件礼物)"
+                    + (": another friend is asked" if more else ""))
+                if more and not self.fr_back():
+                    log("送礼: the way back to 朋友圈 was not found: no other friend is asked")
+                    self.save_debug("friend_odd")
+                    break
+        for _, name in left:
+            log(f"送礼: {name} is not given today: " + (f"none of the {asked[name]} friend(s) asked had use for it" if asked[name] else "no friend could be asked"))
+        return ok and not left and not self.stop_requested
+
+    def fr_stages(self, stages, way):
+        """Each of `stages` (the picture that is tapped, what it is, the tap's place from it, the
+        picture that shows the page after it) is gone through, a tap tried three times. True
+        with the last page there; else said with `way`, the page kept."""
         for key, what, dx, dy, shown in stages:
             opened = False
             for attempt in range(3):
                 gs = self.look()[1]
-                if self.visible(shown, gs, LABEL_TH):
+                there = self.at(shown, gs, LABEL_TH)
+                if there is not None and self.brightness(shown, gs, there) >= BRIGHT:   # (as the top thing: not one that is closing)
                     opened = True
                     break
                 c = self.at(key, gs)
@@ -3629,18 +3778,10 @@ class DailyTasks(ArenaFight):
                     opened = True
                     break
             if not opened:
-                log(f"送礼: {what} did not lead on (the way: list button, 好友, the third friend, 送礼)")
+                log(f"送礼: {what} did not lead on (the way: {way})")
                 self.save_debug("friend_odd")
                 return False
-        ok = True
-        if not self.visible("ZDtFgTab", self.look()[1], LABEL_TH):
-            log("送礼: the gift panel is not on its tab 互动礼物: nothing is given")
-            self.save_debug("friend_odd")
-            ok = False
-        else:
-            for key, name in FRIEND_GIFTS:
-                ok &= self.fg_give(key, name)
-        return ok and not self.stop_requested
+        return True
 
     # ------------------------------------------------------------------ the chat's red packets
     def chat_open(self, gs):

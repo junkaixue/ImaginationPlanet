@@ -529,7 +529,14 @@ debugging on in the phone's 开发者选项.
   (its coin bubble, then 生命树: the tasks' 领取 and fifteen orders, see below), 排行榜's 双人榜
   (five visits with a like) and 一键生产; last, a gift for a friend (the main page's list
   button -> 好友 -> the third friend's avatar -> 送礼: one 派飞警 and one 防护罩 a day, 4
-  diamonds), and the chat's red packets (the tiles on the strip at the chat's right, each
+  diamonds; a friend who has no use for a gift answers 赠送 with a line that stands a second or two, 该玩家暂时不需要这件礼物, and
+  no 赠送确认: `fg_answer` knows it, `fg_give` says "full", and `step_friend` asks the next friend of the list for that gift,
+  `FRIEND_ROWS`: rows 3, 4, 5, 1, 2, back to 朋友圈 by `fr_back` (the list plain on two looks). The line floats up and fades
+  within two seconds (0.98, then 0.91 a second after the tap): no 赠送 is tapped while an earlier one is on the page
+  (`fg_settled`); three 赠送 without dialog or line are taken for "full" too; after the dialog's own 赠送 the line counts only
+  with 今日限兑 still at 0/10 (a gift that went out is never given twice); a row that does not open is passed over. The user, 2027-01-02: "如果满了，没送出去，应该换个好友重试".
+  Three nights' "赠送确认 did not come" were this line, seen only when the flow was walked with a burst of captures after each tap),
+  and the chat's red packets (the tiles on the strip at the chat's right, each
   领取, then one 谢谢 for a diamond). Everything resets at 0:00 phone time. What a page shows
   decides what is done, so a second run does nothing twice; the two draws leave no trace on
   their pages and are kept in `daily_tasks.json` (a `STATE_FILES` entry: "tapped" when the tap

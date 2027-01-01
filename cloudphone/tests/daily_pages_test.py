@@ -504,6 +504,106 @@ check("... the way to the main page taps nothing there, and the dice run that is
 s.visit_end = None
 s.dice_settled()
 
+# ---- 好友's 送礼: a friend who has no use for a gift (jx, 2027-01-02: 该玩家暂时不需要这件礼物, and no 赠送确认)
+def friends(answers, closed=()):
+    """The step with the pages' taps left out: which friends are opened (`closed`: those whose page does not come), which gifts are
+    asked of each, how often the way back to the list is gone."""
+    f = Film([MAIN])
+    f.opened, f.asked, f.backs = [], [], 0
+    f.home = lambda: True
+    f.fr_stages = lambda stages, way: f.opened.append(stages[0][1]) or stages[0][1] not in closed
+    seen = f.visible
+    f.visible = lambda key, gs, th=dt.MATCH_TH: True if key == "ZDtFgTab" else seen(key, gs, th)
+    reply = iter(answers)
+    f.fg_give = lambda key, name: f.asked.append((f.opened[-1], name)) or next(reply)
+    f.fr_back = lambda: setattr(f, "backs", f.backs + 1) or True
+    return f
+f = friends(["full", True, "full", True])
+check("好友送礼, the step (the user, 2027-01-02: \"可能满了，如果满了，没送出去，应该换个好友重试\"): the third friend has no use for 派飞警 and takes 防护罩; "
+      "派飞警 alone goes on to the fourth, then the fifth, who takes it; nobody is asked after that",
+      (f.step_friend(), f.opened, [(who.split()[-4] if "friend " in who and who != "the third friend" else "3", name) for who, name in f.asked], f.backs),
+      (True, ["the list button", "the third friend", "friend 4 of the list", "friend 5 of the list"],
+       [("3", "派飞警"), ("3", "防护罩"), ("4", "派飞警"), ("5", "派飞警")], 2))
+f = friends(["full", "full"] * 5)
+check("... five friends who have no use for either: the third, fourth, fifth, first and second are asked, each once, and the step is not done",
+      (f.step_friend(), f.opened[1:], len(f.asked), f.backs),
+      (False, ["the third friend", "friend 4 of the list", "friend 5 of the list", "friend 1 of the list", "friend 2 of the list"], 10, 4))
+f = friends([True, False])
+check("... a gift that failed for another reason is not tried on another friend (its 赠送 may have gone out): the step is not done",
+      (f.step_friend(), f.opened[1:], f.backs), (False, ["the third friend"], 0))
+f = friends([True, True])
+check("... both taken by the third friend: nobody else is opened", (f.step_friend(), f.opened[1:]), (True, ["the third friend"]))
+f = friends(["full", True, True], closed=("friend 4 of the list", "friend 5 of the list"))
+check("... a friend whose page does not come (a list of three: no fourth, no fifth) does not end it: the first is asked next, from the list",
+      (f.step_friend(), f.opened[1:], [who for who, _ in f.asked], f.backs),
+      (True, ["the third friend", "friend 4 of the list", "friend 5 of the list", "friend 1 of the list"],
+       ["the third friend", "the third friend", "friend 1 of the list"], 3))
+rows = Film(["friend_list"])
+rows.fr_stages = lambda stages, way: rows.taps.append(stages[0][2:4]) or True
+rows.home, rows.fr_back = (lambda: True), (lambda: True)
+rows.fg_give = lambda key, name: "full"
+seen_ = rows.visible
+rows.visible = lambda key, gs, th=dt.MATCH_TH: True if key == "ZDtFgTab" else seen_(key, gs, th)
+rows.step_friend()
+title = s.at("ZDtFrTitle", s.show("friend_list"))
+check("... where each of the five is tapped on 朋友圈: the avatars of the rows 3, 4, 5, 1 and 2, a row apart; the list shows no 送礼 of a friend's page",
+      ([(round(title.x + dx), round(title.y + dy)) for dx, dy in rows.taps[1:]], s.at("ZDtFrSend", s.gray)),
+      ([(80, 385), (80, 473), (80, 561), (80, 209), (80, 297)], None))
+back = Film(["friend_gifts"], on_tap=["friend_list"])
+check("the way back to 朋友圈 from a friend's gift panel: a tap above the panel; the list plain on two looks ends it",
+      (back.fr_back(), [(round(x), round(y)) for x, y, _ in back.taps]), (True, [(248, 50)]))
+back = Film(["friend_confirm"], on_tap=["friend_gifts"], then=[["friend_list"]])
+check("... with 赠送确认 left open: its X first, never its 赠送",
+      (back.fr_back(), [what.split(" (")[0] for _, _, what in back.taps]), (True, ["X", "close the gift panel"]))
+if have("friend_full"):
+    lines = [s.visible("ZDtFgNoNeed", s.show(p), dt.FG_NO_TH) for p in ("friend_full", "friend_gifts", "friend_confirm", "friend_list", "friend_menu")]
+    check("the game's line 该玩家暂时不需要这件礼物 over the gift panel: known there, and on no other page of the way",
+          lines, [True, False, False, False, False])
+    check("... what the game answers a 赠送 with: that line, 赠送确认, or neither; after the dialog's own 赠送 only the line is looked for",
+          (Film(["friend_full"]).fg_answer(0), Film(["friend_confirm"]).fg_answer(0), Film(["friend_gifts"]).fg_answer(0),
+           Film(["friend_confirm"]).fg_answer(0, dialog=False)), ("full", "confirm", None, None))
+    kept = dt.FG_REFUSED_WAIT, dt.FG_CONFIRM_WAIT, dt.FG_WAIT, dt.FG_LINE_GONE
+    try:
+        dt.FG_REFUSED_WAIT = dt.FG_CONFIRM_WAIT = dt.FG_WAIT = 0    # (no wait for what does not come in these checks)
+        words = lambda f: [what.split(" (")[0] for _, _, what in f.taps]
+        f = Film(["friend_gifts"], on_tap=["friend_gifts"], then=[["friend_full"]])
+        got = f.fg_give("Police", "派飞警")
+        check("... a gift the friend has no use for: its tile, 赠送, the game's line: no 赠送 is tapped again, and the step is told that this friend is full",
+              (got, words(f)), ("full", ["派飞警", "赠送"]))
+        f = Film(["friend_gifts"], on_tap=["friend_gifts"], then=[["friend_confirm"], ["friend_full", "friend_gifts"]])
+        got = f.fg_give("Police", "派飞警")
+        check("... the line after 赠送确认's 赠送, with 今日限兑 still at 0/10: nothing was given, the friend is full",
+              (got, words(f)), ("full", ["派飞警", "赠送", "赠送"]))
+        f = Film(["friend_gifts"], on_tap=["friend_gifts", "friend_gifts"], then=[["friend_gifts"]] * 6)
+        got = f.fg_give("Police", "派飞警")
+        check("... 赠送 that brings neither the dialog nor the line, three times (the line was missed: it is gone within two seconds): nothing went "
+              "out, and the gift is taken to another friend", (got, words(f)), ("full", ["派飞警", "赠送"] * 3))
+        if have("friend_gifts_shield"):     # (jx, 2027-01-02: the panel with one 防护罩 given that day, 1/10, and no 派飞警)
+            gs = s.show("friend_gifts_shield")
+            check("the gift panel with one of the two given: 今日限兑 says so for 防护罩 alone",
+                  [s.fg_gift(gs, k)[1] for k in ("Police", "Shield")], ["fresh", "given"])
+            one = cv2.imread(os.path.join(PAGES, "friend_gifts_shield.png"))
+            one[608 * 2:634 * 2, (68 - 48) * 2:(68 + 48) * 2] = one[608 * 2:634 * 2, (424 - 48) * 2:(424 + 48) * 2]    # (防护罩's line under 派飞警)
+            MADE["friend_gifts_police"] = one
+            f = Film(["friend_gifts"], on_tap=["friend_gifts"], then=[["friend_confirm"], ["friend_gifts_police"]])
+            got = f.fg_give("Police", "派飞警")
+            check("... a gift that the friend takes is given as before: its tile, 赠送, 赠送确认's 赠送, and 今日限兑 leaves 0/10",
+                  (got, words(f)), (True, ["派飞警", "赠送", "赠送"]))
+            f = Film(["friend_gifts"], on_tap=["friend_gifts"], then=[["friend_confirm"], ["friend_full", "friend_gifts_police"]])
+            check("... the line seen after the dialog's 赠送 does not make a gift that was given one to give again: the counter left 0/10, it is given",
+                  f.fg_give("Police", "派飞警"), True)
+            dt.FG_LINE_GONE = (0.6, 60)
+            f = Film(["friend_gifts"], on_tap=["friend_full", "friend_full", "friend_full", "friend_gifts"], then=[["friend_confirm"], ["friend_gifts_police"]])
+            shown = []
+            tap = f.click
+            f.click = lambda x, y, delay=1.0, what="", force=False: (shown.append((what.split(" (")[0], f.gray is not None and bool(f.visible("ZDtFgNoNeed", f.gray, 0.6)))),
+                                                                     tap(x, y, delay, what, force))[1]
+            got = f.fg_give("Police", "派飞警")
+            check("... the line of the gift before this one, still on the page when this one's tile is tapped: 赠送 waits until it is gone, and what "
+                  "it is answered with is its own", (got, shown[1]), (True, ("赠送", False)))
+    finally:
+        dt.FG_REFUSED_WAIT, dt.FG_CONFIRM_WAIT, dt.FG_WAIT, dt.FG_LINE_GONE = kept
+
 f = Film([RUN], on_tap=[MAIN])
 check("a dice run that a tap on 星际玩法 ends is kept as one to start again",
       (f.stop_dice_run("ZWbPlay"), f.dice_was_on, [(round(x), round(y)) for x, y, _ in f.taps]), (True, True, [(50, 742)]))
