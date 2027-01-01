@@ -1850,17 +1850,19 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         fresh = MapFilm([STAR("map_06")], zone="02")
         fresh.plan["sent"]["3,1"] = time.time()                 # (a zone begun five apart: a fleet went to its block 3,1, the cell (16, 6))
         fresh.plan["grid"] = {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}
+        fresh.plan["base"] = [12, 7]                            # (our base's cell there, as the script found it)
         fresh.state["zones"]["06"] = {"sent": {"3,1": 1.0}, "open": {}}                      # (and one from before the plans knew of a step)
         fresh.state["step"] = 5                                 # (nothing of the battlefield's)
         save_real(fresh.state, path)
         again = MapFilm([STAR("map_06")], zone="05")
         again.state = sm.load_state(path)
         again.set_zone("02")
-        back = (again.step, again.middle(3, 1), len(list(again.blocks())))
+        back = (again.step, again.middle(3, 1), len(list(again.blocks())), again.plan.get("base"))
         again.set_zone("06")
         check("... how far apart a zone's blocks are comes back with its plan when the script starts again: the zone begun five apart goes on five apart (its "
-              "block 3,1 is still the cell (16, 6); 72 blocks, of which the one just sent to is not looked at yet), the old one four apart; the battlefield's "
-              "plan has no such thing", (back, again.step, "step" in again.state), ((5, (16, 6), 71), 4, False))
+              "block 3,1 is still the cell (16, 6); 72 blocks, of which the one just sent to is not looked at yet), and the base's cell that was found there "
+              "with it; the old zone four apart; the battlefield's plan has no such things",
+              (back, again.step, "step" in again.state, "base" in again.state), ((5, (16, 6), 71, [12, 7]), 4, False, False))
     m.cols, m.origin = 60, sm.ORIGIN_TL
     s.show(STAR("map_06"))
     check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
@@ -2285,6 +2287,65 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
         for who, film in (("开图", h), ("the routine", Film([page]))):
             got = home_tap(film, page)
             check(f"way home from {page} ({who}): {what}", got is not None and abs(got[0] - want[0]) <= 2 and abs(got[1] - want[1]) <= 2, True)
+
+# ---- 开图 of a zone the base has just moved to: our base is looked for on its map, and nothing is sent before it stands there
+if "zone_map" in globals() and os.path.exists(os.path.join(PAGES, STAR("base_pin_06") + ".png")):
+    f = zone_map([STAR("base_pin_06")])     # (彼岸06区 on 2027-01-01, the walk's second view: our base's pin in the cell (17, 13))
+    f.origin, f.need_base = (-245.2, 141.1), True
+    f.state = {"sent": {}, "open": {}, "zones": {}}
+    f.set_zone("06")
+    f.title = f.cut_title(s.show(STAR("ships_map")))
+    f.x0, f.y0, f.cols, f.rows, f.origin = 7001, 8645, 45, 40, (-245.2, 141.1)
+    got = f.find_base()
+    check("our own base on a zone's map is found by its marker, the green pin in its cell, and kept in the zone's plan; no 探索 is tapped for it",
+          (got, f.plan.get("base"), [w for _, _, w in f.taps if "探索" in w]), ((17, 13), [17, 13], []))
+    asked = []
+    f.pick = lambda col, row: asked.append((col, row)) or None
+    f.mine_round = lambda idle: "none"
+    f.coins = 1004
+    f.round()
+    check("... the round of a numbered zone without a given base takes it from there, and the blocks nearest to it come first",
+          (f.base, asked[:1], f.middle(*next(f.blocks()))), ((17, 13), [(16, 11)], (16, 11)))
+    f = zone_map([STAR("mines_06")])        # (a view of the same zone that does not show it)
+    f.origin, f.need_base, f.coins = (-463.4, 141.1), True, 1004
+    f.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {}, "open": {}, "base": [3, 3]}}}
+    f.set_zone("06")
+    f.title = f.cut_title(s.show(STAR("ships_map")))
+    f.x0, f.y0, f.cols, f.rows, f.origin = 7001, 8645, 45, 40, (-463.4, 141.1)
+    f.pick = lambda col, row: asked.append("a block is picked") or None
+    f.bring = lambda c, r, exact=False: (190.0, 430.0)          # (the walk's views: the film shows the same page at each)
+    asked[:] = []
+    came = f.round()
+    check("... a zone whose map does not show our base (it stands in another zone, or has not landed): nothing is sent, the round says none with a fleet "
+          "counted idle, so that the next visit looks again; a cell remembered from before is forgotten",
+          (came, f.round_idle, asked, f.base, "base" in f.plan, f.taps), ("none", 1, [], None, False, []))
+    given = zone_map([STAR("mines_06")])
+    check("... a base given with --base, and the battlefield, are not looked for", (given.need_base, sm.StarMap.need_base), (False, False))
+    f.coins, mined_ = 120, []
+    f.mine_round = lambda idle, away=False: mined_.append((list(idle), away)) or "none"
+    came = f.round()
+    check("... with few 幻想币 the fleets sit in mines also while our base is not on the map: every mine is a long way off then, this zone's as well; no "
+          "block is opened", (came, mined_, asked, f.round_idle), ("none", [([0, 1, 2, 3, 4], True)], [], 1))
+    off = zone_map([STAR("base_pin_06")])
+    off.origin, off.need_base = (-245.2 - 30 * sm.CELL, 141.1), True       # (the view believed thirty cells further right: the pin's cell is off the grid)
+    off.state = {"sent": {}, "open": {}, "zones": {}}
+    off.set_zone("06")
+    off.title = off.cut_title(s.show(STAR("ships_map")))
+    off.x0, off.y0, off.cols, off.rows, off.origin = 7001, 8645, 45, 40, (-245.2 - 30 * sm.CELL, 141.1)
+    views = []
+    off.bring = lambda c, r, exact=False: views.append((c, r)) or (190.0, 430.0)
+    check("... a marker that falls off the grid (the view is believed elsewhere) is none, and does not end the walk: every view is looked at",
+          (off.find_base(), len(views)), (None, 6))
+    ban = zone_map([STAR("map_06_banner")])
+    ban.origin, ban.need_base = sm.ORIGIN_TL, True
+    ban.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {}, "open": {}, "base": [2, 30]}}}
+    ban.set_zone("06")
+    ban.title = ban.cut_title(s.show(STAR("map_06_banner")))
+    ban.x0, ban.y0, ban.cols, ban.rows, ban.origin = 7001, 8645, 45, 30, sm.ORIGIN_TL
+    ban.all_at = lambda key, gs, th=0.9: [] if key == "ZZsOwnBase" else sm.StarMap.all_at(ban, key, gs, th)   # (no pin in sight on that walk)
+    ban.bring = lambda c, r, exact=False: (190.0, 430.0)
+    check("... a walk that saw the banner of a tracked task over the map's first rows and no base does not say that the base is elsewhere: the map "
+          "could not be gone through, and what the plan remembers stays", (ban.find_base(), ban.plan.get("base")), (False, [2, 30]))
 
 # ---- 开图 with few 幻想币: the fleets only sit in mines (the user, 2027-01-01; jx's pages of that day, 彼岸06区)
 MINE_PAGES = ("bag", "bag_473", "mines_06", "map_mines", "mine_popup", "mine_popup_mid", "mine_page", "mine_page_06", "mine_page_mid", "mine_list", "mine_sent")

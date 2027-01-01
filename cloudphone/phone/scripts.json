@@ -1,8 +1,10 @@
 [
   {"group": "星际探险", "id": "star_map", "name": "开图 彼岸争夺战场（5x5 无缝，从左上角；定时任务先做，做完接着开）",
    "args": ["star_map.py"]},
-  {"group": "星际探险", "id": "star_map_06", "name": "开图 彼岸06区（3x3，隔 4 格派一支，先开离基地近的；定时任务先做，做完接着开）",
-   "args": ["star_map.py", "--zone", "6", "--base", "17,13"]},
+  {"group": "星际探险", "id": "star_map_06", "name": "开图 彼岸06区（3x3，隔 4 格派一支；基地在这个区才派船，先开离基地近的；定时任务先做，做完接着开）",
+   "args": ["star_map.py", "--zone", "6"]},
+  {"group": "星际探险", "id": "star_map_04", "name": "开图 彼岸04区（3x3，中间留 2 行迷雾；基地落地后才派船，先开离基地近的；定时任务先做，做完接着开）",
+   "args": ["star_map.py", "--zone", "4"]},
   {"group": "星际探险", "id": "star_map_dry", "name": "开图 试跑（只选格子读坐标，不派船）",
    "args": ["star_map.py", "--dry", "--debug-shots"]},
   {"group": "战斗", "id": "boss", "name": "世界Boss 普通打",

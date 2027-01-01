@@ -611,6 +611,7 @@ single_find_map = {
     "ZZsBagTitle": get_image_path("zone/zs_bag_title.png"),      # 星际背包, the page its button at the map page's left side opens
     "ZZsActionDigits": get_image_path("zone/zs_action_digits.png"),     # the digits 0-9 and the stroke of the 星际指令 count at the map
                                                                  # page's top left (9/31), 20 px each (star_map.read_actions)
+    "ZZsOwnBase": get_image_path("zone/zs_own_base.png"),        # our own base on a zone's map: the green pin in its cell
     "ZZsMineMark": get_image_path("zone/zs_mine_mark.png"),      # the crossed swords at the top-left cell of a mine on the map
     "ZZsMineName": get_image_path("zone/zs_mine_name.png"),      # 河矿脉- in the name of a mine's popup (基础星河矿脉-星域币, 中型星河矿脉-...)
     "ZZsMineTitle": get_image_path("zone/zs_mine_title.png"),    # 星河矿脉, the end of a mine page's title (基础 or 中型 before it)

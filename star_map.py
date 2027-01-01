@@ -172,6 +172,8 @@ LOW_COINS = 300             # with fewer 幻想币 than this the fleets only sit
 ACTION_COINS = 150          # what five 星际指令 cost
 ACTION_NAP = 25 * 60        # seconds on the main page after a visit that ran out of 星际指令 with none to buy: one grows
                             # back in about half an hour
+BASE_TH = 0.9               # our own base's marker on a zone's map, the green pin in its cell, counts from this score on (the
+                            # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
                             # saved pages: 0.95 to 1.00)
 MINE_RANK = {"core": 0, "dice": 1}  # which mine a fleet sits in first, by what it gives: 星核, then 骰子 (the user: "矿尽量是星核，
@@ -357,6 +359,8 @@ def load_state(path=None):
             out["stuck"] = dict(d["stuck"])
         if d.get("step") in (SUB_STEP_OLD, SUB_STEP):
             out["step"] = d["step"]
+        if isinstance(d.get("base"), list) and len(d["base"]) == 2 and all(isinstance(v, int) for v in d["base"]):
+            out["base"] = list(d["base"])   # (our base's cell there, as the script found it: find_base)
         return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
@@ -364,6 +368,7 @@ def load_state(path=None):
         out = plan(state)
         out.pop("grid", None)
         out.pop("step", None)               # (the battlefield's blocks are its own: BLOCK)
+        out.pop("base", None)               # (... and its base's cell is BASE)
         out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
         return out
     except (OSError, ValueError, AttributeError, TypeError):
@@ -520,6 +525,7 @@ class StarMap(DailyTasks):
     mined = 0                   # how many fleets the last mine_round sent ...
     astray = False              # ... and it left the page away from the own zone's map (the way back from another zone failed)
     done_said = False           # with few coins: that no block is left was said (the run goes on for the mines)
+    need_base = False           # a numbered zone without --base: our base is looked for on its map, nothing is sent before
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
@@ -532,6 +538,8 @@ class StarMap(DailyTasks):
         self.set_zone(zone)
         if base is not None:
             self.base = base                # --base: our base's cell in the zone (an account's own: in its list of scripts)
+        self.need_base = self.zone != "battle" and base is None     # (a numbered zone without it: the base is looked for on
+                                            # its map, and nothing is sent while it is not there: round)
         self.resurvey = resurvey            # --survey: the zone's grid is measured anew by this run's first round
         self.blocked = None                 # why no more fleets are sent in this run
         self.refused = None                 # the dice count and the multiplier as they were when a press of the dice
@@ -628,17 +636,13 @@ class StarMap(DailyTasks):
             else:
                 self.mines[known]["seen"] = now
 
-    def scan_mines(self):
-        """The zone's whole map is walked, view by view, and the mines in sight are noted (drags
-        and looks only). The view's origin is as the drags left it: not borne out. True when
-        the walk was made to its end."""
-        if self.mines is None:
-            self.mines = {}
-        # (a walk that is cut short, by a page that is not the map's or a stop, is made again soon: not counted as made)
-        self.mine_scan = time.time() - MINE_SCAN + MINE_RETRY
+    def walk(self, look):
+        """The zone's whole map, view by view (drags and looks only): `look((color, gray))` at
+        each; a look that returns True ends the walk. The view's origin is as the drags left
+        it: not borne out. True when the walk was made to its end or ended by `look`; False
+        when it was cut short (the corner not reached, a page that is not the map's, a stop)."""
         if self.origin is None and not self.anchor_view():
             return False
-        before, drags = len(self.mines), self.drags
         rows = list(range(12, self.rows, 18))
         for i, r in enumerate(rows):
             cols = list(range(5, self.cols, 16))
@@ -650,10 +654,64 @@ class StarMap(DailyTasks):
                 if seen is None:
                     return False
                 self.frame_view(seen)
-                self.note_mines(seen[1])
+                if look(seen):
+                    return True
+        return True
+
+    def scan_mines(self):
+        """The zone's whole map is walked (walk) and the mines in sight are noted. True when the
+        walk was made to its end."""
+        if self.mines is None:
+            self.mines = {}
+        # (a walk that is cut short, by a page that is not the map's or a stop, is made again soon: not counted as made)
+        self.mine_scan = time.time() - MINE_SCAN + MINE_RETRY
+        before, drags = len(self.mines), self.drags
+        if not self.walk(lambda seen: self.note_mines(seen[1])):
+            return False
         self.mine_scan = time.time()
         log(f"The map of {self.name} was walked for mines ({self.drags - drags} drags): {len(self.mines) - before} new, {len(self.mines)} known")
         return True
+
+    def find_base(self):
+        """Our own base's cell on the zone's map, by its marker (the green pin in its cell): looked
+        for where the plan remembers it, then by a walk of the whole map. None when it is not
+        on this map: it stands in another zone, or it is on its way here (a base that moves
+        lands after a while). False when the map could not be gone through, or when the banner
+        of a tracked task lay over the map's first rows on the walk and the base was not seen:
+        it may stand under it (said in the log). The cell is kept in the zone's plan; it comes
+        from a view that is not borne out, and may be a cell off: it only says which blocks
+        are near."""
+        found, hidden = [], [False]
+        def look(seen):
+            for p in self.all_at("ZZsOwnBase", seen[1], BASE_TH):
+                cell = (int((p.x - self.origin[0]) // CELL), int((p.y - self.origin[1]) // CELL))
+                # (a match off the grid is none: the walk goes on for the base)
+                if self.in_clear(p.x, p.y) and 0 <= cell[0] < self.cols and 0 <= cell[1] < self.rows:
+                    found.append(cell)
+            if self.banner and self.origin[1] > ORIGIN_TL[1] - 2 * CELL:
+                hidden[0] = True            # (the map's first rows are on the page, and the banner lies over their middle)
+            self.note_mines(seen[1])        # (the walk's views are looked at for the mines as well)
+            return bool(found)
+        known, whole = self.plan.get("base"), True
+        if known and self.origin is not None and self.bring(*known) is not None:
+            seen = self.plain_map()
+            if seen is not None:
+                look(seen)
+        if not found:
+            whole = self.walk(look)
+        if not found:
+            if whole and hidden[0]:
+                log(f"The first rows of {self.name}'s map lie under the banner of the task that is tracked (任务榜) and were not read: if our base "
+                    f"stands there it is not seen; with the task done, or another one tracked, it is")
+                return False
+            if whole:
+                self.plan.pop("base", None)
+            return None if whole else False
+        cell = found[0]
+        if self.plan.get("base") != list(cell):
+            self.plan["base"] = list(cell)
+            save_state(self.state)
+        return cell
 
     def mine_popup(self, gs):
         """Where 前往 of a mine's popup is: 前往 as the top thing of the page, with 河矿脉- of the
@@ -979,14 +1037,16 @@ class StarMap(DailyTasks):
             self.short = True
         return fog, mined
 
-    def mine_round(self, idle):
+    def mine_round(self, idle, away=False):
         """A round with few 幻想币 (low): the idle fleets go to sit in mines, and nothing else is
         done with them: the mines of the zone first (mine_zone), and when that zone has no more
         to give and fleets are still idle, those of the other zones this script knows
-        (far_mines; not in a dry run, which sends nobody and would walk them all). "sent" or
-        "none" as round(); "none" with the fleets counted as idle when the own zone's map did
-        not come back, so that the visit ends by the way home."""
-        sent, done = self.mine_zone(idle)
+        (far_mines; not in a dry run, which sends nobody and would walk them all). `away`: our
+        base does not stand in this zone, so its mines are a long way off as well: an hour
+        left, its time read for sure. "sent" or "none" as round(); "none" with the fleets
+        counted as idle when the own zone's map did not come back, so that the visit ends by
+        the way home."""
+        sent, done = self.mine_zone(idle, MINE_FAR_LEFT, sure=True) if away else self.mine_zone(idle)
         back = True
         if done and idle and not (self.dry_run or self.short or self.stop_requested or self.blocked):
             more, back = self.far_mines(idle)
@@ -2701,6 +2761,27 @@ class StarMap(DailyTasks):
             if not self.learn_grid():
                 return "blocked" if self.blocked else "none"    # ("none": tried again in the next round)
         self.round_idle = 0
+        if self.need_base and self.base is None:
+            # (the user, 2027-01-01: "搬家好了以后开图，我搬到04". Fleets sent before the base has landed would fly from
+            # another zone, forty minutes for a block: the zone's map is opened only once our base stands on it. Its
+            # cell also says which blocks are near: those come first)
+            seen = self.plain_map()
+            cell = self.find_base() if seen is not None else False
+            if not cell:
+                log(f"Our base is not on the map of {self.name}" + (" (it stands in another zone, or has not landed yet)" if cell is None else
+                                                                  ": the map could not be gone through") + ": no block is opened; looked for again on the next visit")
+                seen = self.plain_map()
+                idle = [] if seen is None else self.free_fleets(seen[1])
+                if self.low() and idle:
+                    # (few 幻想币: the fleets sit in mines whatever the map's state. With the base not here every mine
+                    # is a long way off: this zone's as the other zones', an hour left and its time read for sure)
+                    came = self.mine_round(idle, away=True)
+                    self.round_idle = max(self.round_idle, 1)
+                    return came
+                self.round_idle = 1
+                return "none"
+            self.base = cell
+            log(f"Our base in {self.name} stands at about {(self.x0 + cell[0], self.y0 + cell[1])}: the blocks nearest to it come first")
         seen = self.plain_map()
         color, gs = seen if seen is not None else self.look()
         idle = self.free_fleets(gs)
