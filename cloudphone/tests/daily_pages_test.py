@@ -2013,6 +2013,9 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         where = [(s.show(STAR(n)), a.base_zone(s.color))[1] for n in ("galaxy", "galaxy_fleet", "galaxy_fleet_popup", "map_battle")]
         check("the zone our base stands in is read from the galaxy's page, by the player's own face over that zone: the battlefield on 12-30, 彼岸06区 after "
               "the move; under a fleet's popup, and on a page that is not the galaxy's, none", where, ["battle", "06", None, None])
+        if os.path.exists(os.path.join(PAGES, STAR("galaxy_04") + ".png")):
+            check("... 彼岸04区 on 2027-01-01, with the chat line's white words over the place above 彼岸02区 (the first generic run took neither, and opened "
+                  "no map)", (s.show(STAR("galaxy_04")), a.base_zone(s.color))[1], "04")
         a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet")])
         a.auto, a.zone_sure, a.origin, a.ships, a.mines = True, False, (1.0, 2.0), {(1, 1): 0}, {(2, 2): {}}
         got = a.find_zone()

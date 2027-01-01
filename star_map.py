@@ -179,9 +179,12 @@ ACTION_NAP = 25 * 60        # seconds on the main page after a visit that ran ou
 HERE = ((-2.0, -35.0), (0.0, -74.0), 14.0)  # on the galaxy's page the player's own face stands over the zone our base is in: this
                             # far from a numbered zone's label, this far from the battlefield's (over its island), in
                             # a box of this half width ...
-HERE_WHITE, HERE_SHARE = 170, 0.10          # ... told by how much of the box is white (every channel over the one; jx: 0.16
-                            # and 0.19 of the box with the face there, 0.035 at most without): this share at least,
-                            # and three times the next zone's
+HERE_WHITE, HERE_SHARE = 170, 0.10          # ... told by how much of the box is white (every channel over the one; jx: 0.14
+                            # to 0.19 of the box with the face there, 0.035 at most without): this share at least,
+                            # and three times the next zone's ...
+HERE_CHAT = (133.0, 152.0)  # ... of the box's rows outside the chat line's, whose white words lie over the place above
+                            # 彼岸02区 (jx, 2027-01-01: 0.086 there with the face over 彼岸04区 at 0.143, "the galaxy's
+                            # page does not show over which zone our base stands", and no map was opened)
 BASE_TH = 0.9               # our own base's marker on a zone's map, the green pin in its cell, counts from this score on (the
                             # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
@@ -1589,7 +1592,8 @@ class StarMap(DailyTasks):
         k, share = self.sft, {}
         for zone, z in ZONES.items():
             x, y = z["label_at"][0] + (bx if zone == "battle" else dx), z["label_at"][1] + (by if zone == "battle" else dy)
-            box = color[max(int((y - half) * k), 0):int((y + half) * k), max(int((x - half) * k), 0):int((x + half) * k), :3]
+            rows = [r for r in range(max(int((y - half) * k), 0), int((y + half) * k)) if not HERE_CHAT[0] * k <= r < HERE_CHAT[1] * k]
+            box = color[rows, max(int((x - half) * k), 0):int((x + half) * k), :3] if rows else color[:0]
             share[zone] = float((box.min(2) > HERE_WHITE).mean()) if box.size else 0.0
         best = max(share, key=share.get)
         rest = max(v for zone, v in share.items() if zone != best)
