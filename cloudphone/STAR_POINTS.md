@@ -192,7 +192,9 @@ two, a level badge, and under them 获得资源: with the resource's picture and
 (3/6). One half under fog shows as far as its cells are open, and takes a tap on the cell with
 the swords. A mine a player called up has that player's face in the swords' place.
 
-Its popup: the name (基础星河矿脉-星域币, 中型星河矿脉-星域币; on 12-31 基础星河矿脉-1级星核), 位置, 坐标,
+Its popup: the name (基础星河矿脉-星域币, 中型星河矿脉-星域币; on 12-31 基础星河矿脉-1级星核; on 2027-01-01 in 彼岸04区 a
+超大星河矿脉-原石, 人数 5/25, 02:26:35 left, whose picture is four cells wider: its name stands 290 px left of 前往, a
+small mine's 207.5), 位置, 坐标,
 剩余资源, 人数 0/6, 存在时间 00:26:15, 归属 (联盟, 中立), 距离, 资源等级 18级; 前往 and 分享坐标. The map
 did not move for it. 前往 opens the mine's page: title 基础星河矿脉 or 中型星河矿脉, the time until it
 is gone, 每开采3750点可获得 and the resource's picture (星域币: a purple coin with a star; 星核: a

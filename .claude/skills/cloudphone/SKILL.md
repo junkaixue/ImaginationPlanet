@@ -982,11 +982,14 @@ debugging on in the phone's 开发者选项.
   map (`mine_marks`; noted by cell with every view, `scan_mines` walks the zone when none has a seat),
   `open_mine` taps the mark where the popup fits (`MINE_TAP`: the name begins 145 px left of the mark,
   前往 ends 167 px right of it; from elsewhere the cell is brought to the page's middle first, and a mine
-  is forgotten only when no mark is there then), takes 前往 only in a popup with 河矿脉- of the name at
-  its place from 前往 (`mine_popup`; a popup without a mine's name rests the thing two hours), reads 存在时间 (`mine_left`: the popup's white digits, brought to 0.85 of their size,
+  is forgotten only when no mark is there then), takes 前往 only in a popup with 河矿脉- of the name left of
+  前往 and above (`mine_popup`, `popup_name`. The mine's picture lies between the two, so the bigger the mine, the farther left its
+  name: 207.5 px for a 基础 and a 中型, 290 for a 超大, which the first box, from 260 on, did not reach: jx 2027-01-01, a 超大星河矿脉-原石
+  beside the base in 彼岸04区, "The mine's popup is not seen after the tap" four times, and the fleets flew to another zone's mines.
+  A popup without a mine's name rests the thing two hours), reads 存在时间 under the name (`mine_left`: the popup's white digits, brought to 0.85 of their size,
   by the coordinates' glyph sheet) and on the page the resource (`mine_kind`: the picture 45.5 px right
   of 点可获得; 星核 and 星域币 are known, 骰子 has no picture yet: a kept `zs_mine_kind` picture shows the
-  first one met) and the free seats (`mine_seats`: every 可派舰队, x 170.5 / 249.5 / 328, y 498 / 577 /
+  first one met; kept only since the name is in `daily_tasks.KEPT`: the log of 2027-01-01 12:49 named a picture that was never written) and the free seats (`mine_seats`: every 可派舰队, x 170.5 / 249.5 / 328, y 498 / 577 /
   656; the plus 14 px above). `sit`: the seat, the fleet's card; the page closes by itself. 星核 first,
   then 骰子, then any other (`MINE_RANK`); a mine gone in under 12 min is not worth a 星际指令; guarded
   seats are never fought for. A fleet that cannot be sent (no 能量 line on its card) goes to

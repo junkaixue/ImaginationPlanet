@@ -1769,11 +1769,14 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
     m.origin = sm.ORIGIN_TL
     m.plain_map()
     spot = m.away_spot(155, 193)
+    far = m.away_spot(155, 193, clear=sm.THING_CLEAR)
     m.origin = (sm.ORIGIN_TL[0] - 62.0, sm.ORIGIN_TL[1])
     check("... with a capture of the plain map at hand the tap goes to the middle of a cell under fog with fog all around (a thing in an open cell would "
           "open at a tap), well away from the popup; not by a capture of another view",
           ([round(v) for v in spot], m.fog(m.plain_color, *spot), abs(spot[1] - 193) >= 4 * sm.CELL, [round(v) for v in m.away_spot(155, 193)]),
           ([279, 380], True, True, [285, 383]))
+    check("... and farther away for a thing's popup, whose picture covers cells of its own under the mark (a 超大 mine: eight cells a side)",
+          (m.fog(m.plain_color, *far), abs(far[1] - 193) >= sm.THING_CLEAR * sm.CELL), (True, True))
     C = sm.CELL
     moves = [sm.next_move(d * C, near, nudged) for d, near, nudged in ((-46, False, False), (-8.49, False, False), (-0.99, True, False), (-0.99, False, False),
                                                                         (-0.99, False, True), (0.4, False, False), (5, False, False), (2.5, False, False), (-7.6, False, False))]
@@ -2499,7 +2502,7 @@ if "zone_map" in globals() and os.path.exists(os.path.join(PAGES, STAR("base_pin
           "could not be gone through, and what the plan remembers stays", (ban.find_base(), ban.plan.get("base")), (False, [2, 30]))
 
 # ---- 开图 with few 幻想币: the fleets only sit in mines (the user, 2027-01-01; jx's pages of that day, 彼岸06区)
-MINE_PAGES = ("bag", "bag_473", "mines_06", "map_mines", "mine_popup", "mine_popup_mid", "mine_page", "mine_page_06", "mine_page_mid", "mine_list", "mine_sent")
+MINE_PAGES = ("bag", "bag_473", "mines_06", "map_mines", "mine_popup", "mine_popup_mid", "mine_popup_big", "mine_page", "mine_page_06", "mine_page_mid", "mine_list", "mine_sent")
 if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in MINE_PAGES):
     w = MapFilm([STAR("map_battle")], on_tap=[STAR("bag_473")], then=[[STAR("map_battle")]])
     got, taps = w.count_coins(), flat(w)
@@ -2536,13 +2539,19 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     check("the mines on the map by the crossed swords at their top-left cell, also one half under fog; one at the page's left side, under its buttons, is none",
           (close(marks["mines_06"], [(207, 190), (166, 604)]), close(marks["map_mines"], [(338, 262), (400, 594)]), marks["map_battle"], marks["ships_map"]),
           (True, True, [], []))
-    pops = [h.mine_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid", "ship_popup", "base_popup", "fog_popup")]
-    check("a mine's popup by 前往 with 河矿脉- of its name left of it and above (基础星河矿脉-星域币, 中型星河矿脉-星域币); a ship's, our army's base's and a cell's "
-          "are none, and a mine's is no 远航哨舰's",
-          ([p is not None and (round(p.x), round(p.y)) for p in pops], [h.ship_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid")]),
-          ([(334, 187), (293, 601), False, False, False], [None, None]))
-    lefts = [(s.show(STAR(n)), h.mine_left(s.color, h.mine_popup(s.gray)))[1] for n in ("mine_popup", "mine_popup_mid")]
-    check("the time a mine is still there, read from its popup: 00:26:15 and 01:35:45", lefts, [26 * 60 + 15, 3600 + 35 * 60 + 45])
+    pops = [h.mine_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid", "mine_popup_big", "ship_popup", "base_popup", "fog_popup")]
+    check("a mine's popup by 前往 with 河矿脉- of its name left of it and above (基础星河矿脉-星域币, 中型星河矿脉-星域币; a 超大星河矿脉-原石, whose "
+          "picture is wider and its name farther left: jx 2027-01-01, \"The mine's popup is not seen after the tap\" four times); a ship's, our army's "
+          "base's and a cell's are none, and a mine's is no 远航哨舰's",
+          ([p is not None and (int(p.x), int(p.y)) for p in pops], [h.ship_popup(s.show(STAR(n))) for n in ("mine_popup", "mine_popup_mid", "mine_popup_big")]),
+          ([(334, 187), (293, 601), (396, 473), False, False, False], [None, None, None]))
+    lefts = [(s.show(STAR(n)), h.mine_left(s.color, h.popup_name(s.gray, h.mine_popup(s.gray))))[1] for n in ("mine_popup", "mine_popup_mid", "mine_popup_big")]
+    check("the time a mine is still there, read from its popup under its name, whatever the mine's size: 00:26:15, 01:35:45 and 02:26:35; none without a name",
+          (lefts, h.mine_left(s.color, None)), ([26 * 60 + 15, 3600 + 35 * 60 + 45, 2 * 3600 + 26 * 60 + 35], None))
+    import re as _re
+    said = set(_re.findall(r'save_debug\("([a-z_0-9]+)"\)', open(sm.__file__, encoding="utf-8").read()))
+    check("every picture 开图 says it keeps is one that is kept without --debug-shots (the page of a mine whose resource has no picture was not: the log "
+          "named a picture that was never written)", (sorted(said - set(dt.KEPT)), "zs_mine_kind" in said), ([], True))
     pages = {n: (h.mine_page(s.show(STAR(n))), h.mine_kind(s.gray), [(round(x), round(y)) for x, y in h.mine_seats(s.gray)])
              for n in ("mine_page", "mine_page_06", "mine_page_mid", "mine_list", "ship_page")}
     check("a mine's page: what it gives by the picture after 每开采N点可获得 (星核, 星域币), and its free seats by their 可派舰队 (two of six beside guards and "
@@ -2563,6 +2572,28 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     check("a mine that was noted is opened: found by its mark near its cell's place, the mark tapped, 前往 of its popup; what it gives, its free seats and "
           "its time are read, and the view counts as not borne out",
           (got[0], len(got[1]), got[2], close(taps, [(207, 190), (334, 187)]), o.verified, o.mines[(32, 2)]["kind"]), ("xyb", 3, 26 * 60 + 15, True, False, "xyb"))
+    big_go = h.mine_popup(s.show(STAR("mine_popup_big")))
+    def big_mine(at, opens):
+        """A mine whose popup shows its name; 前往 with it only once the mine was brought to the page's middle, where `opens`."""
+        f = mining([STAR("mines_06")])
+        f.moved, f.left = [], []
+        f.find_mine = lambda cell: at
+        f.bring = lambda c, r, exact=False: f.moved.append(exact) or (190.0, 430.0)
+        f.mine_popup = lambda gs: big_go if opens and f.moved else None
+        f.all_at = lambda key, gs, th=0.9: [big_go] if key == "ZZsMineName" else sm.StarMap.all_at(f, key, gs, th)
+        f.wait_plain = lambda told, wait: f.shot()
+        f.leave_ship = lambda x, y: f.left.append((round(x), round(y))) or True
+        f.popup_name, f.mine_left = (lambda gs, go: big_go), (lambda color, name: 600)
+        f.tap_to = lambda at, what, page, **more: True
+        f.mine_kind, f.mine_seats = (lambda gs: "core"), (lambda gs: [(170.5, 484.0)])
+        return f
+    o = big_mine((207.0, 190.0), True)
+    got = o.open_mine((32, 2))
+    p = big_mine((300.0, 190.0), False)
+    check("... a mine whose popup shows its name and no 前往 where its mark stood (a big mine's popup reaches farther right than the part of the page a "
+          "small one's fits in) is brought to the page's middle and tapped again, once; one that was brought there before its tap is not tapped twice",
+          (got, flat(o), o.moved, o.left, p.open_mine((32, 2)), flat(p), p.moved),
+          (("core", [(170.5, 484.0)], 600), [(207, 190), (207, 190)], [True], [(207, 190)], False, [(300, 190)], [True]))
     o = mining([STAR("ships_map")])
     brought = []
     o.bring = lambda c, r, exact=False: brought.append((c, r, exact)) or (190.0, 430.0)

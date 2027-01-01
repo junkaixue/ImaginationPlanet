@@ -213,6 +213,8 @@ MINE_FAR_LEFT = 60 * 60     # ... and one in another zone with less than this: a
 MINE_FAR_AGAIN = 20 * 60    # the other zones are looked at for mines no more often than this
 MINE_FULL = 15 * 60         # a mine without a free seat is looked at again after this long
 MINE_NEAR = 2 * CELL        # a mine that was noted is looked for this near its cell's place once that is in view
+THING_CLEAR = 9             # cells above or below a thing's mark that a tap keeps clear of to close its popup: a 超大 mine is
+                            # some eight cells a side, and its mark is its top-left cell
 MINE_TAP = (160.0, 180.0, 257.0, 663.0)     # a mine is tapped as it stands when its mark is in this part of the page: its popup
                             # fits there (jx: marks at 207, 190 and 165.5, 604: the name begins some 145 px left of
                             # the mark, 前往 ends 167 px right of it, short of the page's right-side buttons); from
@@ -306,9 +308,12 @@ SM = {
     "drag_from": (245.0, 420.0),        # a drag of the map begins here (fog or open cells: no button)
     "bag": (38.0, 735.0),               # 星际背包 at the map page's left side (where it is tapped) ...
     "bag_title": DT["zs_bag_title"], "bag_blank": DT["zs_bag_blank"],   # ... its page's title, and its 点击空白处关闭
-    "mine_name": (-260.0, -150.0, -125.0, -75.0),       # a mine's popup: where 河矿脉- of its name lies from 前往 (jx: -207.5,
-                                        # -98.25, on two popups): dx from, dx to, dy from, dy to ...
-    "mine_clock": (-216.0, -148.0, 64.0, 87.0),         # ... and the digits of its 存在时间 (hours, minutes, seconds), likewise
+    "mine_name": (-345.0, -150.0, -125.0, -75.0),       # a mine's popup: where 河矿脉- of its name lies from 前往: dx from, dx to,
+                                        # dy from, dy to. The mine's picture lies between the two, so the bigger the mine, the
+                                        # farther left its name (jx: -207.5, -98.25 for a 基础 and a 中型; -290.0, -98.25 for a
+                                        # 超大, 2027-01-01, which the box of then, from -260 on, did not take for a mine) ...
+    "mine_clock": (-8.5, 59.5, 162.25, 185.25),         # ... and the digits of its 存在时间 (hours, minutes, seconds) from 河矿脉-: the
+                                        # popup's lines stand under one another, whatever the mine's size
     "mine_title": DT["zs_mine_title"], "mine_blank": DT["zs_mine_blank"],       # a mine's page: its title's end, its 点击空白处关闭
     "mine_gain": (284.5, 269.0), "mine_icon_dx": 45.5,  # 点可获得 of its line 每开采N点可获得, and the resource's picture right of it
     "mine_seats": (130.0, 460.0, 370.0, 690.0),         # the part of the page its seats' 可派舰队 stand in (two rows of three,
@@ -771,22 +776,27 @@ class StarMap(DailyTasks):
 
     def mine_popup(self, gs):
         """Where 前往 of a mine's popup is: 前往 as the top thing of the page, with 河矿脉- of the
-        mine's name (基础星河矿脉-星域币, 中型星河矿脉-...) at its place left of it and above. None for
-        another thing's popup, or none."""
+        mine's name (基础星河矿脉-星域币, 中型星河矿脉-..., 超大星河矿脉-原石) left of it and above
+        (popup_name). None for another thing's popup, or none."""
         go = self.at("ZZsShipGo", gs, LABEL_TH)
         if go is None or self.brightness("ZZsShipGo", gs, go) < BRIGHT:
             return None
+        return go if self.popup_name(gs, go) is not None else None
+
+    def popup_name(self, gs, go):
+        """Where 河矿脉- of the mine's name stands in the popup whose 前往 is at `go`, or None."""
         x1, x2, y1, y2 = SM["mine_name"]
         # (the name is drawn over the map, which shows through: a lower score will do at its own place)
-        names = self.all_at("ZZsMineName", gs, 0.8)
-        return go if any(x1 <= n.x - go.x <= x2 and y1 <= n.y - go.y <= y2 for n in names) else None
+        return next((n for n in self.all_at("ZZsMineName", gs, 0.8) if x1 <= n.x - go.x <= x2 and y1 <= n.y - go.y <= y2), None)
 
-    def mine_left(self, color, go):
+    def mine_left(self, color, name):
         """Seconds the mine of the open popup is still there (its 存在时间, hours:minutes:seconds),
-        by the popup's 前往 at `go`; None when the line is not read."""
+        by 河矿脉- of the popup's name at `name` (popup_name); None when the line is not read."""
+        if name is None:
+            return None
         dx1, dx2, dy1, dy2 = SM["mine_clock"]
         k = self.sft
-        x1, y1, x2, y2 = (max(int(v * k), 0) for v in (go.x + dx1, go.y + dy1, go.x + dx2, go.y + dy2))
+        x1, y1, x2, y2 = (max(int(v * k), 0) for v in (name.x + dx1, name.y + dy1, name.x + dx2, name.y + dy2))
         part = np.ascontiguousarray(color[y1:y2, x1:x2, :3])
         if part.size == 0:
             return None
@@ -843,9 +853,11 @@ class StarMap(DailyTasks):
         at = self.find_mine(cell)
         if at is False:
             return False
+        brought = False
         if not at or not fits(at):
             if self.bring(*cell, exact=True) is None:
                 return False                # (its cell did not come into view: not forgotten for that)
+            brought = True
             at = self.find_mine(cell)
             if not at:
                 if at is None:
@@ -854,9 +866,21 @@ class StarMap(DailyTasks):
                 return at
         x, y = at
         self.verified = False
-        self.click(x, y, 1.0, "a mine", force=True)
-        color, gs = self.wait_plain(lambda g: self.mine_popup(g) is not None, 3.0)
-        go = self.mine_popup(gs)
+        for again in (False, True):
+            self.click(x, y, 1.0, "a mine", force=True)
+            color, gs = self.wait_plain(lambda g: self.mine_popup(g) is not None, 3.0)
+            go = self.mine_popup(gs)
+            if go is not None or again or brought or not self.all_at("ZZsMineName", gs, 0.8):
+                break
+            # (a mine's name and no 前往 with it: MINE_TAP is a small mine's measure, and a big one's popup reaches
+            # some 85 px farther right, under the page's right side or beyond it. From the page's middle it fits:
+            # jx, 2027-01-01, a 超大's mark at x 185 to 193, 前往 at 397 to 403)
+            log("The mine's popup shows its name and no 前往 (a big mine's reaches farther right): brought to the page's middle and tapped again")
+            self.leave_ship(x, y)
+            at = self.find_mine(cell) if self.bring(*cell, exact=True) is not None else False
+            if not at:
+                return False
+            x, y = at
         if go is None:
             popup = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None and not self.on_zone(gs) and not self.offer(gs)
             other = popup and not self.all_at("ZZsMineName", gs, 0.8)
@@ -870,7 +894,7 @@ class StarMap(DailyTasks):
                 mine["full"] = time.time() + MINE_OTHER
                 return None
             return False
-        left = self.mine_left(color, go)
+        left = self.mine_left(color, self.popup_name(gs, go))
         if left is not None:
             mine["gone"] = time.time() + left
         if not self.tap_to((go.x, go.y), "前往 (a mine)", self.mine_page, frm=lambda g: self.mine_popup(g) is not None, wait=PAGE_WAIT):
@@ -887,6 +911,8 @@ class StarMap(DailyTasks):
         mine["kind"], mine["at"] = kind, (x, y)
         if not seats:
             mine["full"] = time.time() + MINE_FULL
+            self.save_debug("zs_mine_full")     # (kept: the seats are looked for where a mine of six or nine has them, and a
+                                                # 超大, 人数 3/25 on jx, was never seen from inside)
         return kind, seats, left
 
     def sit(self, fleet, seat):
@@ -1272,7 +1298,7 @@ class StarMap(DailyTasks):
             elif self.mine_page(gs):
                 self.click(*SM["mine_blank"], 1.5, "点击空白处关闭 (the mine's page)", force=True)
             elif self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"]) is not None:
-                self.click(*self.away_spot(x, y), 1.0, "the map (closes a thing's popup)", force=True)
+                self.click(*self.away_spot(x, y, clear=THING_CLEAR), 1.0, "the map (closes a thing's popup)", force=True)
             else:
                 break
         return self.on_zone(self.look()[1])
@@ -2250,12 +2276,13 @@ class StarMap(DailyTasks):
         bx = x + SM["explore"][0]
         return (bx if bx + fixed_picture("ZZsExplore").shape[1] / 2 / self.sft < SIDE_X else bx - 14.0), y + SM["explore"][1]
 
-    def away_spot(self, x, y):
+    def away_spot(self, x, y, clear=4):
         """Where a tap closes the popup of the cell at (x, y). A tap on that cell itself keeps the
         popup open (jx, 2026-12-30: thirty taps), one on a thing in an open cell would open
         that thing: the middle of a cell under fog with fog all around it, well above or below
-        the popup, by the last capture of the plain map when the view is still the one it
-        showed; without such a cell a spot 190 px above or below."""
+        the popup (`clear` cells or more; for a thing, whose picture covers cells of its own
+        under the mark that was tapped, THING_CLEAR), by the last capture of the plain map when
+        the view is still the one it showed; without such a cell a spot 190 px above or below."""
         aim = (SM["drag_from"][0] + 40, y + 190 if y < 430 else y - 190)
         color = self.plain_color
         if color is None or self.origin is None or self.plain_origin is None or max(abs(a - b) for a, b in zip(self.origin, self.plain_origin)) > 0.01:
@@ -2265,7 +2292,7 @@ class StarMap(DailyTasks):
         for r in range(r0, r0 + 28):
             for c in range(c0, c0 + 18):
                 sx, sy = self.spot(c, r)
-                if abs(sy - y) < 4 * CELL or not all(self.in_clear(sx + dx * CELL, sy + dy * CELL) and self.fog(color, sx + dx * CELL, sy + dy * CELL)
+                if abs(sy - y) < clear * CELL or not all(self.in_clear(sx + dx * CELL, sy + dy * CELL) and self.fog(color, sx + dx * CELL, sy + dy * CELL)
                                                      for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
                     continue
                 d = abs(sx - aim[0]) + abs(sy - aim[1])
