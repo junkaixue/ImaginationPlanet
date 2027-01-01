@@ -184,7 +184,11 @@ HERE_WHITE, HERE_SHARE = 170, 0.10          # ... told by how much of the box is
                             # and three times the next zone's ...
 HERE_CHAT = (133.0, 152.0)  # ... of the box's rows outside the chat line's, whose white words lie over the place above
                             # 彼岸02区 (jx, 2027-01-01: 0.086 there with the face over 彼岸04区 at 0.143, "the galaxy's
-                            # page does not show over which zone our base stands", and no map was opened)
+                            # page does not show over which zone our base stands", and no map was opened). A box that
+                            # loses rows to it (彼岸02区's: 16 of 28 are left) needs half the share: the upper part of
+                            # a face holds 0.08 to 0.20 on the saved pages. No page with the base in 彼岸02区 was seen
+ZONE_AGAIN = 30 * 60        # the generic run reads the galaxy's page anew this long after it last did: a base that moved
+                            # while the run went on is followed (its fleets would fly forty minutes to the old zone's blocks)
 BASE_TH = 0.9               # our own base's marker on a zone's map, the green pin in its cell, counts from this score on (the
                             # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
@@ -382,6 +386,8 @@ def load_state(path=None):
         out.pop("grid", None)
         out.pop("step", None)               # (the battlefield's blocks are its own: BLOCK)
         out["zones"] = {str(k): plan(v) for k, v in state.get("zones", {}).items() if isinstance(v, dict)}
+        if state.get("here") in ZONES:
+            out["here"] = state["here"]     # (the zone our base was last read in: StarMap.find_zone)
         return out
     except (OSError, ValueError, AttributeError, TypeError):
         return {"sent": {}, "open": {}, "zones": {}}
@@ -540,6 +546,7 @@ class StarMap(DailyTasks):
     need_base = False           # a numbered zone without --base: our base is looked for on its map, nothing is sent before
     auto = False                # --zone auto: the zone is the one our base stands in (find_zone)
     zone_sure = True            # ... and it was read from the galaxy's page since the base was last missed on the map
+    zone_read = 0.0             # ... when
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
 
     def __init__(self, dry_run=False, rounds=0, zone="battle", resurvey=False, base=None):
@@ -1589,15 +1596,18 @@ class StarMap(DailyTasks):
         own face is drawn over that zone (HERE). None when no zone has it clearly (the page is
         dimmed, or another one)."""
         (dx, dy), (bx, by), half = HERE
-        k, share = self.sft, {}
+        k, share, cut = self.sft, {}, set()
         for zone, z in ZONES.items():
             x, y = z["label_at"][0] + (bx if zone == "battle" else dx), z["label_at"][1] + (by if zone == "battle" else dy)
-            rows = [r for r in range(max(int((y - half) * k), 0), int((y + half) * k)) if not HERE_CHAT[0] * k <= r < HERE_CHAT[1] * k]
+            whole = range(max(int((y - half) * k), 0), int((y + half) * k))
+            rows = [r for r in whole if not HERE_CHAT[0] * k <= r < HERE_CHAT[1] * k]
+            if len(rows) < len(whole):
+                cut.add(zone)
             box = color[rows, max(int((x - half) * k), 0):int((x + half) * k), :3] if rows else color[:0]
             share[zone] = float((box.min(2) > HERE_WHITE).mean()) if box.size else 0.0
         best = max(share, key=share.get)
         rest = max(v for zone, v in share.items() if zone != best)
-        return best if share[best] >= HERE_SHARE and share[best] >= 3 * rest else None
+        return best if share[best] >= (HERE_SHARE / 2 if best in cut else HERE_SHARE) and share[best] >= 3 * rest else None
 
     def find_zone(self):
         """(--zone auto) From a zone's plain map page: the galaxy's page by the round button, and
@@ -1621,14 +1631,26 @@ class StarMap(DailyTasks):
         if zone is None:
             log("The galaxy's page does not show over which zone our base stands")
             self.save_debug("zs_odd")
-            return False
+            # (a fleet drawn over the face's place, a popup: it may last. The zone it was last read in is gone on
+            # with; whether our base stands there is the map's to say, before anything is sent: round)
+            last = self.state.get("here")
+            if last not in ZONES:
+                return False
+            log(f"... {ZONES[last]['name']}, where it last stood, is gone on with; the page is read again on the next visit")
+            zone, sure = last, False
+        else:
+            sure = True
+            if self.state.get("here") != zone:
+                self.state["here"] = zone
+                save_state(self.state)
         if zone != self.zone:
             self.set_zone(zone)
             self.origin, self.verified, self.base = None, False, None
             self.ships = self.ships_off = self.mines = None
             self.mine_scan = 0.0
-        log(f"Our base stands in {self.name}: that is the map this run opens")
-        self.zone_sure = True
+        if sure:
+            log(f"Our base stands in {self.name}: that is the map this run opens")
+        self.zone_sure, self.zone_read = sure, time.time()
         return True
 
     def open_zone(self):
@@ -1750,6 +1772,8 @@ class StarMap(DailyTasks):
         # first cell that is read says whether it holds, without the way to the top-left corner on every visit. Not
         # when the zone's map had to be opened anew)
         self.verified = False
+        if self.auto and time.time() - self.zone_read >= ZONE_AGAIN:
+            self.zone_sure = False          # (the base may have moved while the run went on)
         if self.auto and not self.zone_sure and not self.find_zone():
             self.no_icon = True             # (tried again by the run, as a map that did not open)
             return False

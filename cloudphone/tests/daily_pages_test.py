@@ -1853,6 +1853,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         fresh.plan["base"] = [12, 7]                            # (our base's cell there, as the script found it)
         fresh.state["zones"]["06"] = {"sent": {"3,1": 1.0}, "open": {}}                      # (and one from before the plans knew of a step)
         fresh.state["step"] = 5                                 # (nothing of the battlefield's)
+        fresh.state["here"] = "04"                              # (the zone our base was last read in)
         save_real(fresh.state, path)
         again = MapFilm([STAR("map_06")], zone="05")
         again.state = sm.load_state(path)
@@ -1862,7 +1863,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         check("... how far apart a zone's blocks are comes back with its plan when the script starts again: the zone begun five apart goes on five apart (its "
               "block 3,1 is still the cell (16, 6); 72 blocks, of which the one just sent to is not looked at yet), and the base's cell that was found there "
               "with it; the old zone four apart; the battlefield's plan has no such things",
-              (back, again.step, "step" in again.state, "base" in again.state), ((5, (16, 6), 71, [12, 7]), 4, False, False))
+              (back, again.step, "step" in again.state, "base" in again.state, again.state.get("here")), ((5, (16, 6), 71, [12, 7]), 4, False, False, "04"))
     m.cols, m.origin = 60, sm.ORIGIN_TL
     s.show(STAR("map_06"))
     check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
@@ -2032,6 +2033,32 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet_popup")])
         a.auto, a.zone_sure = True, False
         check("... a galaxy's page that does not show it: the zone is not guessed", (a.find_zone(), a.zone, a.zone_sure), (False, "battle", False))
+        a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet_popup")])
+        a.auto, a.zone_sure = True, False
+        a.state["here"] = "06"
+        check("... but the zone it was last read in is gone on with (the run does not end on a page that cannot be read for a while), and the page is read "
+              "again on the next visit", (a.find_zone(), a.zone, a.zone_sure), (True, "06", False))
+        a = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_06")])
+        a.auto, a.zone_sure, a.zone_read = True, True, time.time() - sm.ZONE_AGAIN - 1
+        a.set_zone("06")
+        a.title = a.cut_title(s.show(STAR("map_06")))
+        a.reach_main = lambda: True
+        a.main_for_icon = lambda gs: True
+        asked_zone = []
+        a.find_zone = lambda: asked_zone.append(1) or True
+        a.enter()
+        a.zone_read, a.zone_sure = time.time(), True
+        a.enter()
+        check("... the generic run reads the galaxy's page anew half an hour after it last did (a base that moved while it ran is followed), not before",
+              asked_zone, [1])
+        if os.path.exists(os.path.join(PAGES, STAR("galaxy_04") + ".png")):
+            moved = cv2.imread(os.path.join(PAGES, STAR("galaxy_04") + ".png"))
+            face = moved[(414 - 14) * 2:(414 + 14) * 2, (363 - 14) * 2:(363 + 14) * 2].copy()
+            moved[(414 - 14) * 2:(414 + 14) * 2, (363 - 14) * 2:(363 + 14) * 2] = moved[(414 - 14) * 2:(414 + 14) * 2, (127 - 14) * 2:(127 + 14) * 2]
+            moved[(131 - 14) * 2:(131 + 14) * 2, 463:463 + 56] = face         # (the face over 彼岸02区, whose lower rows the chat line has)
+            MADE["galaxy_02"] = moved
+            check("... a face over 彼岸02区, of which the chat line leaves the upper rows only, is still that zone's (made of the page of 彼岸04区: no such "
+                  "page was seen)", (s.show("galaxy_02"), a.base_zone(s.color))[1], "02")
         auto = sm.StarMap.__new__(sm.StarMap)
         auto.state = {"sent": {}, "open": {}, "zones": {}}
         auto.auto = True
