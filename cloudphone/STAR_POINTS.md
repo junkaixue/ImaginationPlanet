@@ -53,7 +53,8 @@ daily 军需), then 200, 400, 700, 1200, 2000.
 
 The points for the ships are the rule's (4. above); only the mine's guard was fought. The
 user's order for mines: 星核 first, then 骰子, the others are not worth a fleet (2026-12-31); since
-2027-01-01: a 船坞工坊 before every mine, 星域币 first of the mines ("但是要考虑时间"), then 星核, 骰子.
+2027-01-01: a 船坞工坊 before every mine, 星域币 first of the mines ("但是要考虑时间"), then 星核, 骰子. The same evening:
+"如果有工厂，提前排船坐": a known 船坞工坊 takes fleets 1 to 3 before the fog and the yellow ships also while the coins last.
 
 A popup's 前往 stands at the cell's middle + (82, -24), a mine's (its picture is bigger) at
 + (127, -12). A popup moves the map so that it fits: its cell is kept no higher than y 347.5 and

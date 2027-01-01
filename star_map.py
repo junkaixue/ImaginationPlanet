@@ -204,7 +204,7 @@ BASE_TH = 0.9               # our own base's marker on a zone's map, the green p
                             # saved pages that show it: 0.93 to 1.00, on the battlefield's map as on a zone's)
 MINE_TH = 0.9               # the crossed swords that mark a mine on the map count from this score on (the nine mines of the
                             # saved pages: 0.95 to 1.00)
-MINE_RANK = {"workshop": 0, "xyb": 1, "core": 2, "dice": 3}     # which a fleet sits in first, by what it gives. A 船坞工坊
+MINE_RANK = {"workshop": 0, "xyb": 1, "core": 2, "dice": 3}     # which a fleet sits in first, by what it gives. A 船坞工坊 (WORKSHOP)
                             # before every mine (the user, 2027-01-01: "坐矿工厂优先"; none stood on the open maps that day, and
                             # nothing tells one yet), 星域币 first of the mines ("星域币是最高优先级的矿，但是要考虑时间"), then
                             # 星核, then 骰子 ("矿尽量是星核，其次是骰子，其他的资源都不怎么样"), then any other (one whose picture
@@ -237,6 +237,10 @@ FOG_FLEETS = (3, 4)         # with few 幻想币 only these two open fog, with t
                             # the two weakest, the last two of the list (jx: 441万 and 414万; the others 612, 502, 486).
                             # The user, 2027-01-01, to "should what grows back open fog?": "可以但是只留最小的两条船，
                             # 你要算个动态平衡，太多船留着开图也很浪费"
+WORKSHOP = "workshop"       # a 船坞工坊, as a kind of the things fleets sit in (MINE_RANK). The user, 2027-01-01: "如果有工厂，提前
+                            # 排船坐": one that is known is gone to before the fog and before the big yellow ships, also in a
+                            # round that has the coins for those (workshop_first): every idle fleet but FOG_FLEETS, which go
+                            # on opening fog. No 船坞工坊 was seen yet: nothing names a thing one, so far
 FOG_TWO = 8                 # ... both of them only with this many 星际指令 left once the mines have their share: a fleet
                             # opens a block in some eight minutes, so two spend fifteen an hour, and one grows back in
                             # half an hour to three quarters. With fewer, one of them; with none, none: a fleet kept
@@ -986,7 +990,12 @@ class StarMap(DailyTasks):
             log(f"The thing with the crossed swords shows no mine's name in its popup (星河矿脉): left alone for {MINE_OTHER // 60} min" if other else
                 "The mine's popup is not seen after the tap")
             if not self.on_zone(gs):
-                self.save_debug("zs_odd")
+                # (a thing with the mines' mark that is no mine may be the 船坞工坊 nobody has seen yet: kept under a
+                # name of its own, so that the pictures of other oddities do not push it out)
+                if other:
+                    self.save_debug("zs_not_mine")
+                else:
+                    self.save_debug("zs_odd")
             self.leave_ship(x, y)
             if other:
                 # (not forgotten: its mark would have it noted anew on the next view, and tapped again)
@@ -1016,14 +1025,38 @@ class StarMap(DailyTasks):
                                                 # 超大, 人数 3/25 on jx, was never seen from inside)
         return kind, seats, left
 
+    def seat_orders(self):
+        """The game's prompt for 星际指令 is on the page, in a seat's way. With few 幻想币 none are
+        bought (the fleets sit in mines because the coins are few): 取消, and the visit ends
+        (self.short); False. With coins enough (a 船坞工坊 is gone to before the fog:
+        workshop_first) five are bought as for an exploration: "again", the seat is the
+        caller's to go to anew, from the map (what the purchase leaves on the page is the
+        caller's to leave). A purchase that fails is taken for no coins left, as in send; a
+        prompt that does not name the known price is not answered, and ends the run. A dry run
+        buys nothing either: 取消, as with few coins."""
+        if self.low() or self.dry_run:
+            self.no_actions("a dry run buys nothing" if self.dry_run else "none are bought for a mine")
+            return False
+        if not self.buy_ask(self.look()[1], exact=True):
+            log("The prompt to buy 星际指令 (for a seat) does not name 150 幻想币 for five: nothing is bought")
+            self.save_debug("zs_odd")
+            self.blocked = "the price of 星际指令 is not the one that is known (see the kept picture zs_odd)"
+            return False
+        if self.buy_actions():
+            return "again"
+        self.coins = 0                      # (as in send: a purchase that fails says that the coins are gone)
+        self.no_actions("the purchase failed: taken for no 幻想币 left")
+        return False
+
     def sit(self, fleet, seat):
         """With a mine's page open: `fleet` is sent into the free seat at `seat`: the seat, the
         fleet's card in 派遣舰队. True when the fleet is under way on the plain map (one 星际指令;
-        the page closes by itself). With none left the game asks whether to buy: none are
-        bought for a mine (the fleets sit in mines because the coins are few), 取消, and the
-        visit ends (self.short). False then, and when a page did not come; "fleet" when it is
-        this fleet that could not be sent (no 能量 line on its card, or it is not seen under way
-        after the card's tap): another one may be."""
+        the page closes by itself). With none left the game asks whether to buy (seat_orders):
+        with few 幻想币 none are bought, 取消, and the visit ends (self.short); with coins enough
+        five are bought, and the seat is the caller's to go to anew ("again"). False when
+        nothing was bought, and when a page did not come; "fleet" when it is this fleet that
+        could not be sent (no 能量 line on its card, or it is not seen under way after the
+        card's tap): another one may be."""
         listed = lambda g: self.zs_top("ZZsListTitle", g, SM["list_title"])
         card_y = SM["card_energy"][1] + fleet * SM["card_dy"]
         ready = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
@@ -1033,8 +1066,7 @@ class StarMap(DailyTasks):
             return False
         gs = self.look()[1]
         if self.buy_ask(gs):
-            self.no_actions("none are bought for a mine")
-            return False
+            return self.seat_orders()
         if not ready(gs):
             log(f"Fleet {fleet + 1} is not idle in 派遣舰队: it is not sent to the mine")
             return "fleet"
@@ -1048,15 +1080,14 @@ class StarMap(DailyTasks):
             self.close_offer(gs)
             gs = self.wait_plain(gone, 4.0)[1]
         if self.buy_ask(gs):
-            self.no_actions("none are bought for a mine")
-            return False
+            return self.seat_orders()
         if not gone(gs):
             log(f"Fleet {fleet + 1} is not seen under way after its card was tapped")
             self.save_debug("zs_odd")
             return "fleet"
         return True
 
-    def mine_zone(self, idle, least=None, sure=False):
+    def mine_zone(self, idle, least=None, sure=False, only=None):
         """The idle fleets are sent to sit in the mines of the zone whose map is open, as far as
         those have seats: (how many went, the zone has no more to give). The second is True
         only when the map could be gone through (its corner reached, a walk that was due made
@@ -1069,22 +1100,29 @@ class StarMap(DailyTasks):
         a free seat and `least` seconds left (MINE_LEFT unless given; MINE_RANK: 星核, 骰子, any
         other), seat by seat:
         the page is opened anew for each fleet, it closes with the dispatch. A mine that could
-        not be opened twice rests MINE_FULL."""
+        not be opened twice rests MINE_FULL. `only`: nothing but the things of that kind are
+        sat in (a 船坞工坊, in a round that has the coins for fog: workshop_first): the map is not
+        walked, a thing that was not looked at yet is looked at for what it is, and one that
+        is of another kind is left with its page closed."""
         now, least = time.time(), MINE_LEFT if least is None else least
-        self.mines = {c: m for c, m in (self.mines or {}).items() if now - m["seen"] < MINE_KEEP and m.get("gone", now + 1) > now}
+        # (a 船坞工坊 is not forgotten for not being seen: the run goes on for it with every block open, when no view is
+        # passed any more. It is forgotten when its mark is not where it stood: open_mine)
+        self.mines = {c: m for c, m in (self.mines or {}).items()
+                      if (now - m["seen"] < MINE_KEEP or m.get("kind") == WORKSHOP) and m.get("gone", now + 1) > now}
         open_ = lambda m: m.get("full", 0) <= time.time() and m.get("gone", float("inf")) - time.time() >= least
         if self.origin is None and not self.anchor_view():
             log("The map could not be dragged to its top-left corner: no mine is gone to on this round")
             return 0, False
         walked = True
-        if not any(open_(m) for m in self.mines.values()) and now - self.mine_scan >= MINE_SCAN:
+        if only is None and not any(open_(m) for m in self.mines.values()) and now - self.mine_scan >= MINE_SCAN:
             walked = self.scan_mines()
         rank = lambda c: MINE_RANK.get(self.mines[c].get("kind"), len(MINE_RANK))
         short = lambda c: self.mines[c].get("gone", float("inf")) - time.time() < MINE_SHORT
         far = lambda c: 0 if self.base is None else (c[0] - self.base[0]) ** 2 + (c[1] - self.base[1]) ** 2
-        sent = 0
+        sent, fresh = 0, set()
         for phase in ("look", "sit"):
-            cells = [c for c in self.mines if open_(self.mines[c]) and ("kind" not in self.mines[c]) == (phase == "look")]
+            cells = [c for c in self.mines if open_(self.mines[c]) and ("kind" not in self.mines[c]) == (phase == "look")
+                     and (only is None or self.mines[c].get("kind", only) == only)]
             for cell in sorted(cells, key=lambda c: (short(c), rank(c), far(c))):
                 while idle and cell in self.mines and open_(self.mines[cell]) and not (self.short or self.stop_requested or self.blocked):
                     got = self.open_mine(cell)
@@ -1100,9 +1138,12 @@ class StarMap(DailyTasks):
                     took = False
                     # (another mine that may be better: one that is not looked at yet, or one known to give more, or to
                     # last where this one is gone soon)
-                    better = any(c != cell and open_(m) and ("kind" not in m or (short(c), rank(c)) < (short(cell), rank(cell)))
-                                 for c, m in self.mines.items())
-                    if left is not None and left < least:
+                    better = only is None and any(c != cell and open_(m) and ("kind" not in m or (short(c), rank(c)) < (short(cell), rank(cell)))
+                                                  for c, m in self.mines.items())
+                    thing = "船坞工坊" if kind == WORKSHOP else "mine"
+                    if only is not None and kind != only:
+                        pass                # (looked at for what it is, and it is no such thing: nobody sits there on this call)
+                    elif left is not None and left < least:
                         log(f"The mine at about {name} is gone in {left // 60} min: not worth a 星际指令" + (" and the way from another zone" if sure else ""))
                     elif left is None and sure:
                         log(f"The mine at about {name}: its time left is not read; no fleet is sent that far for it (looked at again in {MINE_FULL // 60} min)")
@@ -1119,7 +1160,7 @@ class StarMap(DailyTasks):
                         if took is True:
                             idle.pop(0)
                             sent += 1
-                            log(f"Fleet {fleet + 1} is under way to fight for a seat of the mine at about {name} of {self.name} "
+                            log(f"Fleet {fleet + 1} is under way to fight for a seat of the {thing} at about {name} of {self.name} "
                                 f"({kind or 'a resource not known by its picture'}" + ("" if left is None else f", {left // 60} min left") + ")")
                         elif took == "fleet":
                             idle.pop(0)     # (as at a free seat: the next fleet is tried at the same mine)
@@ -1134,16 +1175,46 @@ class StarMap(DailyTasks):
                         if took is True:
                             idle.pop(0)
                             sent += 1
-                            log(f"Fleet {fleet + 1} is under way to sit in the mine at about {name} of {self.name} ({kind or 'a resource not known by its picture'}"
+                            log(f"Fleet {fleet + 1} is under way to sit in the {thing} at about {name} of {self.name} ({kind or 'a resource not known by its picture'}"
                                 + ("" if left is None else f", {left // 60} min left") + ")")
                         elif took == "fleet":
                             idle.pop(0)     # (this fleet cannot be sent: the next one is tried at the same mine, and
                             self.skip_fleets.add(fleet)     # this one not again on this visit)
                     if took is not True:
                         self.leave_ship(*self.mines.get(cell, {}).get("at", PREFER))
+                        if took == "again" and cell not in fresh:
+                            fresh.add(cell)     # (星际指令 were bought for this seat: the thing is opened anew, once)
+                            continue
                         if took not in ("fleet", "next"):
                             break
         return sent, bool(walked) and not any(open_(m) for m in self.mines.values())
+
+    def workshops(self):
+        """The 船坞工坊 that are known on the zone's map (not gone by their time)."""
+        now = time.time()
+        return [c for c, m in (self.mines or {}).items() if m.get("kind") == WORKSHOP and m.get("gone", now + 1) > now]
+
+    def workshop_first(self, idle):
+        """The user, 2027-01-01: "如果有工厂，提前排船坐". A 船坞工坊 on the zone's map is not left for
+        the day the coins are few: in a round that has the coins for fog it comes before the
+        fog and before the big yellow ships. Every idle fleet but the two that stay on fog
+        (FOG_FLEETS: the user's measure for a round with few coins, "只留最小的两条船") goes to
+        sit in it, the strongest first, as into a mine (mine_zone: a free seat, else a holder
+        the fleet clearly beats), 星际指令 bought when none are left. A thing with the mines'
+        mark that was not looked at yet is looked at for what it is, once, with its page closed
+        again when it is a mine: the mines are the round with few coins's. How many fleets
+        went, None when there was nothing to do (no page was touched); `idle` is left without
+        those that went and those that could not be sent."""
+        now = time.time()
+        due = lambda m: (m.get("kind", WORKSHOP) == WORKSHOP and (now - m["seen"] < MINE_KEEP or "kind" in m) and m.get("full", 0) <= now
+                         and m.get("gone", float("inf")) - now >= MINE_LEFT)
+        crew = [f for f in idle if f not in FOG_FLEETS]
+        if not crew or not any(due(m) for m in (self.mines or {}).values()):
+            return None
+        before = list(crew)
+        sent = self.mine_zone(crew, only=WORKSHOP)[0]
+        idle[:] = [f for f in idle if f not in before or f in crew]
+        return sent
 
     def other_zones(self):
         """The other zones a mine may be looked for in: those whose map this script knows (the
@@ -3090,7 +3161,9 @@ class StarMap(DailyTasks):
     def round(self):
         """One visit of the map: every idle fleet is sent to the next block; with few 幻想币 (low)
         the fleets go to the mines first and only those that low_plan keeps for fog open
-        blocks, with nothing bought and nothing fought. What came of it: "done" (no block is
+        blocks, with nothing bought and nothing fought. A 船坞工坊 that is known takes its fleets
+        before the blocks also with coins enough (workshop_first), and the run does not end on
+        a map that is open while one stands on it. What came of it: "done" (no block is
         left), "sent" or "none" (fleets sent, or none idle or none could be sent this time),
         "blocked" (self.blocked says why)."""
         if self.cols is None or self.resurvey:
@@ -3130,6 +3203,19 @@ class StarMap(DailyTasks):
             idle = self.mend(color, idle)   # (a fleet low on energy goes to repair, not out)
         if seen is not None:
             self.note_mines(seen[1])
+        posted = None
+        if seen is not None and idle and not self.low():
+            posted = self.workshop_first(idle)
+        if posted is not None:
+            # (pages were opened for it: the map is looked at anew, and a visit that ended in there ends here)
+            seen = self.plain_map()
+            if self.blocked:
+                return "blocked"
+            if seen is None or self.short or self.stop_requested:
+                self.round_idle = max(len(idle), 1)
+                return "sent" if posted else "none"
+            color, gs = seen
+        posted = posted or 0
         left = list(self.blocks())
         own = {self.plan_key(a, b) for a, b in self.layout()}   # (a plan may hold the marks of another kind's blocks: not this run's)
         if not left and self.low():
@@ -3153,13 +3239,26 @@ class StarMap(DailyTasks):
                 log(f"Nothing is left to send but to {len(off)} block(s) that are put off: looked at again when their time is up")
                 self.round_idle = max(len(idle), 1)
                 return "none"
+            if self.workshops():
+                # ("如果有工厂，提前排船坐": the run does not end on a map that is open while a 船坞工坊 stands on it, as it
+                # does not with few coins: it says once that the map is open, and goes on for the 船坞工坊. The fleets
+                # that were kept for fog go there as well: no fog is left for them)
+                if not self.done_said:
+                    self.done_said = True
+                    log(f"开图: every block of {self.name} is open or has a fleet under way: nothing is left to send (a 船坞工坊 stands on the map: "
+                        f"the run goes on, for it)")
+                more = self.mine_zone(idle, only=WORKSHOP)[0] if idle and seen is not None else 0
+                if self.blocked:
+                    return "blocked"
+                self.round_idle = len(idle)
+                return "sent" if posted + more else "none"
             return "done"
         self.round_idle = len(idle)
         log(f"Fleets idle: {', '.join(str(k + 1) for k in idle) or 'none'}; blocks not known open: "
             f"{len(left) + sum(1 for key, t in self.plan['sent'].items() if key in own and time.time() - t < RESEND)}")
         if not idle:
-            return "none"
-        sent, few = 0, self.low()
+            return "sent" if posted else "none"
+        sent, few = posted, self.low()
         if few:
             # (the user, 2027-01-01: "如果币少于300，就专门去坐矿，不应该在开图或者打怪这种耗币的"; and, of the 星际指令
             # that grow back: "可以但是只留最小的两条船，你要算个动态平衡，太多船留着开图也很浪费". Nothing is bought,
@@ -3167,7 +3266,8 @@ class StarMap(DailyTasks):
             if seen is None:
                 return "none"
             home = list(idle)
-            idle, sent = self.low_plan(home, color)
+            idle, mined = self.low_plan(home, color)
+            sent += mined
             log(f"For fog with what has grown back: {', '.join(f'fleet {f + 1}' for f in idle) or 'no fleet'}")
             if not idle or self.short or self.astray or not self.on_zone(self.look()[1]):
                 # (no fleet is kept for fog, or the own map is not on the page: those that went nowhere count as idle)

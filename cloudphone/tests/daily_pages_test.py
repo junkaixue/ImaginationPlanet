@@ -2695,6 +2695,90 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     check("the order the mines are gone to (the user, 2027-01-01: \"坐矿工厂优先\", \"星域币是最高优先级的矿，但是要考虑时间\"): a 船坞工坊 before every mine, then "
           "星域币, 星核, any other; a mine that is gone in less than half an hour after all that last longer, whatever it gives",
           asked, [(5, 5), (3, 3), (2, 2), (4, 4), (1, 1)])
+    # (the user, 2027-01-01: "如果有工厂，提前排船坐")
+    w = mining([STAR("mines_06")])
+    w.mines = {(5, 5): {"seen": now, "kind": "workshop"}, (2, 2): {"seen": now, "kind": "core"}}
+    w.mine_scan, w.coins, asked, sat = 0.0, 1004, [], []
+    w.scan_mines = lambda: asked.append("the map is walked")
+    w.open_mine = lambda cell: asked.append(cell) or ("workshop", [(170.5, 484.0)], None)
+    w.sit = lambda fleet, seat: sat.append(fleet) or True
+    w.leave_ship = lambda x, y: True
+    idle = [0, 1, 3, 4]
+    got = w.workshop_first(idle)
+    check("a 船坞工坊 that is known takes the idle fleets whatever the coins (the user, 2027-01-01: \"如果有工厂，提前排船坐\"): every one but the two that "
+          "stay on fog, the strongest first, its page opened anew for each; no mine is gone to, and the map is not walked",
+          (got, sat, idle, asked), (2, [0, 1], [3, 4], [(5, 5), (5, 5)]))
+    none = w.workshop_first([3, 4])
+    w.mines.pop((5, 5))
+    check("... with only the fog fleets idle, or with no 船坞工坊 known and nothing left to look at, nothing is done: no page is touched",
+          (none, w.workshop_first([0, 1]), asked[2:]), (None, None, []))
+    u = mining([STAR("mines_06")])
+    u.coins, shut, sat = 1004, [], []
+    u.open_mine = lambda cell: u.mines[cell].update(kind="xyb", at=(207.0, 190.0)) or ("xyb", [(170.5, 484.0)], 3600)
+    u.sit = lambda fleet, seat: sat.append(fleet) or True
+    u.leave_ship = lambda x, y: shut.append((x, y)) or True
+    idle = [0, 1]
+    check("... a thing with the mines' mark that was not looked at yet is looked at for what it is, once: a mine's page is closed again and nobody sits "
+          "there (the mines are the round with few coins's)",
+          (u.workshop_first(idle), sat, idle, shut, u.workshop_first(idle)), (0, [], [0, 1], [(207.0, 190.0)], None))
+    u.mines = {(32, 2): {"seen": time.time()}}
+    u.open_mine = lambda cell: u.mines[cell].update(kind="workshop", at=(207.0, 190.0)) or ("workshop", [(170.5, 484.0)], None)
+    check("... and one that turns out a 船坞工坊 is sat in at once", (u.workshop_first(idle), sat, idle), (2, [0, 1], []))
+    a = mining([STAR("mines_06")])
+    a.mines = {(5, 5): {"seen": time.time(), "kind": "workshop"}}
+    a.coins, opened, answers = 1004, [], iter(["again", True, "again", "again"])
+    a.open_mine = lambda cell: opened.append(cell) or ("workshop", [(170.5, 484.0)], None)
+    a.sit = lambda fleet, seat: next(answers)
+    a.leave_ship = lambda x, y: True
+    idle = [0, 1]
+    check("... 星际指令 that were bought at its seat: the thing is opened anew and the fleet sent; not a second time at the same thing in one round",
+          (a.workshop_first(idle), idle, len(opened)), (1, [1], 3))
+    g2 = zone_map([STAR("mines_06")])
+    g2.origin, g2.verified, g2.coins, g2.state = VIEW, True, 1004, {"sent": {}, "open": {}, "zones": {}}
+    g2.set_zone("06")
+    g2.title = g2.cut_title(s.show(STAR("ships_map")))
+    g2.x0, g2.y0, g2.cols, g2.rows, g2.origin = 7001, 8645, 45, 40, VIEW
+    order = []
+    def posted(idle, only=None, **more):    # (the 船坞工坊 takes the two strongest of those it is given)
+        order.append(("the 船坞工坊", list(idle), only))
+        del idle[:2]
+        return 2, False
+    g2.mines = {(5, 5): {"seen": time.time(), "kind": "workshop"}}
+    g2.mine_zone = posted
+    g2.note_mines = lambda gs: None
+    g2.pick = lambda col, row: order.append("a block is picked") or None
+    g2.hunt = lambda color: order.append("a ship is hunted") or False
+    got = g2.round()
+    check("the round with coins enough and a 船坞工坊 known: fleets 1 to 3 are offered to it before a block is picked or a ship hunted; those it has no "
+          "seat for go on with the fog, as the two that are kept for it; the round counts the fleets that went",
+          (got, order[0], order[1], "a ship is hunted" in order), ("sent", ("the 船坞工坊", [0, 1, 2], "workshop"), "a block is picked", False))
+    g2.coins, order[:] = 120, []
+    g2.mine_round = lambda idle: order.append(("the round with few coins", list(idle))) or "none"
+    g2.low_plan = lambda idle, color: (order.append(("the round with few coins", list(idle))), ([], 0))[1]
+    g2.round()
+    check("... with few coins the 船坞工坊 is the mines' round's, where it comes first by its rank: not asked twice",
+          [o[0] for o in order if isinstance(o, tuple)], ["the round with few coins"])
+    g2.coins, g2.done_said, order[:] = 1004, False, []
+    g2.blocks = lambda: iter(())            # (every block is open)
+    seats = [2, 0, 0, 0]                    # (the 船坞工坊 has two seats, then none)
+    def seated(idle, only=None, **more):
+        took = min(seats.pop(0), len(idle))
+        order.append((list(idle), took))
+        del idle[:took]
+        return took, False
+    g2.mine_zone = seated
+    got = [g2.round(), g2.round()]
+    g2.mines.clear()
+    check("... with every block open the run does not end while a 船坞工坊 stands on the map: it says once that the map is open and goes on for it, the "
+          "fleets kept for fog offered to it as well (no fog is left for them); with the 船坞工坊 gone the run ends as before",
+          (got, order, g2.done_said, g2.round()), (["sent", "none"], [([0, 1, 2], 2), ([2, 3, 4], 0), ([0, 1, 2], 0), ([0, 1, 2, 3, 4], 0)], True, "done"))
+    k = mining([STAR("mines_06")])
+    k.mines = {(5, 5): {"seen": time.time() - sm.MINE_KEEP - 60, "kind": "workshop"}, (2, 2): {"seen": time.time() - sm.MINE_KEEP - 60, "kind": "core"}}
+    k.mine_scan, k.coins, opened = time.time(), 1004, []
+    k.open_mine = lambda cell: opened.append(cell) or k.mines.pop(cell, None) and None
+    k.leave_ship = lambda x, y: True
+    check("... a 船坞工坊 is not forgotten for not being seen a long while, as a mine is: it is looked for where it stood, and forgotten when its mark "
+          "is not there", (k.workshops(), k.workshop_first([0]), opened, k.mines, k.workshops()), ([(5, 5)], 0, [(5, 5)], {}, []))
     o = mining([STAR("ships_map")])
     brought = []
     o.bring = lambda c, r, exact=False: brought.append((c, r, exact)) or (190.0, 430.0)
@@ -2727,8 +2811,25 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
     check("a fleet is sent into a free seat: the seat's plus, the fleet's card in 派遣舰队; it is under way on the plain map",
           (got, close(taps, [(170, 484), (230, 732)])), (True, True))
     t = zone_map([STAR("mine_page_06")], on_tap=[STAR("buy_actions")], then=[[STAR("mine_page_06")], [STAR("mines_06")]])
+    t.coins = 120
     got = t.sit(4, (170.5, 484.25))
-    check("... with no 星际指令 left none are bought for a mine: 取消, and the visit ends", (got, t.buys, [what.split(" (")[0] for _, _, what in t.taps][-1], t.short), (False, 0, "取消", True))
+    check("... with no 星际指令 left and few 幻想币 none are bought for a mine: 取消, and the visit ends",
+          (got, t.buys, [what.split(" (")[0] for _, _, what in t.taps][-1], t.short), (False, 0, "取消", True))
+    t = zone_map([STAR("mine_page_06")], on_tap=[STAR("buy_actions")], then=[[STAR("buy_gift")], [STAR("mine_page_06")]])
+    t.coins = 473
+    got = t.sit(4, (170.5, 484.25))
+    check("... with coins enough (a 船坞工坊 before the fog) five are bought as for an exploration, and the seat is gone to anew",
+          (got, t.buys, t.coins, t.short, [what.split(" (")[0] for _, _, what in t.taps][1]), ("again", 1, 323, False, "确定"))
+    t = zone_map([STAR("mine_page_06")], on_tap=[STAR("buy_actions")], then=[[STAR("buy_actions")], [STAR("mine_page_06")]])
+    t.coins = 473
+    got = t.sit(4, (170.5, 484.25))
+    check("... a purchase that fails is taken for no coins left: 取消, the visit ends, and the next one is the mines'",
+          (got, t.buys, t.coins, t.short, t.low(), [what.split(" (")[0] for _, _, what in t.taps][-2:]), (False, 0, 0, True, True, ["确定", "取消"]))
+    t = zone_map([STAR("mine_page_06")], on_tap=[STAR("buy_actions")], then=[[STAR("buy_gift")], [STAR("mine_page_06")]])
+    t.coins, t.dry_run = 473, True
+    got = t.sit(4, (170.5, 484.25))
+    check("... a dry run buys nothing, whatever the coins: 取消, not 确定",
+          (got, t.buys, t.coins, [what.split(" (")[0] for _, _, what in t.taps][1:]), (False, 0, 473, ["取消"]))
     r = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_06")], [STAR("mine_list")], [STAR("mine_sent")]])
     r.coins, r.mine_scan = 120, time.time()
     got, taps = r.mine_round([4]), flat(r)

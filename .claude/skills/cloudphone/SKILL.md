@@ -1001,7 +1001,14 @@ debugging on in the phone's 开发者选项.
   ship page's and is read as that one, and on as a ship is fought, `strike`: only on 大胜), `seat_fight` (holder after holder;
   what was found of each is kept with its time, `mine["found"]`: no 大胜 bars that fleet and the smaller ones for `MINE_FULL`, no 袭击
   bars all for as long, a fleet of ours under way bars all for `SEAT_HOLD`; `SEAT_TRIES` without 大胜 and the mine rests; a fleet that
-  is not idle in the list is left out like one at a free seat). Free seats are looked for in the whole grid first. Offline only so far: the pages are those of the fight by hand of 12-31.
+  is not idle in the list is left out like one at a free seat). Free seats are looked for in the whole grid first.
+  `workshop_first` (the user, 2027-01-01 evening: "如果有工厂，提前排船坐"): also in a round with coins enough, before the blocks and
+  the hunt, every idle fleet but `FOG_FLEETS` is offered to a known 船坞工坊 of the own map (`mine_zone(only=WORKSHOP)`: no walk; a
+  noted thing without a kind is looked at once, a mine's page closed again with nobody sent; `seat_orders` buys 星际指令 for a seat
+  when the coins are not few and the run is no dry one, and "again" has the thing opened anew, once). With every block open the
+  run does not end while a 船坞工坊 is known (`workshops`): "nothing is left to send" is said once, and all idle fleets are offered to
+  it; a 船坞工坊 is not forgotten after `MINE_KEEP` unseen, only when its mark is not where it stood. Nothing sets the kind "workshop" yet: no 船坞工坊 was
+  seen, so the rule waits for its mark and page; a swords thing that is no mine is kept as `zs_not_mine` for that. Offline only so far: the pages are those of the fight by hand of 12-31.
   The ice blocks with a frozen ship are 中型星骸 since then (回收进度 3/28, 前往 opens 派遣舰队 at once, "回收中型星骸"; 2 points a
   recovery by the rules): not touched by the script, by the user's word ("不要，打黄船4分，开这个2分，没有意义，开图是为了看到东西不是
   为了积分": the points are the yellow ships', 4 each; fog is opened to see what stands on the map, not for its point). A fleet that cannot be sent (no 能量 line on its card) goes to
