@@ -1915,7 +1915,7 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         path = os.path.join(folder, "star_map.json")
         with open(path, "w") as fh:         # (a file of before 2027-01-01: the blocks named by their places, a zone's plan with how far apart they were)
             json.dump({"sent": {"7,0": 5.0}, "open": {"0,0": 6.0}, "stuck": {"1,2": 7.0}, "step": 5, "here": "04",
-                       "zones": {"02": {"sent": {"3,1": time.time()}, "open": {}, "step": 5, "grid": {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}, "base": [12, 7]},
+                       "zones": {"02": {"sent": {"3,1": time.time()}, "open": {}, "step": 5, "grid": {"x0": 6900, "y0": 8400, "cols": 45, "rows": 40}, "base": [12, 7], "base_seen": 5.0},
                                  "06": {"sent": {"3,1": 1.0}, "open": {"0,0": 2.0}, "stuck": {"8,0": 3.0}}}}, fh)
         again = MapFilm([STAR("map_06")], zone="05")
         again.state = sm.load_state(path)
@@ -1926,11 +1926,12 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
         twice = sm.load_state(path)
         check("... a plan of before the blocks were named by their cells comes back so when the script starts: the battlefield's by 5x5, a zone's by how "
               "far apart its blocks were (five where its plan said so, else four, as 彼岸06区 was laid out); the zone begun five apart goes on with the "
-              "block that was just sent to not looked at yet, and the base's cell that was found there; saved and read again it is the same",
+              "block that was just sent to not looked at yet, and the base's cell that was found there with the time its marker was last seen; saved and "
+              "read again it is the same",
               (again.state["sent"], again.state["open"], again.state.get("stuck"), back, (z6["sent"], z6["open"], z6["stuck"]), "step" in again.state,
-               again.state.get("here"), twice == again.state),
+               again.state.get("here"), twice == again.state, again.state["zones"]["02"].get("base_seen")),
               ({"5:37,2": 5.0}, {"5:2,2": 6.0}, {"5:7,12": 7.0}, (["3:16,6"], 71, [12, 7], False), ({"3:13,5": 1.0}, {"3:1,1": 2.0}, {"3:33,1": 3.0}), False,
-               "04", True))
+               "04", True, 5.0))
     m.cols, m.origin = 60, sm.ORIGIN_TL
     s.show(STAR("map_06"))
     check("... a block's cells under fog there: the first block's (its top row lies under the page's bar and is not read), and none of a block that is open",
@@ -2091,10 +2092,13 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in star_map_p
                   "no map)", (s.show(STAR("galaxy_04")), a.base_zone(s.color))[1], "04")
         a = MapFilm([STAR("map_battle")], on_tap=[STAR("galaxy_fleet")])
         a.auto, a.zone_sure, a.origin, a.ships, a.mines = True, False, (1.0, 2.0), {(1, 1): 0}, {(2, 2): {}}
+        a.state["zones"] = {"04": {"sent": {}, "open": {}, "base": [17, 14], "base_seen": 5.0}, "06": {"sent": {}, "open": {}, "base": [17, 13], "base_seen": 6.0}}
         got = a.find_zone()
-        check("... the generic run goes to the galaxy's page by the round button and takes the zone from there: what was known of the other map is dropped",
-              (got, a.zone, a.zone_sure, a.origin, a.ships, a.mines, a.base, [(round(x), round(y)) for x, y, _ in a.taps]),
-              (True, "06", True, None, None, None, None, [(460, 733)]))
+        check("... the generic run goes to the galaxy's page by the round button and takes the zone from there: what was known of the other map is dropped, "
+              "and so is the base's cell that another zone's plan remembers (that stay is over)",
+              (got, a.zone, a.zone_sure, a.origin, a.ships, a.mines, a.base, [(round(x), round(y)) for x, y, _ in a.taps], a.state["zones"]["04"],
+               a.state["zones"]["06"].get("base")),
+              (True, "06", True, None, None, None, None, [(460, 733)], {"sent": {}, "open": {}}, [17, 13]))
         a = MapFilm([dt.os.path.join("..", "worldboss", "main")], on_tap=[STAR("map_battle")], then=[[STAR("galaxy_fleet")], [STAR("map_06")]])
         a.auto, a.zone_sure = True, False
         a.reach_main = lambda: True
@@ -2490,6 +2494,26 @@ if "zone_map" in globals() and os.path.exists(os.path.join(PAGES, STAR("base_pin
     off.bring = lambda c, r, exact=False: views.append((c, r)) or (190.0, 430.0)
     check("... a marker that falls off the grid (the view is believed elsewhere) is none, and does not end the walk: every view is looked at",
           (off.find_base(), len(views)), (None, 6))
+    kept = zone_map([STAR("map_06")])
+    kept.need_base = True
+    kept.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {}, "open": {}, "base": [17, 13], "base_seen": time.time() - 3600}}}
+    kept.set_zone("06")
+    kept.title = kept.cut_title(s.show(STAR("ships_map")))
+    kept.x0, kept.y0, kept.cols, kept.rows, kept.origin = 7001, 8645, 45, 40, sm.ORIGIN_TL
+    kept.all_at = lambda key, gs, th=0.9: [] if key == "ZZsOwnBase" else sm.StarMap.all_at(kept, key, gs, th)  # (no pin in sight on that walk)
+    walked = []
+    kept.bring = lambda c, r, exact=False: walked.append((c, r)) or (190.0, 430.0)
+    kept.auto, kept.zone_sure = True, True
+    sure = (kept.find_base(), kept.plan.get("base"), kept.base_guess, list(walked))
+    kept.plan["base_seen"] = time.time() - sm.BASE_TRUST - 5
+    stale = (kept.find_base(), kept.plan.get("base"), kept.base_guess, "base_seen" in kept.plan)
+    kept.plan.update(base=[17, 13], base_seen=time.time())
+    kept.zone_sure = False
+    check("... a base whose marker was seen in this zone not long ago and is out of sight now (the lines of fleets on their way home end on it: jx "
+          "2027-01-01, three 返航中, and nothing was opened) stays where it is known, as long as the galaxy's page has just said that it stands in this "
+          "zone: only its own place is looked at, and the cell counts as a guess. One seen too long ago, or without the page's word, is looked for on "
+          "the whole map and forgotten when it is not there",
+          (sure, stale, kept.find_base(), kept.plan.get("base")), (((17, 13), [17, 13], True, [(17, 13)]), (None, None, False, False), None, None))
     ban = zone_map([STAR("map_06_banner")])
     ban.origin, ban.need_base = sm.ORIGIN_TL, True
     ban.state = {"sent": {}, "open": {}, "zones": {"06": {"sent": {}, "open": {}, "base": [2, 30]}}}

@@ -196,6 +196,8 @@ HERE_CHAT = (133.0, 152.0)  # ... of the box's rows outside the chat line's, who
                             # page does not show over which zone our base stands", and no map was opened). A box that
                             # loses rows to it (彼岸02区's: 16 of 28 are left) needs half the share: the upper part of
                             # a face holds 0.08 to 0.20 on the saved pages. No page with the base in 彼岸02区 was seen
+BASE_TRUST = 6 * 3600       # a base's cell that the plan remembers is gone by, its marker out of sight, when the marker was seen
+                            # there less than this long ago (find_base)
 ZONE_AGAIN = 30 * 60        # the generic run reads the galaxy's page anew this long after it last did: a base that moved
                             # while the run went on is followed (its fleets would fly forty minutes to the old zone's blocks)
 BASE_TH = 0.9               # our own base's marker on a zone's map, the green pin in its cell, counts from this score on (the
@@ -409,6 +411,8 @@ def load_state(path=None):
             out["stuck"] = by_cell(d["stuck"], reveal, step)
         if isinstance(d.get("base"), list) and len(d["base"]) == 2 and all(isinstance(v, int) for v in d["base"]):
             out["base"] = list(d["base"])   # (our base's cell there, as the script found it: find_base)
+            if isinstance(d.get("base_seen"), (int, float)):
+                out["base_seen"] = d["base_seen"]       # (... and when its marker was last seen there)
         return out
     try:
         with open(path or STATE_FILE, encoding="utf-8") as f:
@@ -574,6 +578,7 @@ class StarMap(DailyTasks):
     astray = False              # ... and it left the page away from the own zone's map (the way back from another zone failed)
     done_said = False           # with few coins: that no block is left was said (the run goes on for the mines)
     need_base = False           # a numbered zone without --base: our base is looked for on its map, nothing is sent before
+    base_guess = False          # ... and the cell in use is the one the plan remembers, its marker not seen on the last look
     auto = False                # --zone auto: the zone is the one our base stands in (find_zone)
     zone_sure = True            # ... and it was read from the galaxy's page since the base was last missed on the map
     zone_read = 0.0             # ... when
@@ -741,7 +746,9 @@ class StarMap(DailyTasks):
         of a tracked task lay over the map's first rows on the walk and the base was not seen:
         it may stand under it (said in the log). The cell is kept in the zone's plan; it comes
         from a view that is not borne out, and may be a cell off: it only says which blocks
-        are near."""
+        are near. A generic run that has just read the base's zone from the galaxy's page goes
+        by the cell the plan remembers when the marker was seen there less than BASE_TRUST ago
+        and is out of sight now (base_guess: looked for again on every visit until it is seen)."""
         found, hidden = [], [False]
         def look(seen):
             for p in self.all_at("ZZsOwnBase", seen[1], BASE_TH):
@@ -754,24 +761,34 @@ class StarMap(DailyTasks):
             self.note_mines(seen[1])        # (the walk's views are looked at for the mines as well)
             return bool(found)
         known, whole = self.plan.get("base"), True
+        # (the galaxy's page has just said that our base stands in this zone, and its marker was seen at the cell the
+        # plan remembers not long ago: a marker out of sight there is hidden, not gone. jx, 2027-01-01 14:41: three
+        # fleets on their way home, whose lines all end on the base, and the visit opened nothing for want of it. A
+        # base that left the zone has its cell dropped when the galaxy's page says so: find_zone)
+        trusted = bool(known) and self.auto and self.zone_sure and time.time() - self.plan.get("base_seen", 0) < BASE_TRUST
         if known and self.origin is not None and self.bring(*known) is not None:
             seen = self.plain_map()
             if seen is not None:
                 look(seen)
-        if not found:
+        if not found and not trusted:
             whole = self.walk(look)
+        self.base_guess = not found and trusted
         if not found:
+            if trusted:
+                log(f"Our base's marker is not seen where it stood on the map of {self.name} (the lines of fleets on their way home end on it); it "
+                    f"stands in this zone by the galaxy's page, and that cell is gone by until the marker is seen again")
+                return tuple(known)
             if whole and hidden[0]:
                 log(f"The first rows of {self.name}'s map lie under the banner of the task that is tracked (任务榜) and were not read: if our base "
                     f"stands there it is not seen; with the task done, or another one tracked, it is")
                 return False
             if whole:
                 self.plan.pop("base", None)
+                self.plan.pop("base_seen", None)
             return None if whole else False
         cell = found[0]
-        if self.plan.get("base") != list(cell):
-            self.plan["base"] = list(cell)
-            save_state(self.state)
+        self.plan["base"], self.plan["base_seen"] = list(cell), time.time()
+        save_state(self.state)
         return cell
 
     def mine_popup(self, gs):
@@ -1692,7 +1709,12 @@ class StarMap(DailyTasks):
             zone, sure = last, False
         else:
             sure = True
-            if self.state.get("here") != zone:
+            # (our base stands in one zone: what another zone's plan remembers of it is of a stay that is over)
+            left = [p for z, p in self.state.get("zones", {}).items() if z != zone and ("base" in p or "base_seen" in p)]
+            for p in left:
+                p.pop("base", None)
+                p.pop("base_seen", None)
+            if left or self.state.get("here") != zone:
                 self.state["here"] = zone
                 save_state(self.state)
         if zone != self.zone:
@@ -2947,7 +2969,7 @@ class StarMap(DailyTasks):
             if not self.learn_grid():
                 return "blocked" if self.blocked else "none"    # ("none": tried again in the next round)
         self.round_idle = 0
-        if self.need_base and self.base is None:
+        if self.need_base and (self.base is None or self.base_guess):
             # (the user, 2027-01-01: "搬家好了以后开图，我搬到04". Fleets sent before the base has landed would fly from
             # another zone, forty minutes for a block: the zone's map is opened only once our base stands on it. Its
             # cell also says which blocks are near: those come first)
@@ -2956,6 +2978,7 @@ class StarMap(DailyTasks):
             if not cell:
                 log(f"Our base is not on the map of {self.name}" + (" (it stands in another zone, or has not landed yet)" if cell is None else
                                                                   ": the map could not be gone through") + ": no block is opened; looked for again on the next visit")
+                self.base = None            # (also one that was gone by unseen, and is not borne out any more)
                 if self.auto and cell is None:
                     self.zone_sure = False  # (it has moved: the galaxy's page says where to, on the next visit)
                 seen = self.plain_map()
@@ -2968,8 +2991,9 @@ class StarMap(DailyTasks):
                     return came
                 self.round_idle = 1
                 return "none"
+            if self.base != cell:
+                log(f"Our base in {self.name} stands at about {(self.x0 + cell[0], self.y0 + cell[1])}: the blocks nearest to it come first")
             self.base = cell
-            log(f"Our base in {self.name} stands at about {(self.x0 + cell[0], self.y0 + cell[1])}: the blocks nearest to it come first")
         seen = self.plain_map()
         color, gs = seen if seen is not None else self.look()
         idle = self.free_fleets(gs)

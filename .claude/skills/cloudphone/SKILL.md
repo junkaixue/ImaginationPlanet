@@ -158,7 +158,9 @@ debugging on in the phone's 开发者选项.
   (`need_base`; the entry for 彼岸04区, 2027-01-01: "搬家好了以后开图，我搬到04") looks for our own base on its map
   first, by its marker (`ZZsOwnBase`: the green pin in the base's cell; `find_base`: where the plan remembers it,
   then a walk of the map) and sends nothing while it is not there: the base stands in another zone or has not
-  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`. The panel's entries name no zone
+  landed, and the fleets would fly forty minutes for a block. The cell is kept in `plan["base"]`; a generic run that has
+  just read the zone from the galaxy's page goes by that cell when the pin is not seen on the whole walk (the lines of
+  fleets on their way home end on the base and hide it: jx 2027-01-01 14:41, three 返航中, nothing opened on that visit). The panel's entries name no zone
   (`--zone auto`; the user: "名字不要带区域的，要be generic"): `find_zone` goes to the galaxy's page
   and `base_zone` reads where the player's own face stands (`HERE`: above the label of the zone the base is in,
   over the island for the battlefield; white share of a 28 px box, 0.16-0.19 with the face, 0.035 at most
