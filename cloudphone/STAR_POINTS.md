@@ -338,6 +338,67 @@ week): 2696, 2500, 2306, then 1700, 1537, 1509, 1506, 1488; jx 53rd with 602. �
 S4·唐小棠 2306 and 43870, S9·温华 2500 and 28212, S7·吊带锅巴 1700 and 16818. Its prizes: first 20 of an item, 10 boxes, 15 量子;
 second 15, 10, 10; third 10, 5, 5.
 
+## More places with 幻想币, the chat, and the expedition's maps (jx, 2027-01-02 17:55-18:07 Beijing)
+
+By hand again, nothing bought, sent or charged.
+
+探索手册, 手册任务 in full. 日常 left that day: 今日成功采集散落物资次数 1/12, 今日战胜任意地图中掠星队 0/1,
+今日基地星港情报站中交换货物 0/1 (今日消耗幻想币 and 今日完成任务榜任务 were gone from the list: done and
+claimed). 纪元 tasks, each the next step of a track, 幻想币 and energy: 累计获得星港合金 10314/20000 (x30,
+x15), 使用星际指令总次数 450/500 (x25, x10), 成功探索迷雾次数 409/600 (x45, x20), 成功采集散落物资总次数
+1/20 (x20, x10), 战胜地图中任意非Boss掠星队 5/10 (x20, x10), 累计消耗幻想币 9607/10000 (x25, x10),
+累计开启远征储匣 130/150 (x25, x10), 累计使用舰队加速器 35/40 (x20, x10), 储存装置 / 发动装置 / 作战装置 /
+星港情报站升级次数 2/4 and 指挥室升级次数 3/4 (x30, x15 each); energy only: 远征设施建造和升级次数 0/1 to
+0/12 (eight rows), 星骸回收次数 0/1.
+
+集结啦星友圈 (the handbook's second tab): 390 of the energy item on top; a battery of seven cells,
+"每次充能增加1～3格, 充满电池即可获得一个" point of 我的能量; 点击充能. 我的能量 21 with marks at 20
+(已领取), 40 (幻想币 x50), 60 (星港合金 x150), 80 (a 储匣 x5); 圈子总能量 1281 with marks at 1200
+(已领取) and 1500 (幻想币 x200); the members' own 21, 238, 116 and more.
+
+补给礼包: 纪元卡 已领取, 剩余有效期 99 天; 远征补给包 每日限购 3/3 (not bought that day); 远征储匣礼包 and
+远征基地升级礼包 0/3 已售罄; 远征加速礼包 (超级 x10, 量子 x5, 幻想币 x500) 580 点券, 1 a day; 巡天玄武礼包
+(碎片 10 片) 2880, 5 a week.
+
+归帆远征军: 归帆印记 等级4 (星际指令上限 +8, 舰队攻击 +4.0%; next +10, +5.0%), 15/50, 今日作业 20/20,
+公共效果 星际指令恢复加速 每点快 2 分钟 (a level 3 mark said 1: 45 minutes less one for each level
+above 2 gives the 43 measured). 军需 opens 远征军需: 无军衔, 累计功勋 61, 下一级 100; the ranks 归帆卫兵 100
+(+1% 能量, 攻击, 防御), 士官 200 (+2%), 军士长 400, 少尉 700, 中尉 1200, 上尉 2000 (+7%), 少校 (+9%); a
+rank's chest is its 升级奖励 (归帆卫兵: 凌风储匣 x5, 流光储匣 x5), "达到归帆卫兵后可领取每日军需"; 功勋商店
+(unlocked by rank, its own coin): 星港合金 x100, 低级远征储匣, 小型舰队加速器 x5, the device materials x20
+(星轨矩阵, 辉晶琥珀, 引航丝线, 跃迁燃料, 星辉炮芯) for 4 each, four kinds of 储匣 for 6. No 幻想币.
+
+The chat (the bubble over the map, or the main page's line): 发红包 at the page's right. 我要发红包: a
+幻想币红包; 总数量 from 80 to 300 (钻石红包 300 to 2000, 骰子红包 100 to 600), 红包个数 20 to 30, what
+each taker gets is random, "未领取的红包将于24小时后, 通过邮件退还", 今日可发红包数量 0/15 (none sent of
+fifteen, or none that may be sent: the game writes both ways, 每日限购 3/3 for a pack not bought, 接取上限
+12/12 for a task that is full; whether jx can send is not known). Not sent. The
+circle's tab (洛神殿) holds shared finds with 前往坐标: 彼岸05区 x7064,y8682 and x7074,y8667 船坞弹药工坊
+(one and two days old), 彼岸05区 x7058,y8692 流动商栈 (23 h), 彼岸04区 x7112,y8664 星港暗市 (jx's own,
+20 h). The public tab within the hour: 基础星河矿脉-幻想币 at the battlefield's x7084,y8555 and at
+彼岸03区 x7094,y8487, 基础星河矿脉-星域币, -1级星核, 失联移民船 (battlefield x7057,y8563); players
+calling seats ("怪位", "星核123456"); "星门, 坐标17/48, 猫粮, 救人, 完成140币" (what that is was not
+looked into; the 幻想币 x140 that came up over the map that morning is the same number, and may be this or
+a mark of 探索度).
+
+彼岸04区 x7112,y8664 (cell 21,19), 18:02: fog (迷雾, 探明此处3x3范围迷雾), and no shop's picture on the open
+cells beside it: whether the 星港暗市 still stands there, under the fog, is not known. The zone's walk noted mines
+at (7113, 8649), (7122, 8651), (7132, 8650).
+
+The 幻想币 mine of the battlefield (x7084,y8555, 基础星河矿脉 level 16, 18:06): 每开采9315点可获得 幻想币
+x1, 开采进度 356434/919080, 01:28:01 left, all six seats held: three by one player of 逐光 (632.02万,
+504.56万, 490.64万), three by players of our army (552.88万, 399.06万, 320.09万). The one of 彼岸03区
+was gone (no mark near its cell). Under a mine page's title: "采集点开采完成后, 将在周围产生少量的散落物资"
+(this page and the saved ones of a 基础 and a 中型 mine; "中量" on the 大型 one's, mine_page_large.png): a
+mine that is mined out leaves chests around it. Whether ships and chests that were taken come back is not
+known.
+
+Beyond 远征星门 (the round button on 群星港湾's map): 初航锚地 (探索度 0.83%) and 群星港湾 (1.22%) are
+open; 辉晶矿带 and 遗迹外环 "第 15 天开放, 可建观测站"; 矿心深层 "第 29 天开放, 封存货库开启"; 失落星城
+"第 29 天开放, 观测、采集站可升级"; 深空外港 "第 43 天开放, 设施位增至 5 处"; 远征腹地 "第 57 天开放,
+设施位增至 6 处". The hint: "下一步: 在启航星建远征港" with 前往. 远征星门 there leads back to the
+galaxy's zones, where it says "建港, 开启本图采矿".
+
 ## Fixed places of the map page used for this
 
 记录 (438, 820): opening it claims what the records hold; its 积分来源 (122, 180), 功勋来源 (270,
