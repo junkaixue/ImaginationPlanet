@@ -399,6 +399,43 @@ open; 辉晶矿带 and 遗迹外环 "第 15 天开放, 可建观测站"; 矿心�
 设施位增至 6 处". The hint: "下一步: 在启航星建远征港" with 前往. 远征星门 there leads back to the
 galaxy's zones, where it says "建港, 开启本图采矿".
 
+## A third look for 幻想币: the bounty board, the exploration's marks, the base (jx, 2027-01-02 18:24-18:29 Beijing)
+
+By hand, on 彼岸03区's map; nothing bought, exchanged or synthesised.
+
+通缉榜 (right side): "暂无被通缉玩家"; under the list, "每名领主 每条通缉最多只可获得5次通缉奖励" and "单次通缉
+仅前30个到达通缉目标位置的舰队可获得奖励, 无论胜负与否". Its 规则说明 (the ?): 1, in the message list a lord
+who attacked you can be put on the board for one 星际通缉令: that lord's coordinates are shown for 3 hours, the
+lord cannot move the base, and everybody may attack. 2, it is announced to the whole server and called in the
+galaxy's chat. 3, "最早到达目标位置的30个舰队, 可获取通缉奖励80幻想币, 无论战斗胜负与否都可以获得". 4, after 30
+fleets or when the time is up the bounty ends; fleets under way still fight when the lord is still there. 5, the
+lord is protected from another bounty for 8 hours from the first. 6, not where the other base's distance to
+ours is 0. 7, not in a galaxy of a higher level than one's own. 8, a 星际通缉令 can be bought when one is put
+up, 300 点券. (The chat's system lines that day: two "…悬赏了…".) The bag's red sheet x1 is likely that 令.
+
+探索奖励 (the chest beside 探索度, 彼岸03区 at 36.33%): 25% 星港合金 x150 (taken), 50% 幻想币 x200, 75% a 储匣
+x15, 100% 大型舰队加速器 x10. So the 幻想币 x140 of that morning, at 23%, was not a mark of this bar.
+
+我的基地: 3级基地 (能量 606002, 攻击 89951, 防御 18801, 速度 1612); 储存装置, 发动装置, 作战装置 and 星港情报站
+Lv.3, 指挥室 Lv.4. 基地升级, 3 to 4: 基地配置精英棋子数量 +1, 基地迁移冷却 -11分钟; 升级奖励 幻想币 x250 and
+小型舰队加速器 x10; it takes all five at level 4.
+
+星港情报站 Lv.3 (its popup: 舰队能量加成 +2.0%, 情报数量 6个, 委托时间 14小时24分钟, 运输船 2个; 情报站 opens
+the list; on top 星港合金 1905 and 运输船 2/2; the offers change on a clock, 00:07:48 then): 豆壳 (铸星远征军,
+其他军, 友好值 219), 1级星核 x70 for 星际探测能量 x105 and 星港合金 x53; 洛塔 (归帆远征军, 本军, 3132), a line
+of talk with a thumb up and a thumb down; 焰团子 (烈焰补给站, 中立, 332), 幻想币 x90 for an 初级资源矿召唤仪 x1;
+炭球仔 (灰烬回收站, 中立, 200), 钻石 x144 for 中型舰队加速器 x14. The handbook's daily 今日基地星港情报站中
+交换货物 asks for one such exchange.
+
+星际背包: a tap on a thing that can be made into a better one opens 合成 with its amount (蓝色神器宝石 10 for a
+紫色 one, "用于升级中级阶段的神器"; 小型舰队加速器 3 for a 中型), not a description: its 合成 button is not to be
+tapped in passing, and a row of taps is never sent into this page without a look between them (ten were, that
+evening: the amount of one 合成 went to 6 under them; nothing was made, the counts were checked after). 幻想币's
+own 道具详情: "宇宙通用货币, 在星际探险中大量需要".
+
+The user, the same evening, of the black market and the tasks: "不一定，一般最多200币，用钻石买的，钻石不管随便
+用。同时边上的任务也要有那种币的，也要接".
+
 ## Fixed places of the map page used for this
 
 记录 (438, 820): opening it claims what the records hold; its 积分来源 (122, 180), 功勋来源 (270,
