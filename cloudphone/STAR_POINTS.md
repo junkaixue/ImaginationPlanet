@@ -246,6 +246,47 @@ view's origin into one picture, the page's banner and chat line left out) and lo
 fog's colour cell by cell. The page hides the map's first rows in its middle: the chat line
 over row 0, the banner of a tracked task over rows 1 and 2.
 
+## 彼岸03区 walked, and the galaxy's page (jx, 2027-01-02 16:37-16:47 Beijing)
+
+With all five fleets out (the user had sent them: fleets 1 and 2 showed 建设中, 3 to 5 采矿中) the
+zone's map was walked (six views, drags only) and one thing of each kind tapped for its popup;
+前往 was not tapped. 探索度 36.33%, 星际指令 1/33 (the cap is 33 now), "37:29后回复1点" under the
+count: a point takes longer than 37 minutes to grow back, not the half hour taken before. The
+bar on top says 3级基地. A tracked task lay over the map's top: 消耗幻想币420个, 0/420, its reward
+幻想币 x210.
+
+| Looks like (50% zoom) | Popup's name | What it says |
+|---|---|---|
+| teal chest, one cell | 小型散落物资 | 永久, 资源等级 17级; some sixty on the open third of the map |
+| red small ship | 军团掠星队 | 战力 430.61万, 等级 1292, 永久, 归属 军团 |
+| blue small ship | 联盟掠星队 (the name's first line was cut off) | 455.12万, 1340, 永久, 联盟 |
+| yellow small ship | 中立掠星队 | 455.12万, 1340, 永久, 中立 |
+| big red ship, two cells by two | 军团精英掠星队 | 505.84万, 1350, 存在时间 04:14:56 |
+| big teal ship, two cells wide | 联盟精英掠星队 | 505.84万, 1350, 存在时间 03:57:37 |
+| small yellow pile, ONE cell | 满载的远航哨舰 | 319.00万, 1320, 永久, 中立, x7128,y8494 |
+| pink chest | 大型散落物资 | 永久, 资源等级 18级, x7101,y8522 |
+| mine's crystals, purple, half under fog | 大型星河矿脉-钻石 | 剩余资源 96.7%, 人数 0/15, 存在时间 03:07:47, 中立, x7103,y8493 |
+| ice block | 小型星骸 | 占地规格 4x4, 回收进度 5/15 |
+
+The ships of a numbered zone are 掠星队, the battlefield's 护卫队. The 满载的远航哨舰 of this zone
+stands on one cell, where 彼岸06区's stood on two by two: `StarMap.yellow_ships` looks for a
+cluster of a ship's size (SHIP_SIZE) and did not note it, so 开图 fought no ship here that
+morning. To be mended with the ship's picture at this size.
+
+The galaxy's page (彼岸星河): 彼岸02区 on top (进入等级 1231+, 探索度 0.00%), 01 (1171+, 0.00%) and
+03 (1291+, 36.33%) under it, 06 (1471+, 56.83%) and 04 (1351+, 39.39%) lower, 05 (1411+, 0.00%)
+at the foot, the battlefield in the middle, and 远征星门 between 01 and 03 over the battlefield
+(not opened yet). A dashed line ran from 06 to 03: fleet 2 on its way home, 50 minutes, so the
+place where fleets 1 and 2 were 建设中 is in 彼岸06区 (not seen yet).
+
+The battlefield's map (two views of twelve, before the walk was cut off by the user's own use of
+the phone): chests, ships of the three colours, mines with 4/6 and 2/6, 逐光's base, and a thing
+not seen before, a blue crane holding a rock on two cells by two. Not tapped.
+
+The user, the same day: coins can be bought for diamonds in shops on the map, "主要是1格的那种
+黑市商店" (two kinds of small shop; the one-cell one is the 黑市商店). None was found on these
+views; its prices and limits are the biggest unknown of `cloudphone/STAR_STRATEGY.md`.
+
 ## Fixed places of the map page used for this
 
 记录 (438, 820): opening it claims what the records hold; its 积分来源 (122, 180), 功勋来源 (270,
