@@ -1007,6 +1007,17 @@ debugging on in the phone's 开发者选项.
   first row last (the user, 2027-01-02: "一般如果是大矿那种5x5的，去第二排以后得"; no reason given, the sentence may be cut off, and
   "last, not never" is my reading until the user says). Only a mine of twenty-five has seats in the first row (a 大型 one of fifteen
   has its first and fifth rows barred), and none was seen from inside: the check plays a page made of the 大型 one's.
+  Which holders are fought for is `fought_for` (the user, 2027-01-02: "大矿抢的打是按3排以后"): in a big mine only those from the
+  grid's third row on (`FIGHT_ROW`), the holders of the first two rows never ("only" is my reading of 按; no reason given); the rows
+  are the page's five with the barred ones counted, so a 大型 mine has its third and fourth rows fought for. A big mine is told by
+  the page (`big_mine`), by what is seen and not by what is missing: a free seat or a holder that is known in the grid's outer ring
+  (a column or row 1 or 5) is one; without one (they may all be our own army's) the crossed circle of a place that is no seat
+  (`barred`, `ZZsSeatBarred` at the place's fixed spot, 14.75 px under a seat's middle: 0.81 to 1.00 where one is on the saved
+  pages, 0.21 at most elsewhere) decides: at an end of the second row, a small mine; at neither end and in the first or fifth row,
+  a 大型 one; nowhere on the page, nothing is known and the mine is not taken for a big one (the review's point: a circle that is
+  not read must not leave a small mine's second row unfought; and a 超大 page, never seen from inside, may bar places). What `open_mine` notes as `held` is what is fought for, so a big mine whose only holders sit in its first two
+  rows rests as a full one (log: "A big mine without a free seat: the N held of its first 2 rows are not fought for"). Not seen on
+  the phone: the checks play the 大型 page of 2027-01-01 and one made of it with a guard in every free seat.
   `sit`: the seat, the fleet's card; the page closes by itself. The order, `MINE_RANK`
   (the user, 2027-01-01 afternoon: "坐矿工厂优先", "星域币是最高优先级的矿，但是要考虑时间"): a 船坞工坊 first (none stood on the
   battlefield or the open third of 彼岸04区 that day, and nothing tells one yet), then 星域币, 星核, 骰子, any other; a mine gone in

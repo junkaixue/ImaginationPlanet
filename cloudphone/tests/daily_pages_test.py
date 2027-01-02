@@ -2953,11 +2953,60 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
         tp = s.show("mine_first_row")
         free, held = rounded(h.mine_seats(tp)), rounded(h.mine_holders(tp, s.color))
         check("in a big mine with seats in the grid's first row, the seats of the second row and the later ones come first, row by row, and those of the "
-              "first row last: the free seats, and the held ones that are fought for; a mine without a first row is read as before",
+              "first row last: the free seats, and the held ones; a mine without a first row is read as before",
               (close(free, [(92, 484), (249, 484), (407, 484), (328, 563), (407, 563), (92, 405), (249, 405), (407, 405)], slack=3),
                [y < 430 for _, y in held], h.back_rows([(170.0, 385.0), (92.0, 700.0), (328.0, 464.0), (92.0, 464.0)]),
                rounded(h.mine_seats(lg)) == rounded(sorted(h.mine_seats(lg), key=lambda p: (round(p[1] / 10), p[0])))),
               (True, [False] * 7 + [True] * 2, [(92.0, 464.0), (328.0, 464.0), (92.0, 700.0), (170.0, 385.0)], True))
+        # (the user, 2027-01-02: "大矿抢的打是按3排以后")
+        grid = lambda n: (s.show(n if n in MADE else STAR(n)), ["".join("x" if h.barred(s.gray, c, r) else "." for c in range(1, 6)) for r in range(1, 6)],
+                          h.big_mine(s.gray, h.mine_seats(s.gray), h.mine_holders(s.gray, s.color)), h.big_mine(s.gray))[1:]
+        small, mid, none = ["xxxxx", "x...x", "x...x", "xxxxx", "xxxxx"], ["xxxxx"] + ["x...x"] * 3 + ["xxxxx"], ["....."] * 3
+        check("the places of a mine page's grid that are no seats, by the crossed circle at each, and whether the mine is a big one, with its seats "
+              "known and by the circles alone: a 基础 (six), a 中型 (nine), a 大型 (fifteen: a seat in an outer column; without one, no circle at the "
+              "second row's ends and circles in the first row), the page made with a first row, and one with a seat in an outer column and a circle "
+              "at the row's other end (a seat that is known there tells more than a circle: no mine of twenty-five was seen from inside)",
+              {n: grid(n) for n in ("seat_players", "seat_page", "mine_page_mid", "mine_page_large", "mine_first_row", "seat_outer")},
+              {"seat_players": (small, False, False), "seat_page": (small, False, False), "mine_page_mid": (mid, False, False),
+               "mine_page_large": (["xxxxx"] + none + ["xxxxx"], True, True), "mine_first_row": (["....."] + none + ["xxxxx"], True, True),
+               "seat_outer": (["xxxxx", "x....", "x...x", "xxxxx", "xxxxx"], True, False)})
+        mp = s.show(STAR("mines_06"))
+        check("... a capture that shows no crossed circle anywhere tells nothing of the mine's size: not taken for a big one (its second row's "
+              "holders would go unfought for a circle that was not read), unless a seat is known in the outer ring: a holder in the first column, a "
+              "free seat in the first row; seats of the middle alone say nothing",
+              (h.big_mine(mp), h.fought_for(mp, [(170.0, 464.0), (249.0, 543.0)]), h.big_mine(mp, [], [(92.0, 543.0)]), h.big_mine(mp, [(249.0, 405.0)]),
+               h.big_mine(mp, [(249.0, 484.0)], [(170.0, 464.0), (328.0, 622.0)])),
+              (False, [(170.0, 464.0), (249.0, 543.0)], True, True, False))
+        rows34 = [(92, 543), (170, 543), (249, 543), (92, 622), (407, 622)]
+        lg, lg_held = s.show(STAR("mine_page_large")), h.mine_holders(s.gray, s.color)
+        tp, tp_held = s.show("mine_first_row"), h.mine_holders(s.gray, s.color)
+        sp, sp_held = s.show(STAR("seat_players")), h.mine_holders(s.gray, s.color)
+        check("in a big mine a seat is fought for from the grid's third row on (the user: \"大矿抢的打是按3排以后\"): of the 大型 mine's seven guards "
+              "the five of its third and fourth rows, the two of its second row not; the same five with a first row of seats; holders of the second "
+              "row alone are nobody to fight; in a mine of six every holder is one, as before",
+              (sm.FIGHT_ROW, len(lg_held), close(rounded(h.fought_for(lg, lg_held)), rows34, slack=3), len(tp_held), close(rounded(h.fought_for(tp, tp_held)), rows34, slack=3),
+               h.fought_for(lg, [(249.0, 464.0), (407.0, 464.0)]), len(sp_held), rounded(h.fought_for(sp, sp_held)) == rounded(sp_held), [h.seat_row(p) for p in sp_held]),
+              (3, 7, True, 9, True, [], 6, True, [2, 2, 2, 3, 3, 3]))
+        o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("mine_page_large")]])
+        got = o.open_mine((32, 2))
+        check("... the big mine's page is opened with those five noted as the ones to fight for, and its five free seats",
+              (got is not None and got is not False and len(got[1]), close(rounded(o.mines[(32, 2)]["held"]), rows34, slack=3)), (5, True))
+        full = cv2.imread(os.path.join(PAGES, STAR("mine_page_large") + ".png"))
+        cell = lambda c, r: (slice(int(round((385.25 + (r - 1) * 78.75 - 27.0) * 2)), int(round((385.25 + (r - 1) * 78.75 - 27.0) * 2)) + 158),
+                             slice(int(round((91.75 + (c - 1) * 78.75 - 38.0) * 2)), int(round((91.75 + (c - 1) * 78.75 - 38.0) * 2)) + 152))
+        guard = full[cell(1, 3)].copy()
+        for c, r in ((1, 2), (3, 2), (5, 2), (4, 3), (5, 3)):   # (a guard in each of its five free seats: no mine without a free seat
+            full[cell(c, r)] = guard                            # in its outer columns was seen)
+        MADE["mine_large_full"] = full
+        fp, tried = s.show("mine_large_full"), []
+        o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[["mine_large_full"]])
+        got = o.open_mine((32, 2))
+        o.take_seat = lambda fleet, seat, x, y: tried.append((round(seat[0]), round(seat[1]))) or True
+        check("... a big mine without a free seat: of its twelve holders the seven of the third and fourth rows are noted, the mine is not taken for "
+              "a full one, and the fleet fights for the first seat of the third row",
+              (h.mine_seats(fp), len(h.mine_holders(fp, s.color)), got is not None and got is not False and got[1], len(o.mines[(32, 2)]["held"]),
+               min(y for _, y in o.mines[(32, 2)]["held"]) > 530, "full" in o.mines[(32, 2)], o.seat_fight((32, 2), 0), close(tried, [(92, 543)], slack=3)),
+              ([], 12, [], 7, True, False, True, True))
         reds = {n: (s.show(STAR(n)), h.enemy_seats(s.color))[1] for n in ("seat_page", "mine_page_06", "mine_page_mid", "seat_chosen", "ship_page", "mines_06")}
         check("... a fleet of our own, guards, free seats, a ship's page, the map: no seat of another army's player", reds, {n: [] for n in reds})
         o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("seat_players")]])

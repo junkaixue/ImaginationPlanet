@@ -70,6 +70,17 @@ Which seat (the user, 2027-01-02): "一般如果是大矿那种5x5的，去第�
 seats fill the grid of five by five, a seat of the second row or a later one. The script lists
 the first row's seats last (`StarMap.back_rows`); the reason was not given.
 
+Which seat is fought for (the user, 2027-01-02): "大矿抢的打是按3排以后": in a big mine a holder
+is fought for its seat from the third row of the page's grid on; the holders of its first two
+rows are left alone (`StarMap.fought_for`, `FIGHT_ROW`; "only", not "first", is the script's
+reading of 按; the reason was not given). The rows are the page's five, the barred ones
+counted: a 大型 mine (fifteen seats, rows two to four) has its third and fourth rows fought
+for, a 超大 one (twenty-five) its third to fifth. A big mine is told by its page
+(`StarMap.big_mine`): a free or held seat that is known in the outer ring of the grid; without
+one, no crossed circle (the mark of a place that is no seat) at the ends of the second row
+while the first or fifth row shows it. A 基础 and a 中型 mine show the circle at those ends; a
+page that shows no circle anywhere is not taken for a big mine.
+
 Its page: a 5x5 grid of which the six middle seats count (x 170, 248, 326; y 465, 545), three
 held by 军团哨舰 of about 209万 and three free (可派舰队) when it was read. 928860 points in all;
 1 星核 for every 1695 points; a fleet mines 2000 points a minute, more by its 算力 (2581 with

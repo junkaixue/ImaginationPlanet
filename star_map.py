@@ -213,6 +213,11 @@ MINE_SHORT = 30 * 60        # "要考虑时间": a mine that is gone sooner than
                             # it gives (a fleet mines some 2500 points a minute: half an hour is the least that pays a flight)
 SEAT_TRIES = 2              # holders of a mine without a free seat that a fleet's forecast was no 大胜 over, before the mine
                             # is left for MINE_FULL (what was found of a holder counts as long: it may be another by then)
+FIGHT_ROW = 3               # in a big mine (大型, 超大: big_mine) a seat is fought for from this row of the page's grid on: the
+                            # user, 2027-01-02, "大矿抢的打是按3排以后" (no reason given). The holders of its rows above are
+                            # not fought; a free seat there is sat in as before (back_rows)
+BARRED_TH = 0.6             # a place of a mine page's grid is no seat from this score of the crossed circle on (the saved
+                            # pages: 0.81 to 1.00 where one is, 0.21 at most over a free seat, a guard, a player)
 SEAT_HOLD = 45 * 60         # a seat that a fleet of ours set out to fight for is no other fleet's to fight for this long (the
                             # fleet may be forty minutes on its way from another zone; after that a holder there is another's)
 MINE_SCAN = 20 * 60         # the zone's map is walked for mines no more often than this (17 drags, 50 s on 彼岸06区)
@@ -363,6 +368,7 @@ SM = {
                                         # 147, 509.5 under the seat at 170, 465) ...
     "seat_grid": (70.0, 360.0, 430.0, 720.0),   # ... the part of the page the seats stand in (five by five) ...
     "seat_first": (91.75, 385.25), "seat_step": 78.75,  # ... the middle of the grid's first seat, and a seat's width and height ...
+    "seat_barred": 14.75,               # ... the crossed circle of a place that is no seat: its middle this far under a seat's ...
     "seat_name": (30.0, 36.0, 6.0),     # ... the name under a seat: this far under its middle, half its line's width and height ...
     "seat_attack": 68.0,                # ... 袭击, which a tap on such a seat brings, this far under the seat's middle ...
     "seat_teal": (-32.0, -6.0, -18.0, 6.0),     # ... and the part of that button left of its word, from the button's middle: its
@@ -892,8 +898,53 @@ class StarMap(DailyTasks):
         user says). Only a mine of twenty-five has seats in the first row: a 大型 one of fifteen
         has its first and fifth rows barred, one of six or nine sits in the grid's middle.
         `dy`: how far under its seat's middle each point stands."""
-        row = lambda s: int(round((s[1] - dy - SM["seat_first"][1]) / SM["seat_step"]))
-        return sorted(seats, key=lambda s: (row(s) <= 0, row(s), s[0]))
+        row = lambda s: self.seat_row(s, dy)
+        return sorted(seats, key=lambda s: (row(s) <= 1, row(s), s[0]))
+
+    def seat_row(self, seat, dy=0.0):
+        """The row of the mine page's grid that `seat` stands in: 1, the top one, to 5. `dy`: how
+        far under its seat's middle the point stands."""
+        return int(round((seat[1] - dy - SM["seat_first"][1]) / SM["seat_step"])) + 1
+
+    def barred(self, gs, col, row):
+        """The place at column `col`, row `row` (1 to 5 each) of the open mine page's grid is no
+        seat: the crossed circle stands there."""
+        (fx, fy), step = SM["seat_first"], SM["seat_step"]
+        return self.at_place("ZZsSeatBarred", gs, (fx + (col - 1) * step, fy + (row - 1) * step + SM["seat_barred"]), th=BARRED_TH, slack=6.0) is not None
+
+    def seat_col(self, seat):
+        """The column of the mine page's grid that `seat` stands in: 1, the left one, to 5."""
+        return int(round((seat[0] - SM["seat_first"][0]) / SM["seat_step"])) + 1
+
+    def big_mine(self, gs, free=(), held=()):
+        """The open page is a big mine's: it has seats in the outer ring of its grid. A 大型 one
+        has fifteen (rows two to four, all five columns), a 超大 twenty-five; a 基础 (six) and a
+        中型 (nine) have theirs in the three middle columns. Told by what is seen, not by what
+        is missing: a seat that is known (`free`: where mine_seats has them tapped; `held`:
+        mine_holders) in an outer column or row is one (no 超大 page was seen from inside: a
+        place of it may be barred for all that is known). Without one (those seats may all be
+        our own army's, which neither list has): a crossed circle at an end of the second row
+        says a small mine; none at either end, and the circle seen in the first or the fifth
+        row, a 大型 one. A page that shows no circle anywhere tells nothing (the capture may
+        not be one the circle is read on): not taken for a big mine, so that every holder is
+        fought as before."""
+        ring = lambda s, dy=0.0: self.seat_col(s) in (1, 5) or self.seat_row(s, dy) in (1, 5)
+        if any(ring(s, SM["mine_free_dy"] + SM["mine_seat_dy"]) for s in free) or any(ring(s) for s in held):
+            return True
+        if self.barred(gs, 1, 2) or self.barred(gs, 5, 2):
+            return False
+        return any(self.barred(gs, col, row) for row in (1, 5) for col in range(1, 6))
+
+    def fought_for(self, gs, held, free=()):
+        """Of the seats of the open mine page that another holds (mine_holders), those a fleet
+        fights for. The user, 2027-01-02: "大矿抢的打是按3排以后": in a big mine (big_mine) only the
+        ones from the grid's third row on (FIGHT_ROW), row by row; the holders of its first two
+        rows are left alone. The rows are the page's own five, the barred ones counted (a 大型
+        mine's seats are its rows two to four: its third and fourth are fought for). No reason
+        was given, and "only" is my reading of 按: a holder up there is not the last choice, it
+        is none. In a mine of six or nine every holder is one, as before. `free`: the page's
+        free seats (mine_seats), for telling a big mine."""
+        return [s for s in held if self.seat_row(s) >= FIGHT_ROW] if held and self.big_mine(gs, free, held) else list(held)
 
     def mine_seats(self, gs):
         """Where the free seats of the open mine page are tapped: on the plus over each 可派舰队,
@@ -909,7 +960,7 @@ class StarMap(DailyTasks):
         by the red of the name under the seat (enemy_seats): its label names the army, 铸星
         297.76万, not 战力:. A fleet of our own shows what it mines a minute, a player of our own
         army a green name and 本军: neither is one. Where each is tapped, row by row, the grid's
-        first row last (back_rows: the seat that is fought for is chosen as a free one is)."""
+        first row last (back_rows). Which of them a fleet fights for: fought_for."""
         x1, y1, x2, y2 = SM["seat_grid"]
         dx, dy = SM["seat_held"]
         held = [(p.x + dx, p.y + dy) for p in self.all_at("ZZsSeatPower", gs, 0.85)]
@@ -1079,7 +1130,11 @@ class StarMap(DailyTasks):
             return False
         color, gs = self.look()
         kind, seats = self.mine_kind(gs), self.mine_seats(gs)
-        mine["held"] = self.mine_holders(gs, color)
+        held = self.mine_holders(gs, color)
+        mine["held"] = self.fought_for(gs, held, seats)
+        if not seats and len(mine["held"]) < len(held):
+            log(f"A big mine without a free seat: the {len(held) - len(mine['held'])} held of its first {FIGHT_ROW - 1} rows are not fought for "
+                f"(a seat is fought for from row {FIGHT_ROW} on), {len(mine['held'])} are left to try")
         if kind is None and not self.kind_kept:
             self.kind_kept = True           # (a resource without a picture: kept for one to be made of it)
             log("This mine's resource is not one that is known by its picture (see the kept picture zs_mine_kind)")
