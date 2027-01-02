@@ -308,6 +308,12 @@ DICE_OFF, DICE_PIXELS = 40, 12      # the dice count and the multiplier are as t
 SLOW_PICK = 25              # a pick that took this many seconds says so in the log, with its drags
 CARD_MISSES = 6             # ... and after so many fleets in a row whose cards took none of them the run ends
 CARD_TAPS = 3               # a fleet's card in 派遣舰队 is tapped again when the list stays as it was: this often in all
+GIFT_DIM = 0.3              # the bar's 商店 under a gift page is at most this bright, as a share of its picture: 0.22 under
+                            # a gift over the plain map, 0.09 under one over a cell's popup; a cell's popup alone leaves it
+                            # at 0.40, the plain map at 1.00 (the saved pages). Only a page as dark is searched for a gift
+GIFT_AGAIN = 3              # 探索 is tapped again after a gift that took its tap: this often in a dispatch at the most
+OVER_MAP = 4                # things over the map after a fleet's card was tapped (a thing for sale, a gift) that are closed
+                            # one after the other before the fleet is looked for
 ASK_TRIES = 3               # cells that are asked for their coordinates, one after the other, until one is read
 SURVEY_TRIES = 3            # rounds in which a zone's grid is tried to be measured before the run ends for it
 
@@ -623,6 +629,8 @@ class StarMap(DailyTasks):
     zone_read = 0.0             # ... when
     base_after = 0.0            # no turn at our army's base before this (time.monotonic(); base_turn)
     misfits = None              # the blocks that showed an exploration opened less than the run's kind says: {block: when first}
+    gifts = 0                   # gift pages that the game put over the map by itself and this run closed (take_gift)
+    covered_said = False        # that the page is not the plain map any more was said on this visit (say_covered)
     pattern = "5x5"             # --pattern, the kind of 开图 (PATTERNS): what an exploration opens ...
     reveal, step = PATTERNS[pattern]    # ... and how far apart the cells are that fleets are sent to
 
@@ -2610,19 +2618,31 @@ class StarMap(DailyTasks):
                     cells.append((abs(c - col) + abs(r - row), c, r))
         return [(c, r) for _, c, r in sorted(cells)]
 
-    def read_cell(self, c, r):
+    def read_cell(self, c, r, again=False):
         """The cell (c, r), believed at its spot, is tapped and its popup read: (x, y) of its
         place with the popup open when 探索 is on it and its coordinates are the ones meant
         (the view is borne out then); "moved" when the coordinates were another cell's (the
         view is put right by them, the popup closed); "blank" when no 探索 came; None when the
         line was not read (the popup closed). A cell so near the screen's left edge that its line is cut off
         there is taken on a view that another cell's coordinates bore out since the last drag,
-        when what is left of its line says its row and the end of its column."""
+        when what is left of its line says its row and the end of its column. A gift page of
+        the game's that answers the tap, or lies over what the tap brought, is closed with the
+        popup under it, and the cell is asked once more (`again`: it was; None then)."""
         want = (self.x0 + c, self.y0 + r)
         x, y = self.spot(c, r)
         self.click(x, y, 1.0, f"the cell {want}", force=True)
-        shown = lambda g: self.explore_shown(g, x, y) or self.near_popup(g, x, y) is not None
+        shown = lambda g: self.explore_shown(g, x, y) or self.near_popup(g, x, y) is not None or self.gift_over_map(g)
         color, gs = self.wait_plain(shown, 3.0)
+        if self.gift_over_map(gs):
+            # (jx, 2027-01-02 10:34, 彼岸03区: the tap on a block's middle cell was answered by 恭喜获得 幻想币×140. It
+            # counted as "no 探索": the cell was not asked again, the page stayed, and the visit ended with the fleet
+            # idle. Nothing says that the cell is no fog. Looked for before the popup: a popup's 探索 and its line are
+            # found through the dimming of a gift over it, and a tap that is meant to close the popup would only
+            # close the gift. The map is read once (plain_map closes the popup that was under the gift), and the
+            # cell asked once more: whoever asked, a pick or a view to be borne out, gets its answer)
+            if not self.take_gift() or self.plain_map() is None or again:
+                return None
+            return self.read_cell(c, r, again=True)
         # (where the popup's own cell is: by its 探索. The tap may have fallen off the cell's middle, by up to half a
         # cell after the view was put right by a cell's coordinates alone, and 探索 stands off its place by as much)
         at = (x, y) if self.explore_shown(gs, x, y) else self.near_popup(gs, x, y)
@@ -2900,20 +2920,32 @@ class StarMap(DailyTasks):
         True when the fleet is under way. A dry run closes the list instead. With no 星际指令
         left the game asks whether to buy five: they are bought (buy_actions), and the fleet is
         sent again from the cell's popup, which stays open under all that. A 探索 that was not
-        taken (the popup still shows it, no list came) is tapped once more (`again`); with the
-        list never seen and the fleet under way on the plain map the fleet counts as sent."""
+        taken (the popup still shows it, no list came) is tapped once more (`again`: how often it
+        was; after a gift page that took the tap up to GIFT_AGAIN times); with the list never
+        seen and the fleet under way on the plain map the fleet counts as sent. A gift page of
+        the game's in the way is closed (take_gift); one that does not go ends the dispatch,
+        not the run."""
         self.click(*self.explore_spot(x, y), 1.0, f"探索 ({what})", force=True)
         listed = lambda g: self.at_place("ZZsListTitle", g, SM["list_title"]) is not None
-        gs = self.wait_plain(listed, 5.0)[1]
-        if not listed(gs) and not again and not self.stop_requested:
-            # (a fresh look: a list that came late is no popup to tap again. 探索 once more only on the cell's own
-            # popup as the top thing of the page: under a prompt of the game's, or a thing for sale, its 探索 is
-            # found through the dimming, and the tap would fall into that)
-            gs = self.look()[1]
+        gs = self.wait_plain(lambda g: listed(g) or self.gift_over_map(g), 5.0)[1]
+        gift = False
+        if not listed(gs) and not self.stop_requested:
+            gs = self.look()[1]             # (a fresh look: a list that came late is no popup to tap again)
+            if self.gift_over_map(gs):
+                # (a gift of the game's took the tap, or came over what the tap brought: under it lies the cell's
+                # popup as it was, or the list. A run used to end here, on "派遣舰队 did not open". One that does not
+                # go is no sign of 星际指令 used up either: the fleet is left out for this visit, the run goes on)
+                if not self.take_gift():
+                    log(f"{what}: the gift page over the map does not go; fleet {fleet + 1} is not sent on this visit")
+                    return False
+                gift, gs = True, self.look()[1]
+        if not listed(gs) and (not again or (gift and again < GIFT_AGAIN)) and not self.stop_requested:
+            # (探索 once more only on the cell's own popup as the top thing of the page: under a prompt of the game's,
+            # or a thing for sale, its 探索 is found through the dimming, and the tap would fall into that)
             c = None if listed(gs) or self.offer(gs) or self.buy_ask(gs) or self.zs_gift(gs) else self.popup_cell(gs)
             if c is not None and abs(c[0] - x) < CELL / 2 and abs(c[1] - y) < CELL / 2:
                 log(f"{what}: 探索 was not taken (its popup is as it was); once more")
-                return self.send(x, y, fleet, what, bought, again=True)
+                return self.send(x, y, fleet, what, bought, again=again + 1)
         if not listed(gs):
             # (the game may answer 探索 itself when the actions are used up: what it shows is kept)
             log(f"{what}: 派遣舰队 did not open after 探索")
@@ -2927,6 +2959,8 @@ class StarMap(DailyTasks):
                 log(f"... the plain map is back and fleet {fleet + 1} is under way: taken as sent")
                 self.card_misses = 0
                 return True
+            if gift:
+                return False                # (a gift was in the way: not the game's answer to 探索, and no end of the run)
             self.blocked = "派遣舰队 did not open after 探索 (no actions left? see the kept picture zs_odd)"
             return False
         card_y = SM["card_energy"][1] + fleet * SM["card_dy"]
@@ -2940,7 +2974,7 @@ class StarMap(DailyTasks):
             return False
         gone = lambda g: self.on_zone(g) and fleet not in self.idle_fleets(g)
         waiting = lambda g: listed(g) and self.at_place("ZZsCardEnergy", g, (SM["card_energy"][0], card_y)) is not None
-        came = lambda g: gone(g) or self.offer(g) or self.buy_ask(g)
+        came = lambda g: gone(g) or self.offer(g) or self.buy_ask(g) or self.gift_over_map(g)
         for n in range(CARD_TAPS):
             # (a tap that the game did not take leaves the list as it was, the fleet's card with its 能量 line: tapped
             # again. jx, 2026-12-30 21:53: one such tap ended the whole run as "a dispatch did not go through".
@@ -2955,10 +2989,15 @@ class StarMap(DailyTasks):
                 gs = self.wait_plain(came, 4.0)[1]      # (the list changed: the tap was taken; what comes of it)
                 break
             log(f"{what}: the tap on fleet {fleet + 1}'s card was not taken" + ("; once more" if n + 1 < CARD_TAPS else ""))
-        if self.offer(gs):                  # (a thing for sale came up over the map: closed, then the fleet is looked for)
-            self.save_debug("zs_odd")       # (kept as it was before the tap)
-            self.close_offer(gs)
-            gs = self.wait_plain(gone, 4.0)[1]
+        for _ in range(OVER_MAP):
+            # (what the game puts over the map as the fleet leaves, a thing for sale, a gift, one over the other: each
+            # is closed, and what is under it looked at, before the fleet is looked for)
+            if self.offer(gs):
+                self.save_debug("zs_odd")   # (kept as it was before the tap)
+                self.close_offer(gs)
+            elif not (self.gift_over_map(gs) and self.take_gift()):
+                break
+            gs = self.wait_plain(came, 4.0)[1]
         if gone(gs):
             self.card_misses = 0
             return True
@@ -2982,6 +3021,11 @@ class StarMap(DailyTasks):
                 return self.send(x, y, fleet, what, bought=True)
             log(f"{what}: the cell's popup is not there any more after the purchase; the cell is picked once more")
             return "again"
+        if self.gift_over_map(gs):
+            # (a gift page that does not go: nothing that this script does not know, and the fleet may well be under
+            # way beneath it. No end of the run: the fleet is left out for this visit, and the next one sees)
+            log(f"{what}: the gift page over the map does not go after fleet {fleet + 1}'s card was tapped; whether it is under way is seen on the next visit")
+            return False
         log(f"{what}: fleet {fleet + 1} is not seen under way after its card was tapped")
         self.save_debug("zs_odd")
         if waiting(gs) and not self.stop_requested:
@@ -3027,11 +3071,40 @@ class StarMap(DailyTasks):
             c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
             if c is None or self.at_place("ZZsListTitle", gs, SM["list_title"]) is not None:
                 break
+            if self.gift_over_map(gs):
+                # (a gift that the game hands out by itself, over the map: take_gift. Before the cell's popup is
+                # looked for: one that lies under the gift is found through the dimming, and is closed after it)
+                if not self.take_gift():
+                    break
+                continue
             at = self.popup_cell(gs)
             if at is None:
                 break                       # (not a cell's popup: a thing of the game's that gets no tap from here)
             self.close_cell_popup(*at)
         return None
+
+    def gift_over_map(self, gs):
+        """A gift page lies over a page of 星际探险 whose bar is in sight under it (the map, a
+        cell's popup): 恭喜获得, or its 点击任意处继续 alone, with the bar's 商店 at its place, as
+        dark as a gift page leaves it (GIFT_DIM: the plain map and a cell's popup are not
+        searched for a gift, look after look). Not the one over 派遣舰队, which no way of this
+        script closes from under it."""
+        c = self.at_place("ZZsBarShop", gs, DT["zs_bar_shop"])
+        return (c is not None and self.brightness("ZZsBarShop", gs, c) <= GIFT_DIM and self.at_place("ZZsListTitle", gs, SM["list_title"]) is None
+                and self.zs_gift(gs))
+
+    def take_gift(self):
+        """A gift page that the game put over the map by itself is closed by a tap under its
+        hint (zs_close_gift), and its picture kept (zs_gift: what was given, and on what page);
+        True when it is gone. jx, 2027-01-02, 彼岸03区: four visits of the map in an hour ended
+        with fleets idle and none sent, and the script waited five minutes on the main page after
+        each. The one that left a picture shows 恭喜获得 幻想币×140 over the map: no page that
+        plain_map knew, so the map counted as gone. The purchases' and the handbook's gifts are
+        waited for and closed where they are asked for, before the map is read again."""
+        self.gifts += 1
+        log(f"恭喜获得 came up over the map by itself (a gift of the game's, {self.gifts} in this run): its picture is kept, and it is closed")
+        self.save_debug("zs_gift")
+        return self.zs_close_gift()
 
     # ------------------------------------------------------------------ the zone's grid
     def ask(self, skip=None):
@@ -3350,8 +3423,11 @@ class StarMap(DailyTasks):
                     sent += 1
                     if not idle:
                         break
-                if self.short or (self.low() and not few) or not self.on_zone(self.look()[1]):
+                if self.short or (self.low() and not few):
                     break                   # (the hunt asked for 星际指令 and none were bought: no block either)
+                if not self.on_zone(self.look()[1]):
+                    self.say_covered("a big ship was looked for")
+                    break
             key, (col, row) = self.plan_key(a, b), self.middle(a, b)
             began, drags = time.monotonic(), self.drags
             at = self.pick(col, row)
@@ -3385,6 +3461,7 @@ class StarMap(DailyTasks):
                 continue
             if at in (None, "unsure", "page"):
                 if not self.on_zone(self.look()[1]):
+                    self.say_covered(f"block {a + 1},{b + 1} was looked for")
                     break
                 if at is None and not self.stop_requested:
                     # (the block could not be brought into view, or no cell of it could be picked in all the tries.
@@ -3439,9 +3516,21 @@ class StarMap(DailyTasks):
                 self.skip_fleets.add(fleet) # (not asked again on this visit: the others are not held up by it)
         if doubts and not held:
             self.origin = None              # (the view that was kept could not be borne out: from the corner next time)
+            log(f"The view could not be borne out for any of the {doubts} block(s) looked for on this visit: the next one begins at the map's corner")
         if self.blocked:
             return "blocked"
         return "sent" if sent else "none"
+
+    def say_covered(self, when):
+        """Said once a visit, with the page kept (zs_odd): the page is not the zone's plain map
+        any more, and the visit ends with fleets that may be idle. A visit that ended so used to
+        say nothing: jx, 2027-01-02, three of them in an hour, each followed by five minutes on
+        the main page, and nothing to tell what had been on the page."""
+        if self.covered_said or self.stop_requested:
+            return
+        self.covered_said = True
+        log(f"The page is not the zone's plain map any more ({when}): this visit ends here, its picture is kept (zs_odd)")
+        self.save_debug("zs_odd")
 
     def unknown_page(self, gs):
         """Something of the game's that this script does not know lies over the map: not the
@@ -3593,7 +3682,7 @@ class StarMap(DailyTasks):
                     continue
                 stay, empty = time.monotonic() + MAP_STAY, False
                 self.skip_fleets = set()
-                self.short = False
+                self.short = self.covered_said = False
                 self.count_coins()          # (幻想币, once a visit: with few of them the fleets only sit in mines)
                 while True:
                     came = self.round()
@@ -3608,6 +3697,8 @@ class StarMap(DailyTasks):
                     why = self.wait_fleet(stay)
                     if why != "idle":       # ("time": the dice are looked at again; a stop; the map page is gone)
                         empty = why == "gone"
+                        if empty:
+                            self.say_covered("the fleets were waited for")
                         break
                 if came == "blocked" and self.unknown_page(self.look()[1]):
                     # (something of the game's that this script does not know lies on the map: it gets no

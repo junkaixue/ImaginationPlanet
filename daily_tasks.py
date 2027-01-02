@@ -571,9 +571,10 @@ KEPT_SHOTS = 4              # pictures of each kind in KEPT that are kept withou
 KEPT = ("no_reward", "gift_prompt", "gift_odd", "box_odd", "gacha_odd", "not_home", "tab", "adventure", "ch_odd",
         "mine_odd", "zone_jump", "zone_odd", "medal_odd", "shop_odd", "star_odd", "wf_odd", "circle_odd",
         "realm_odd", "fac_odd", "cat_odd", "tree_odd", "visit_odd", "friend_odd", "chat_odd", "fuel_odd", "stone_odd", "zs_odd",
-        "zs_mine_kind", "zs_mine_full", "zs_not_mine")  # (a mine's page whose resource has no picture yet, one without a free
+        "zs_mine_kind", "zs_mine_full", "zs_not_mine",  # (a mine's page whose resource has no picture yet, one without a free
                                             # seat, and the popup of a thing with the mines' mark that is no mine:
                                             # star_map.open_mine)
+        "zs_gift")                          # (a gift page that came up over the map by itself: star_map.take_gift)
 DEBUG_DIR = None            # --debug-shots: the page at every step, to pics/<platform>/zone/debug/
 
 

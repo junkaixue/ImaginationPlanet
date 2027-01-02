@@ -1030,6 +1030,16 @@ debugging on in the phone's 开发者选项.
   run does not end while a 船坞工坊 is known (`workshops`): "nothing is left to send" is said once, and all idle fleets are offered to
   it; a 船坞工坊 is not forgotten after `MINE_KEEP` unseen, only when its mark is not where it stood. Nothing sets the kind "workshop" yet: no 船坞工坊 was
   seen, so the rule waits for its mark and page; a swords thing that is no mine is kept as `zs_not_mine` for that. Offline only so far: the pages are those of the fight by hand of 12-31.
+  A gift page that the game puts over the map by itself (jx, 2027-01-02 10:34, 彼岸03区: 恭喜获得 幻想币×140 at a cell's tap; what gives it
+  is not known) was no page `plain_map` knew: the map counted as gone, the visit ended with fleets idle, and `POLL` (5 min) passed on the
+  main page; four visits in that hour ended so, three without a word in the log. Now `gift_over_map` (a gift page with the bar's 商店 at
+  its place, as dark as a gift leaves it, and no 派遣舰队) is closed by `take_gift` wherever the map is read (`plain_map`), a cell
+  asked (`read_cell`: looked for before the popup is read, whose 探索 and line are found through the dimming; the same cell is asked
+  once more at once) or a fleet sent (`send`: after 探索, which is tapped again, and after the card, where a gift and a thing for sale
+  are closed one after the other), its picture kept as `zs_gift`; one that does not go ends that dispatch, not the run. A visit that
+  ends because the page is not the plain map says so (`say_covered`, picture `zs_odd`). When 开图 looks slow, count the gaps of five
+  minutes in its log and read the line before each. A page's dimming tells what lies over the map: the bar's 商店 is 1.00 of its
+  picture on the plain map, 0.40 under a cell's popup, 0.22 under a gift, a bag or a thing for sale, 0.09 under two layers.
   The ice blocks with a frozen ship are 中型星骸 since then (回收进度 3/28, 前往 opens 派遣舰队 at once, "回收中型星骸"; 2 points a
   recovery by the rules): not touched by the script, by the user's word ("不要，打黄船4分，开这个2分，没有意义，开图是为了看到东西不是
   为了积分": the points are the yellow ships', 4 each; fog is opened to see what stands on the map, not for its point). A fleet that cannot be sent (no 能量 line on its card) goes to

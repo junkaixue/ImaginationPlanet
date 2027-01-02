@@ -2428,6 +2428,92 @@ if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + "
     m.origin = sm.ORIGIN_TL
     check("a 探索 that was not taken, its popup as it was: tapped once more, then the list and the fleet's card", (m.send(x, y, 0, "a cell"), m.blocked, len(m.taps)), (True, None, 3))
 
+# ---- 开图: a gift page that the game puts over the map by itself (jx 2027-01-02, 彼岸03区: 恭喜获得 幻想币×140 at a cell's tap; the page was
+# none that the map's reading knew, the visit ended with the fleet idle, and five minutes passed on the main page; four such visits in an hour)
+GIFT_PAGES = ("gift_over_map", "buy_gift", "handbook_gift", "shop_reward", "corner_tl", "coord_7048_8537", "dispatch_far", "map_tl_sent", "map_tl_sent2", "map_battle",
+              "offer_explore", "popup_mid", "galaxy")
+if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in GIFT_PAGES):
+    def gifted(pages, **more):
+        f = MapFilm(pages, **more)
+        f.kept = []
+        f.save_debug = f.kept.append
+        return f
+    g = gifted([STAR("gift_over_map")])
+    check("a gift page over the map is known (恭喜获得 with the map's bar under it), as is the one a purchase of 星际指令 brings; not the handbook's and the "
+          "shop's gifts, whose pages cover the bar, nor a page without a gift",
+          [g.gift_over_map(s.show(STAR(p))) for p in ("gift_over_map", "buy_gift", "handbook_gift", "shop_reward", "map_battle", "popup_mid", "offer_explore",
+                                                      "dispatch_far", "galaxy")],
+          [True, True] + [False] * 7)
+    m = gifted([STAR("gift_over_map")], on_tap=[STAR("map_battle")])
+    seen = m.plain_map()
+    stay = gifted([STAR("gift_over_map")])
+    check("the map is read with such a page over it: it is closed by one tap under its hint, its picture kept, and the map is there; one that does not go "
+          "leaves the page as not the map, after four taps",
+          (seen is not None, close([(x, y) for x, y, _ in m.taps], [(250, 574)]), m.kept, m.gifts, stay.plain_map(), len(stay.taps), stay.kept, stay.gifts),
+          (True, True, ["zs_gift"], 1, None, 4, ["zs_gift"], 1))
+    w = gifted([STAR("gift_over_map")], on_tap=[STAR("map_battle")])
+    check("... while the fleets are waited for it is closed as well, and the wait goes on: the map is not gone", (w.wait_fleet(time.monotonic() + 600), len(w.taps), w.gifts),
+          ("idle", 1, 1))
+    c = gifted([STAR("corner_tl")], on_tap=[STAR("gift_over_map")], then=[[STAR("corner_tl")], [STAR("coord_7048_8537")]])
+    c.origin = sm.ORIGIN_TL
+    first = c.read_cell(2, 2)
+    twice = gifted([STAR("corner_tl")], on_tap=[STAR("gift_over_map")], then=[[STAR("corner_tl")], [STAR("gift_over_map")], [STAR("corner_tl")]])
+    twice.origin = sm.ORIGIN_TL
+    check("a cell whose tap a gift answers is not one that gave no 探索 (another cell of the block would be taken in its place): the gift is closed, and the "
+          "cell asked once more, at once; a second gift in a row leaves the cell not read, for whoever asked to ask again",
+          (isinstance(first, tuple) and [round(v) for v in first], len(c.taps), c.kept, c.verified, twice.read_cell(2, 2), len(twice.taps), twice.kept),
+          ([155, 193], 3, ["zs_gift"], True, None, 4, ["zs_gift", "zs_gift"]))
+    # (a popup's 探索 and its line are found through the dimming of a gift page: the gift is looked for before the popup is read)
+    over = gifted([STAR("corner_tl")], on_tap=[STAR("buy_gift")], then=[[STAR("coord_7048_8537")], [STAR("corner_tl")], [STAR("coord_7048_8537")]])
+    over.origin = sm.ORIGIN_TL
+    got = over.read_cell(2, 2)
+    b = gifted([STAR("corner_tl")], on_tap=[STAR("gift_over_map")], then=[[STAR("corner_tl")], [STAR("coord_7048_8537")], [STAR("corner_tl")]])
+    b.origin = sm.ORIGIN_TL
+    b.fog_in_sight = lambda color, line=False, skip=None, anywhere=False: (2, 2)
+    check("... a gift that lies over the cell's popup is closed before the popup is read, then the popup under it, and the cell is asked anew; a view that is to "
+          "be borne out by a cell is, when a gift answers that cell's tap",
+          (isinstance(got, tuple) and [round(v) for v in got], [w.split(" (")[0] for _, _, w in over.taps], over.kept, b.bear_out(b.shot()[0]), b.verified, b.kept),
+          ([155, 193], ["the cell", "点击任意处继续", "the map", "the cell"], ["zs_gift"], True, True, ["zs_gift"]))
+    check("a page is searched for a gift only when the map's bar is as dark as a gift page leaves it: not the plain map, not a cell's popup",
+          [round(g.brightness("ZZsBarShop", s.show(STAR(p)), g.at_place("ZZsBarShop", s.gray, dt.DT["zs_bar_shop"])), 2) <= sm.GIFT_DIM
+           for p in ("gift_over_map", "buy_gift", "map_battle", "corner_tl", "popup_mid", "coord_7048_8537", "fog_popup")],
+          [True, True, False, False, False, False, False])
+    d = gifted([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("gift_over_map")], [STAR("map_tl_sent")]])
+    d.origin = sm.ORIGIN_TL
+    x, y = d.spot(2, 2)
+    went = d.send(x, y, 0, "a cell")
+    e = gifted([STAR("coord_7048_8537")], on_tap=[STAR("gift_over_map")], then=[[STAR("coord_7048_8537")], [STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    e.origin = sm.ORIGIN_TL
+    check("a dispatch with such a page in its way does not end the run: after the tap on the fleet's card it is closed and the fleet is seen under way; where "
+          "it took the tap on 探索 it is closed, and 探索 is tapped once more on the cell's popup under it",
+          (went, d.blocked, [w.split(" (")[0] for _, _, w in d.taps], e.send(x, y, 0, "a cell"), e.blocked, [w.split(" (")[0] for _, _, w in e.taps]),
+          (True, None, ["探索", "fleet 1", "点击任意处继续"], True, None, ["探索", "点击任意处继续", "探索", "fleet 1"]))
+    stuck = gifted([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("gift_over_map")]])
+    stuck.origin = sm.ORIGIN_TL
+    held = gifted([STAR("coord_7048_8537")], on_tap=[STAR("gift_over_map")])
+    held.origin = sm.ORIGIN_TL
+    two = gifted([STAR("coord_7048_8537")], on_tap=[STAR("gift_over_map")],
+                 then=[[STAR("coord_7048_8537")], [STAR("gift_over_map")], [STAR("coord_7048_8537")], [STAR("dispatch_far")], [STAR("map_tl_sent")]])
+    two.origin = sm.ORIGIN_TL
+    both = gifted([STAR("coord_7048_8537")], on_tap=[STAR("dispatch_far")], then=[[STAR("gift_over_map")], [STAR("offer_explore")], [STAR("map_tl_sent")]])
+    both.origin = sm.ORIGIN_TL
+    check("... a gift page that does not go ends the dispatch, not the run (after the card, and after 探索); a second gift on the 探索 that is tapped again "
+          "is closed as the first; a thing for sale under the gift is closed after it, and the fleet is seen under way",
+          (stuck.send(x, y, 0, "a cell"), stuck.blocked, held.send(x, y, 0, "a cell"), held.blocked, two.send(x, y, 0, "a cell"),
+           [w.split(" (")[0] for _, _, w in two.taps], both.send(x, y, 0, "a cell"), both.blocked, both.kept, close([(a, b) for a, b, _ in both.taps][-1:], [(248, 581)])),
+          (False, None, False, None, True, ["探索", "点击任意处继续", "探索", "点击任意处继续", "探索", "fleet 1"], True, None, ["zs_gift", "zs_odd"], True))
+    r = gifted([STAR("map_tl_sent2")])
+    r.origin, r.verified = sm.ORIGIN_TL, True
+    r.plan = {"sent": {}, "open": {K5(a, b): time.time() for a in range(12) for b in range(12) if (a, b) != (6, 10)}}
+    def covered(col, row):                  # (a page that no way of the map's closes came up while the block was looked for)
+        r.pages = [STAR("galaxy")]
+        return "page"
+    r.pick = covered
+    came = r.round()
+    r.say_covered("said a second time")
+    check("a visit that ends because the page is not the plain map any more says so, once a visit, and keeps the page (it used to end without a word)",
+          (came, r.round_idle > 0, r.kept, r.covered_said), ("none", True, ["zs_odd"], True))
+
 # ---- 开图: the zone's big yellow ship is fought by the strongest fleet, and a fleet low on energy is repaired (jx 12-31, 彼岸06区)
 HUNT_PAGES = ("ships_map", "fleet_79", "ship_popup", "ship_page", "ship_list", "ship_forecast", "fleets_79", "fleets_idle", "repair_ask", "repairing", "map_repairing")
 if "MapFilm" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in HUNT_PAGES + ("base_in_map", "base_popup", "base_centred", "map_battle")):
