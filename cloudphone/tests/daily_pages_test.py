@@ -1094,6 +1094,68 @@ if all(os.path.exists(os.path.join(PAGES, STAR(n) + ".png")) for n in BASE_PAGES
     f = Visit([MAIN], on_tap=[STAR("base_in_map")])
     f.state = dict(today(), done={"starbase": True})
     check("... a fleet inside without that note is the user's: on such a day nothing is tapped on the map", (f.step_starbase(), flat(f)), (True, [(460, 715)]))
+    # (the fleet is sent long before the routine's last step: jx, 2027-01-02, forty minutes from a zone and a step that waited twenty)
+    f = Visit([MAIN], on_tap=[STAR("base_returning")], then=way + [[STAR("base_page")], [STAR("base_list")], [STAR("base_returning")]])
+    f.state = today()
+    got, taps = f.step_basego(), flat(f)
+    check("the day's fleet is sent to our army's base ahead of the routine's last step: the way to the base, 派遣舰队, the last idle fleet's card, and "
+          "the fleet is noted; nothing is waited for",
+          (got, close(taps, [(460, 715)] + WAY + [(249, 847), (230, 746)]), "base_sent" in f.state, f.naps), (True, True, True, 0))
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
+    f.state = dict(today(), done={"starbase": True})
+    done_ = (f.step_basego(), flat(f))
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
+    f.state = noted()
+    on_way = (f.step_basego(), flat(f))
+    f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=way + [[STAR("base_inside")]])
+    f.state = today()
+    got, taps = f.step_basego(), flat(f)
+    check("... not on a day whose 报到 is made (nothing is tapped at all), not with a fleet of this script's on its way (the map is looked at), not with "
+          "a fleet of ours in the base, which its page says (返航 at its foot; 据点中 in the bar may be another base's): no fleet is sent, the matter is settled",
+          (done_, on_way, got, close(taps, [(460, 715)] + WAY), "base_sent" in f.state), ((True, []), (True, [(460, 715)]), True, True, False))
+    f = Visit([MAIN], on_tap=[STAR("base_centred")], then=way + [[STAR("base_page")]])        # (a map page on which no fleet shows 空闲中)
+    f.state = today()
+    got, taps = f.step_basego(), flat(f)
+    check("... with no fleet idle the base's page is asked all the same (a fleet of ours may be inside); it says 派遣舰队: nothing is tapped there, and "
+          "the routine is told to try again later",
+          (got, f.zs_fleets("ZZsIdle", s.show(STAR("base_centred"))), (249, 847) in taps, "base_sent" in f.state), (False, [], False, False))
+    def routine(steps, settled=True, again=None):
+        f = Film([MAIN])
+        f.steps, f.any_game, f.start_dice, f.dry_run = steps, True, False, False
+        f.fights = f.wins = f.paid_refreshes = 0
+        f.state, f.made = today(), []
+        f.one_step = lambda name: f.made.append(name) or (settled if name == "basego" else True)
+        kept = dt.BASE_AHEAD_AGAIN
+        try:
+            if again is not None:
+                dt.BASE_AHEAD_AGAIN = again
+            f.steps_run()
+        finally:
+            dt.BASE_AHEAD_AGAIN = kept
+        return f.made
+    check("... the routine makes it after its third step, the last of those whose order is the user's, when the visit is among its steps; a run "
+          "without the visit, or of the visit alone, sends nothing ahead",
+          (routine(("star", "box", "gacha", "tv", "starbase")), routine(("star", "box", "gacha", "tv")), routine(("starbase",))),
+          (["star", "box", "gacha", "basego", "tv", "starbase"], ["star", "box", "gacha", "tv"], ["starbase"]))
+    check("... what could not be sent then (no fleet idle: a slot has just stopped the script that sent them) is tried again after a later step, "
+          "not sooner than its time, and not after the last step",
+          (routine(("star", "box", "gacha", "tv", "sign", "starbase"), settled=False, again=0),
+           routine(("star", "box", "gacha", "tv", "sign", "starbase"), settled=False, again=3600)),
+          (["star", "box", "gacha", "basego", "tv", "basego", "sign", "basego", "starbase"], ["star", "box", "gacha", "basego", "tv", "sign", "starbase"]))
+    flight, dt.BASE_FLIGHT = dt.BASE_FLIGHT, 50 * 60
+    waits = []
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
+    f.state = dict(today(), base_sent=[time.time() - 1500, 4])      # (sent ahead, 25 minutes ago)
+    f.zs_wait_fleet = lambda key, seconds, fleet=None: waits.append((key, round(seconds / 60), fleet)) or False
+    f.step_starbase()
+    f = Visit([MAIN], on_tap=[STAR("base_returning")])
+    f.state = dict(today(), base_sent=[time.time() - 3300, 4])      # (55 minutes ago: its time is up)
+    f.zs_wait_fleet = lambda key, seconds, fleet=None: waits.append((key, round(seconds / 60), fleet)) or False
+    f.step_starbase()
+    dt.BASE_FLIGHT = flight
+    check("... the last step waits out the flight of a fleet that was sent ahead: until fifty minutes after it went, whenever the step comes (not "
+          "twenty from then on, half a zone's flight); one that is longer on its way gets a look and no wait",
+          waits, [("ZZsInBase", 25, 4), ("ZZsInBase", 0, 4)])
     inside = way + [[STAR("base_inside")], [STAR("post")], [STAR("post_gift")], [STAR("post_done")], [STAR("base_inside")], [STAR("base_return_ask")],
                     [STAR("base_returning")]]
     f = Visit([MAIN], on_tap=[STAR("base_in_map")], then=inside)

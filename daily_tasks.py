@@ -500,10 +500,16 @@ BASE_VIEW_SLACK = 14.0      # px 查看 of the base's popup may lie from its pla
                             # 前往据点 brings to the map's middle to a few px)
 BASE_SETTLE = 1.5           # seconds the map is given to come to rest with the base in its middle
 BASE_IDLE_WAIT = 15 * 60    # seconds the step waits on the map page for a fleet to come home when none is idle
-BASE_FLIGHT = 20 * 60       # seconds a fleet sent to the base is given to get in (jx, from its base in the same zone:
-                            # 预计3分钟后到达 to 4; from another zone it is further). One that takes longer stays in
-                            # the base, 据点中, until the next run, which goes on from there
+BASE_FLIGHT = 50 * 60       # seconds after it was sent that a fleet is waited for to get into the base: three to four
+                            # minutes from a base of ours in the battlefield (预计3分钟后到达), forty from a zone
+                            # (跨区域前往中). Twenty until 2027-01-02, half a zone's flight: the fleet then stayed in the
+                            # base for a later run to go on from, and on a day without 开图 there was none
 BASE_POLL = 10              # seconds between two looks at the fleets while the step waits for one
+BASE_AHEAD = "gacha"        # the routine sends the day's fleet to the base after this step, long before its last one makes
+                            # the visit (step_basego): from a zone the flight takes forty minutes, which the routine's
+                            # other steps use up for the most part. After the three steps whose order is the user's
+BASE_AHEAD_AGAIN = 5 * 60   # ... with no fleet idle then (a timed slot has just stopped the script that sent them) it is
+                            # tried again after a later step, no sooner than this
 BASE_NOTE_AGE = 2 * 86400   # seconds the note of a fleet sent into the base is kept (it is gone with the fleet's 返航)
 ZOOM_HALF = (28.0, 10.0)    # half the box, around the middle of the zoom's 50%, whose colour says whether it is the chosen one
 ZOOM_CHOSEN = 40.0          # ... its red is this much over its green then (the purple of the chosen one: 86; the others: 0)
@@ -5221,6 +5227,42 @@ class DailyTasks(ArenaFight):
             self.base_note(None)
         return bool(made and back)
 
+    def step_basego(self):
+        """(no step of the list: the routine makes it after BASE_AHEAD, ahead of its last step,
+        starbase) The day's fleet is sent to our army's base early, and the routine goes on:
+        its last step finds the fleet inside, or waits out the rest of its way. From a zone
+        the flight takes forty minutes: jx, 2027-01-02 00:33, the fleet the last step sent
+        was not inside after the twenty that step waited then, and the
+        day's 报到 and trade were made only because 开图 ran afterwards and went in
+        (StarMap.base_turn); on a day without 开图 nobody would have. Nothing is sent on a day
+        whose 报到 is made, with a noted fleet on its way, or with a fleet of ours in the base
+        (its page says so, 返航 at its foot: 据点中 in the bar on top may be another base's).
+        True when the matter is settled, a fleet sent or none to send; False when it is to be
+        tried again after a later step: no fleet is idle now, the map or the base's page did
+        not open, the fleet did not go."""
+        if self.base_done():
+            return True
+        if not self.home():
+            log("Not on the game's main page (星际玩法 and 星球活动 are not both seen)")
+            return False
+        opened = lambda gs: self.zs_map(gs) or self.zs_offer(gs) is not None
+        if not (self.tap_to(DT["zs_icon"], "星际探险", opened, frm=self.on_main, wait=PAGE_WAIT) and self.zs_plain_map()):
+            log("The map page of 星际探险 did not open")
+            self.save_debug("zs_odd")
+            return False
+        gs = self.look()[1]
+        note = self.base_noted()
+        if note and time.time() - note[0] < BASE_WAY:
+            log(f"Fleet {int(note[1]) + 1} is on its way to our army's base since {int(time.time() - note[0]) // 60} min: no second one is sent")
+            return True
+        came = self.zs_base_send(send=bool(self.zs_fleets("ZZsIdle", gs)))
+        if came == "empty":
+            log("No fleet is idle now: one is sent to our army's base after a later step, or by the routine's last")
+            return False
+        if came == "inside":
+            log("Our army's base: a fleet is inside (its page says so); the visit is the routine's last step")
+        return came in ("sent", "inside") or (self.dry_run and came is None)
+
     def step_starbase(self):
         """星际探险 -> our army's base (据点) -> 指挥所 -> 报到, once a day (the user, 2026-12-31:
         "每天要做一次派一个船去基地，中间基地可以领币", "本军的", "要进去中间的建筑点进去"; jx: 幻想币
@@ -5232,7 +5274,9 @@ class DailyTasks(ArenaFight):
         fleet under way the step waits for one, BASE_IDLE_WAIT at most (a timed slot has
         stopped the script that sent them: they come home). The fleet is waited for BASE_FLIGHT
         at most; one that takes longer is met inside by a later run, or by 开图, which makes
-        the same visit between its dispatches without waiting (StarMap.base_turn).
+        the same visit between its dispatches without waiting (StarMap.base_turn). In the
+        whole routine the fleet is sent long before this step (step_basego, after BASE_AHEAD):
+        this step then finds it on its way, noted, or inside.
 
         The fleet this script sent in is noted in the day's state ("base_sent": when, which)
         until it is sent home. While that fleet is on its way (BASE_WAY at most) no second one
@@ -5265,7 +5309,8 @@ class DailyTasks(ArenaFight):
         if on_way:
             # (a fleet this script sent is still on its way: it is waited for, and no second one is sent)
             log(f"Fleet {int(note[1]) + 1} was sent to our army's base {int(time.time() - note[0]) // 60} min ago: waited for")
-            ours = self.zs_wait_fleet("ZZsInBase", min(BASE_FLIGHT, BASE_WAY - (time.time() - note[0])), fleet=int(note[1]))
+            # (until BASE_FLIGHT after it was sent: the routine sent it long before this step)
+            ours = self.zs_wait_fleet("ZZsInBase", max(0.0, min(BASE_FLIGHT, BASE_WAY) - (time.time() - note[0])), fleet=int(note[1]))
             inside = self.zs_fleets("ZZsInBase", self.look()[1])
             if not inside:
                 log("... it is not seen inside the base in this run's time: a later run goes on from there")
@@ -5336,20 +5381,41 @@ class DailyTasks(ArenaFight):
                 log("每日任务 NOT RUN: 重启游戏 first (日常 -> 重启游戏, or a timed slot with it ahead of this one), "
                     "then this again. Nothing was tapped")
                 return 1
-        results = {}
+        results, ahead = {}, None           # (ahead: when the fleet for our army's base is next tried to be sent; None: not, or settled)
+
+        def back():
+            """The main page again after a step; False when the way there failed: the next step could not start."""
+            if not self.inside:
+                return True
+            try:
+                return bool(self.go_home())     # (False: a page nothing here knows)
+            except (PlayedElsewhere, AdbLost) as e:
+                log(f"The way back to the main page was cut off ({e})")
+                return False
+
         for name in self.steps:
             if self.stop_requested:
                 break
             log(f"--- {name}")
             results[name] = self.one_step(name)
             self.save_debug(f"after_{name}")
-            if self.inside:
-                try:
-                    if not self.go_home():
-                        break               # (a page nothing here knows: the next step could not start)
-                except (PlayedElsewhere, AdbLost) as e:
-                    log(f"The way back to the main page was cut off ({e})")
-                    break
+            if not back():
+                break
+            if name == BASE_AHEAD:
+                ahead = 0.0
+            if ahead is not None and "starbase" in self.steps[self.steps.index(name) + 1:] and time.monotonic() >= ahead and not self.stop_requested:
+                # (no step of its own, and no line in the run's summary: what it does not send the last step sends.
+                # Until it is settled, a fleet sent or nothing to send, it is tried again after a later step. A way
+                # home that fails after it is the next step's to make again, whose own start goes to the main page)
+                log("--- (a fleet for our army's base, ahead of the routine's last step)")
+                ahead = None if self.one_step("basego") else time.monotonic() + BASE_AHEAD_AGAIN
+                back()
+        note = self.base_noted() if "starbase" in self.steps and not self.dry_run else None
+        if note and not results.get("starbase"):
+            # (sent ahead, and the run did not get to its last step, or that step did not see the fleet in: said, since
+            # the fleet stays in the base meanwhile)
+            log(f"Fleet {int(note[1]) + 1} was sent to our army's base and the visit is not made in this run: 开图, or this routine's "
+                f"next run, goes on from there; the fleet is in the base, or on its way, until then")
         if self.start_dice and not self.dry_run and not self.stop_requested and results and all(results.values()):
             # 星域收骰子 (the list's entry: produce, then the dice): what was collected is thrown, so the
             # dice run is started as one that this run had ended. Not after a step that was not done

@@ -480,7 +480,11 @@ debugging on in the phone's 开发者选项.
   twenty-six steps, each from the main page and back (`--only star,box,gacha,tv,sign,gift,rank,
   challenge,mine,zone,arena,medal,shop,welfare,circle,factory,cat,tree,visit,produce,friend,
   chat,fuel,stone,starshop,starbase`; the last one, 据点报到 (`step_starbase`), sends an idle fleet into our
-  army's base, makes the day's 报到 in its 指挥所 and sends the fleet home, see below; 星际商店 before it buys out the first two rows of the new 星际探险's
+  army's base, makes the day's 报到 in its 指挥所 and sends the fleet home, see below; in the whole routine the fleet is sent
+  long before, after `BASE_AHEAD` (gacha, the last of the three steps whose order is the user's; `step_basego`, no step of the
+  list and no line of the summary; tried again after a later step, `BASE_AHEAD_AGAIN` apart, while no fleet is idle): forty
+  minutes from a zone, a last step that waited twenty, and on 2027-01-02 the day's 报到 and trade were made only because 开图 ran
+  afterwards. The last step now waits until `BASE_FLIGHT`, fifty minutes, after the fleet went, whenever the step comes; 星际商店 before it buys out the first two rows of the new 星际探险's
   shop (2260 diamonds a day; six tiles at fixed places, 最大 seen grey before 购买); 猫神符石 before it taps every button at its fixed place and uses the
   capture only to tell the page and the tap's effect (`at_place`, `tap_to`: the user's rule of
   2026-12-29 for buttons that never move, to be followed in new code and where old code is
@@ -1086,7 +1090,7 @@ debugging on in the phone's 开发者选项.
   is on our army's page only while the map shows the battlefield (from 06's map the page has no such
   button: `zs_battlefield` opens the battlefield by the galaxy's page first), and a fleet is forty
   minutes on its way (跨区域前往中 in the bar; 3 minutes from a base in the battlefield). The routine's
-  step waits 20 minutes at the most; 开图 makes the same visit between its dispatches without waiting
+  step waits until 50 minutes after the fleet went (20 from its own start until 2027-01-02); 开图 makes the same visit between its dispatches without waiting
   (`StarMap.base_turn`: sends a fleet on a day whose 报到 is still to make, and when a fleet it noted
   shows 据点中, goes in, reports and sends it home; the note is `base_sent` in daily_tasks.json). A fleet
   on its way between two zones is drawn on the galaxy's page, on the islands it leaves and comes to: a
