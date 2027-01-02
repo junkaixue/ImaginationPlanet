@@ -143,9 +143,8 @@ left, 每开采10170点可获得 a box x1, 基础开采效率 2000点/分钟; se
 says on top 今日剩余主动袭击领主舰队次数 24/25: fights for a seat are 25 a day. A 基础 mine of the battlefield at 23:36: its six seats
 held by players of 铸星 (236万 to 354万), names in red.
 
-Not found yet: where a 船坞工坊 is and what it takes (nor on 2027-01-01, with the battlefield walked again and the open
-third of 彼岸04区; none stands on the open battlefield: the
-whole map was walked on 12-31); 骰子 mines; what 大型 and 稀有 散落物资 look like; the pink
+A 船坞工坊 was not found until 2027-01-02 (none on 12-31 with the whole battlefield walked, nor on 2027-01-01): see the
+sections of that day below for its looks, its popup and what the records say of one. Not found yet: 骰子 mines; what 大型 and 稀有 散落物资 look like; the pink
 group's rewards. 星港情报站's 委托 are exchanges with the armies (seen 12-31 on the user's own
 taps: 1级星核 x71 for 星际探测能量 x105 and 星港合金 x53, 15 hours by a 运输船, two at a time;
 1级星核 x178 for 赤曜储匣 x4; 1级星核 x122 for 中级星环 x1).
@@ -281,11 +280,63 @@ place where fleets 1 and 2 were 建设中 is in 彼岸06区 (not seen yet).
 
 The battlefield's map (two views of twelve, before the walk was cut off by the user's own use of
 the phone): chests, ships of the three colours, mines with 4/6 and 2/6, 逐光's base, and a thing
-not seen before, a blue crane holding a rock on two cells by two. Not tapped.
+not seen before, a blue crane holding a rock on two cells by two. Not tapped (the same picture was a
+船坞石材工坊 on another map that evening: see the next section).
 
 The user, the same day: coins can be bought for diamonds in shops on the map, "主要是1格的那种
 黑市商店" (two kinds of small shop; the one-cell one is the 黑市商店). None was found on these
 views; its prices and limits are the biggest unknown of `cloudphone/STAR_STRATEGY.md`.
+
+## Where 幻想币 come from, and what the records and the boards say (jx, 2027-01-02 17:38-17:43 Beijing)
+
+Read by hand (taps and looks; nothing bought, no 前往), on the map the user had left open:
+"彼岸星河-群星港湾", 探索度 1.22%, a hint over it, "下一步: 指令不足, 00:19:24 后恢复", and 0/33
+星际指令. Its side buttons are folded into 更多 (通缉榜, 任务榜, 宇宙神器, 探索手册, 星际背包). On it a
+船坞石材工坊 (x21 y27, 存在时间 03:47:07 at 17:43, 资源等级 21级; the blue crane holding a rock, as the
+battlefield's second view showed one at 16:46, which was not tapped) and a 中立 ship.
+
+星际指令 grow back one in about 43 minutes: the countdowns read at 16:37 to 16:48 point to 17:15,
+the ones at 17:38 to 17:58.
+
+星际商店 (the bar's 商店), four rows, no more below. 免费幻想币 x100 (1 a day), 幻想币 x50 for 180
+diamonds (3), 幻想币 x100 for 360 (2); 小型 / 中型 / 大型舰队加速器 for 10 / 30 / 120 diamonds (10,
+10, 5); 星港合金 x50 for 100 diamonds (5), 低级远征储匣 for 100 (10), 初级远征储匣 for 360 (10);
+and for 点券 (the purple ticket; jx had 12909): 量子型舰队加速器 x1 for 200 (10), 高级远征储匣 x1
+for 200 (10), 幻想币 x200 for 200 (15 a day).
+
+探索手册 (the saved pages of 12-30 and 12-31). 手册任务, 日常: 今日成功采集散落物资次数 12, 今日战胜
+任意地图中掠星队 1, 今日消耗幻想币 100, 今日完成任务榜任务 1, 今日基地星港情报站中交换货物 1, each
+幻想币 x25 and five of an energy item (more rows below were not seen). 补给礼包: 纪元卡 (幻想币 x980
+and 量子 x10 at once, 飞行速度 +5%, 每日可领 幻想币 x160, 中型 x15, 大型 x10; 已领取 and 剩余有效期
+102 天 on jx that day); for 点券, three a day each: 远征补给包 (幻想币 x200, 星港合金 x300) 100,
+远征储匣礼包 120, 远征基地升级礼包 (four device materials, 50 each) 120.
+
+启明探索礼 (the gift at the map page's right): packs for 点券 that a milestone opens, each 限购一次
+with a clock: 加速25万礼包 (大型 x16, 小型 x32, 中型 x16) 240; 指令消耗400礼包 (幻想币 x360, one
+device, 星港合金 x360) 150; 里程9亿礼包 (量子 x3, 大型 x24, 超级 x12) 600; 基地2级礼包 II (three
+materials, 80 each) 已售罄.
+
+任务榜: the tasks are 星河任务 that players found ("S1 · … 发现的星河任务"), each with a time and
+接取上限 (2/10, 12/12); 每日可领取任务数量 7/10; one at a time, none can be given up. Seen:
+战胜敌方舰队6个 for a 储匣, 使用加速器加速总值8100星里 for 中型 x9. The one the user had taken lay
+over the map: 消耗幻想币420个, reward 幻想币 x210.
+
+星际背包: 幻想币 417, 星港合金 1905, an orange card 892 (星港券), accelerators 65 / 110 / 58 / 13.
+
+记录 (opening it claims; 记录仅保存最近14天内的100条; read at 17:41, the lines dated "40分钟前" and
+"58分钟前"; they name no zone): fleet 1, "船坞石材工坊已建设完毕, 你本次建设
+时间为01:35:19, 获得253080贡献", +6 points and 253 of a material; fleet 2, 船坞芯片工坊, 01:33:14,
+255564, +6 and 255: one point for every 40000 as the rule says, one material for every 1000. An
+event line: the 工坊 "成功完工", and who was first by 建设贡献 got 船坞工坊的额外奖励. Fleet 5,
+"舰队已完成本次打捞, 获得了物资", +3 (the 大型散落物资), 19 of a thing and 15 星港合金. 探索迷雾完毕
+lines carry 星港合金 x9, x7, x3 and no points of their own.
+
+排行榜, 2027-01-02 17:42. 探索积分周榜 and 积分纪元总榜 (the same numbers, the era is in its first
+week): 2696, 2500, 2306, then 1700, 1537, 1509, 1506, 1488; jx 53rd with 602. 幻想币周榜 ("按照本周
+消耗幻想币（红包不计入）总数进行排名", settled every Monday 0:00): 43870, 41236, 28212, then 19587,
+17601, 16818, 15062, 13707; jx 21st with 9607. By name, points and coins: S1·阿扎力 2696 and 41236,
+S4·唐小棠 2306 and 43870, S9·温华 2500 and 28212, S7·吊带锅巴 1700 and 16818. Its prizes: first 20 of an item, 10 boxes, 15 量子;
+second 15, 10, 10; third 10, 5, 5.
 
 ## Fixed places of the map page used for this
 
