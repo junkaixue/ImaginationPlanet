@@ -1003,7 +1003,11 @@ debugging on in the phone's 开发者选项.
   by the coordinates' glyph sheet) and on the page the resource (`mine_kind`: the picture 45.5 px right
   of 点可获得; 星核 and 星域币 are known, 骰子 has no picture yet: a kept `zs_mine_kind` picture shows the
   first one met; kept only since the name is in `daily_tasks.KEPT`: the log of 2027-01-01 12:49 named a picture that was never written) and the free seats (`mine_seats`: every 可派舰队, x 170.5 / 249.5 / 328, y 498 / 577 /
-  656; the plus 14 px above). `sit`: the seat, the fleet's card; the page closes by itself. The order, `MINE_RANK`
+  656; the plus 14 px above). Free seats and holders are listed by `back_rows`: the grid's second row and the later ones first, its
+  first row last (the user, 2027-01-02: "一般如果是大矿那种5x5的，去第二排以后得"; no reason given, the sentence may be cut off, and
+  "last, not never" is my reading until the user says). Only a mine of twenty-five has seats in the first row (a 大型 one of fifteen
+  has its first and fifth rows barred), and none was seen from inside: the check plays a page made of the 大型 one's.
+  `sit`: the seat, the fleet's card; the page closes by itself. The order, `MINE_RANK`
   (the user, 2027-01-01 afternoon: "坐矿工厂优先", "星域币是最高优先级的矿，但是要考虑时间"): a 船坞工坊 first (none stood on the
   battlefield or the open third of 彼岸04区 that day, and nothing tells one yet), then 星域币, 星核, 骰子, any other; a mine gone in
   under `MINE_SHORT` (30 min, my number) comes after every mine that lasts longer; one gone in under 12 min is not worth a 星际指令.

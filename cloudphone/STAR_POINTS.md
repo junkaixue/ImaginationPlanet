@@ -66,6 +66,10 @@ that thing; a tap on an empty cell or an ice block closes it.
 
 ## A 固定矿 (基础星河矿脉)
 
+Which seat (the user, 2027-01-02): "一般如果是大矿那种5x5的，去第二排以后得": in a big mine, whose
+seats fill the grid of five by five, a seat of the second row or a later one. The script lists
+the first row's seats last (`StarMap.back_rows`); the reason was not given.
+
 Its page: a 5x5 grid of which the six middle seats count (x 170, 248, 326; y 465, 545), three
 held by 军团哨舰 of about 209万 and three free (可派舰队) when it was read. 928860 points in all;
 1 星核 for every 1695 points; a fleet mines 2000 points a minute, more by its 算力 (2581 with

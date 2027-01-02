@@ -2944,6 +2944,20 @@ if "zone_map" in globals() and all(os.path.exists(os.path.join(PAGES, STAR(n) + 
               "those of the outer columns among them",
               (rounded(h.mine_holders(lg, s.color)) == rounded(h.mine_holders(lg)), len(h.mine_holders(lg)), h.enemy_seats(s.color),
                close(rounded(h.mine_seats(lg)), [(92, 484), (249, 484), (407, 484), (328, 563), (407, 563)]), bool(h.mine_page(lg))), (True, 7, [], True, True))
+        # (the user, 2027-01-02: "一般如果是大矿那种5x5的，去第二排以后得". No mine of twenty-five was seen from inside: its first row is
+        # made here of the second row of the 大型 one, whose own first row is barred)
+        top = cv2.imread(os.path.join(PAGES, STAR("mine_page_large") + ".png"))
+        a, b = int(round((385.25 + 78.75 - 27.0) * 2)), int(round((385.25 + 78.75 + 52.0) * 2))    # (a row's seats with the two lines under each)
+        top[a - 157:b - 157, 100:890] = top[a:b, 100:890]
+        MADE["mine_first_row"] = top
+        tp = s.show("mine_first_row")
+        free, held = rounded(h.mine_seats(tp)), rounded(h.mine_holders(tp, s.color))
+        check("in a big mine with seats in the grid's first row, the seats of the second row and the later ones come first, row by row, and those of the "
+              "first row last: the free seats, and the held ones that are fought for; a mine without a first row is read as before",
+              (close(free, [(92, 484), (249, 484), (407, 484), (328, 563), (407, 563), (92, 405), (249, 405), (407, 405)], slack=3),
+               [y < 430 for _, y in held], h.back_rows([(170.0, 385.0), (92.0, 700.0), (328.0, 464.0), (92.0, 464.0)]),
+               rounded(h.mine_seats(lg)) == rounded(sorted(h.mine_seats(lg), key=lambda p: (round(p[1] / 10), p[0])))),
+              (True, [False] * 7 + [True] * 2, [(92.0, 464.0), (328.0, 464.0), (92.0, 700.0), (170.0, 385.0)], True))
         reds = {n: (s.show(STAR(n)), h.enemy_seats(s.color))[1] for n in ("seat_page", "mine_page_06", "mine_page_mid", "seat_chosen", "ship_page", "mines_06")}
         check("... a fleet of our own, guards, free seats, a ship's page, the map: no seat of another army's player", reds, {n: [] for n in reds})
         o = mining([STAR("mines_06")], on_tap=[STAR("mine_popup")], then=[[STAR("seat_players")]])

@@ -357,7 +357,8 @@ SM = {
                                         # five (a mine of six or nine has them at x 170.5, 249.5, 328; y 498, 577, 656; one of
                                         # twenty-five in the outer rows and columns too: a fleet is not sent to fight for a
                                         # seat while one of those is free)
-    "mine_seat_dy": -14.0,              # a free seat is tapped this far from its 可派舰队 (on its plus)
+    "mine_seat_dy": -14.0,              # a free seat is tapped this far from its 可派舰队 (on its plus) ...
+    "mine_free_dy": 34.0,               # ... which stands this far under the seat's middle (jx: 498 under a seat at 464)
     "seat_held": (23.0, -44.5),         # a seat that another holds: its middle from 战力: of the label under it (jx: the label at
                                         # 147, 509.5 under the seat at 170, 465) ...
     "seat_grid": (70.0, 360.0, 430.0, 720.0),   # ... the part of the page the seats stand in (five by five) ...
@@ -883,18 +884,32 @@ class StarMap(DailyTasks):
         at = (c.x + SM["mine_icon_dx"], c.y)
         return next((kind for kind, key in (("core", "ZZsResCore"), ("xyb", "ZZsResXyb")) if self.at_place(key, gs, at, th=0.9, slack=4.0) is not None), None)
 
+    def back_rows(self, seats, dy=0.0):
+        """The seats of a mine's page in the order they are gone to: row by row from the grid's
+        second row on, those of its first row last. The user, 2027-01-02: "一般如果是大矿那种5x5的，
+        去第二排以后得" (no reason given, and the sentence may be cut off: taken as "the second row
+        and the later ones", with the first row the last choice, not a forbidden one, until the
+        user says). Only a mine of twenty-five has seats in the first row: a 大型 one of fifteen
+        has its first and fifth rows barred, one of six or nine sits in the grid's middle.
+        `dy`: how far under its seat's middle each point stands."""
+        row = lambda s: int(round((s[1] - dy - SM["seat_first"][1]) / SM["seat_step"]))
+        return sorted(seats, key=lambda s: (row(s) <= 0, row(s), s[0]))
+
     def mine_seats(self, gs):
         """Where the free seats of the open mine page are tapped: on the plus over each 可派舰队,
-        row by row. A seat with a guard (军团哨舰, 联盟哨舰) or a fleet is none (mine_holders)."""
+        row by row, the grid's first row last (back_rows). A seat with a guard (军团哨舰, 联盟哨舰)
+        or a fleet is none (mine_holders)."""
         x1, y1, x2, y2 = SM["mine_seats"]
-        return [(p.x, p.y + SM["mine_seat_dy"]) for p in self.all_at("ZZsMineFree", gs, 0.9) if x1 <= p.x <= x2 and y1 <= p.y <= y2]
+        free = [(p.x, p.y + SM["mine_seat_dy"]) for p in self.all_at("ZZsMineFree", gs, 0.9) if x1 <= p.x <= x2 and y1 <= p.y <= y2]
+        return self.back_rows(free, SM["mine_free_dy"] + SM["mine_seat_dy"])
 
     def mine_holders(self, gs, color=None):
         """The seats of the open mine page that another holds. A guard (军团哨舰, 联盟哨舰): by
         战力: of the label under it. A player of another army (with `color`, the page's capture):
         by the red of the name under the seat (enemy_seats): its label names the army, 铸星
         297.76万, not 战力:. A fleet of our own shows what it mines a minute, a player of our own
-        army a green name and 本军: neither is one. Where each is tapped, row by row."""
+        army a green name and 本军: neither is one. Where each is tapped, row by row, the grid's
+        first row last (back_rows: the seat that is fought for is chosen as a free one is)."""
         x1, y1, x2, y2 = SM["seat_grid"]
         dx, dy = SM["seat_held"]
         held = [(p.x + dx, p.y + dy) for p in self.all_at("ZZsSeatPower", gs, 0.85)]
@@ -902,7 +917,7 @@ class StarMap(DailyTasks):
         for x, y in (self.enemy_seats(color) if color is not None else ()):
             if not any(abs(x - a) < 20 and abs(y - b) < 20 for a, b in held):
                 held.append((x, y))
-        return sorted(held, key=lambda s: (round(s[1] / 20.0), s[0]))
+        return self.back_rows(held)
 
     def enemy_seats(self, color):
         """The seats of the open mine page that a player of another army holds (the user,
